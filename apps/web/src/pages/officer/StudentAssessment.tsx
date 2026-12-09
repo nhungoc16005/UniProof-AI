@@ -77,13 +77,16 @@ export interface CardProps {
   criterion: Criterion;
   assessment: CriterionAssessment | null;
   readOnly: boolean;
+  isAdmin?: boolean;
   onSaved: () => Promise<void>;
 }
 
-export const CriterionCard: React.FC<CardProps> = ({ studentId, termId, criterion, assessment, readOnly, onSaved }) => {
+export const CriterionCard: React.FC<CardProps> = ({ studentId, termId, criterion, assessment, readOnly, isAdmin = false, onSaved }) => {
   const fields: string[] = criterion.scoringConfig?.requiredData || [];
   const evidencePolicy = getCriterionEvidencePolicy(criterion);
-  const assessmentReturnTo = `/officer/students/${studentId}/assessment?termId=${encodeURIComponent(termId)}`;
+  const assessmentReturnTo = isAdmin
+    ? `/admin/results/${studentId}?termId=${encodeURIComponent(termId)}`
+    : `/officer/students/${studentId}/assessment?termId=${encodeURIComponent(termId)}`;
   const [verifiedDraft, setVerifiedDraft] = useState<Record<string, string>>({});
   const [verificationNote, setVerificationNote] = useState(assessment?.verificationNote || '');
   const [finalScore, setFinalScore] = useState(String(assessment?.officialScore ?? assessment?.suggestedScore ?? ''));
@@ -218,7 +221,11 @@ export const CriterionCard: React.FC<CardProps> = ({ studentId, termId, criterio
                   <div className="flex items-center justify-between gap-2">
                     <Link
                       className="font-medium text-xs text-[#1D6FC2] hover:text-[#175A9E] hover:underline flex items-center gap-1 truncate"
-                      to={`/officer/review/${evidence.id}?${new URLSearchParams({ termId, returnTo: assessmentReturnTo }).toString()}`}
+                      to={
+                        isAdmin
+                          ? `/admin/evidence/${evidence.id}?${new URLSearchParams({ termId, studentId }).toString()}`
+                          : `/officer/review/${evidence.id}?${new URLSearchParams({ termId, returnTo: assessmentReturnTo }).toString()}`
+                      }
                     >
                       <span className="truncate">{evidence.declaredActivityName || 'Hồ sơ minh chứng'}</span>
                       <ExternalLink className="h-3 w-3 shrink-0" />
@@ -1323,6 +1330,7 @@ export const StudentAssessment: React.FC = () => {
               criterion={selected}
               assessment={selected.assessment || null}
               readOnly={isReadOnly}
+              isAdmin={isAdmin}
               onSaved={load}
             />
           </div>

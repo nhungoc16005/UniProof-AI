@@ -11,6 +11,11 @@ class Settings(BaseSettings):
     HOST: str = os.getenv("HOST", "0.0.0.0")
     PORT: int = int(os.getenv("PORT", "8000"))
     DEBUG: bool = os.getenv("DEBUG", "false").lower() == "true"
+    AI_PIPELINE_TOKEN: str = os.getenv("AI_PIPELINE_TOKEN", "")
+    AI_CORS_ORIGINS: str = os.getenv(
+        "AI_CORS_ORIGINS",
+        "http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,http://127.0.0.1:3000",
+    )
     
     # Thresholds
     BLUR_LAPLACIAN_THRESHOLD: float = float(os.getenv("BLUR_LAPLACIAN_THRESHOLD", "100.0"))

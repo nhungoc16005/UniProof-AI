@@ -68,6 +68,19 @@ export class AuthService {
     const accessToken = this.jwtService.sign(payload);
     const { password, authVersion, ...safeUser } = user;
 
+    await this.prisma.auditLog
+      .create({
+        data: {
+          userId: user.id,
+          action: 'AUTH_LOGIN_SUCCESS',
+          entityType: 'User',
+          entityId: user.id,
+          ipAddress: ip !== 'unknown' ? ip : null,
+          newValue: { email: user.email, role: user.role },
+        },
+      })
+      .catch(() => undefined);
+
     return {
       accessToken,
       user: safeUser,
@@ -114,6 +127,18 @@ export class AuthService {
         authVersion: { increment: 1 },
       },
     });
+
+    await this.prisma.auditLog
+      .create({
+        data: {
+          userId,
+          action: 'AUTH_PASSWORD_CHANGED',
+          entityType: 'User',
+          entityId: userId,
+          newValue: { isFirstLogin: false },
+        },
+      })
+      .catch(() => undefined);
 
     return { message: 'Đổi mật khẩu thành công' };
   }

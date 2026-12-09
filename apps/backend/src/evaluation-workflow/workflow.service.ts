@@ -56,6 +56,38 @@ export class WorkflowService {
     await tx.assessmentHandoff.createMany({ data: students.map(s => ({ studentId: s.id, termId, rubricVersionId: rubric.id, classId: s.classId!, facultyId: s.class!.facultyId })), skipDuplicates: true });
   }
 
+  async syncRoster(actor: WorkflowActor, termId: string) {
+    if (actor.role !== Role.ADMIN) throw new ForbiddenException('Chỉ CTSV/Admin được đồng bộ danh sách sinh viên bổ sung');
+    return this.prisma.$transaction(async tx => {
+      const term = await this.lock(tx, termId);
+      if (!term.workflowEnabled || !['ACTIVE', 'REVIEWING'].includes(term.status)) {
+        throw new BadRequestException('Chỉ đồng bộ danh sách bổ sung khi kỳ đang mở hoặc đang công bố');
+      }
+      const rubric = await tx.rubricVersion.findFirst({ where: { termId, status: 'PUBLISHED' }, orderBy: { version: 'desc' } });
+      if (!rubric) throw new BadRequestException('Chưa ban hành bộ tiêu chí');
+      const students = await tx.user.findMany({
+        where: { role: 'STUDENT', isActive: true, classId: { not: null } },
+        include: { class: true },
+      });
+      const result = await tx.assessmentHandoff.createMany({
+        data: students
+          .filter(s => !!s.class)
+          .map(s => ({
+            studentId: s.id,
+            termId,
+            rubricVersionId: rubric.id,
+            classId: s.classId!,
+            facultyId: s.class!.facultyId,
+          })),
+        skipDuplicates: true,
+      });
+      if (result.count > 0) {
+        await this.audit(tx, actor.id, 'ROSTER_SYNCED', termId, { termId, addedCount: result.count });
+      }
+      return { added: result.count };
+    });
+  }
+
   async assertEditable(tx: Prisma.TransactionClient, actor: WorkflowActor, studentId: string, termId: string) {
     const term = await this.lock(tx, termId);
     await this.scope(actor, studentId, termId, tx);
@@ -394,8 +426,12 @@ export class WorkflowService {
       const term = await this.lock(tx, termId);
       if (term.status === 'CLOSED') throw new BadRequestException('Kỳ đã chốt');
       const row = await tx.assessmentHandoff.findUniqueOrThrow({ where: { studentId_termId: { studentId, termId } } });
-      if (row.status !== 'EXCLUDED' || !row.exclusionReason) throw new BadRequestException('Sinh viên không thuộc trường hợp loại trừ có thể khôi phục');
+      if (row.status !== 'EXCLUDED' || (!row.exclusionReason && !row.notSubmittedReason)) {
+        throw new BadRequestException('Sinh viên không thuộc trường hợp loại trừ hoặc ghi nhận không nộp có thể khôi phục');
+      }
 
+      const previousType = row.exclusionReason ? 'ADMIN_EXCLUDED' : 'NOT_SUBMITTED';
+      const previousReason = row.exclusionReason || row.notSubmittedReason;
       const eventId = randomUUID();
       const updated = await tx.assessmentHandoff.update({
         where: { id: row.id },
@@ -404,6 +440,7 @@ export class WorkflowService {
           exclusionReason: null,
           excludedById: null,
           excludedAt: null,
+          notSubmittedReason: null,
         },
       });
 
@@ -416,24 +453,44 @@ export class WorkflowService {
           title: 'Khôi phục danh sách đánh giá',
           content: 'Bạn đã được khôi phục vào danh sách đánh giá học kỳ.',
           targetPath: '/student',
-          metadata: { termId, eventId },
+          metadata: { termId, eventId, previousType },
         },
       });
-      await this.audit(tx, actor.id, 'ASSESSMENT_RESTORED', row.id, { studentId, termId, eventId });
+      await this.audit(tx, actor.id, 'ASSESSMENT_RESTORED', row.id, { studentId, termId, eventId, previousType, previousReason });
       return updated;
     });
   }
 
-  async publish(actor: WorkflowActor, termId: string) {
+  async publish(actor: WorkflowActor, termId: string, facultyId?: string) {
     if (actor.role !== Role.ADMIN) throw new ForbiddenException();
     return this.prisma.$transaction(async tx => {
       const term = await this.lock(tx, termId);
-      const conditions = await this.conditions(actor, termId, tx);
-      if (!conditions.canPublish) throw new BadRequestException({ message: conditions.publishBlockers.join('; '), blockers: conditions.publishBlockers });
+      if (!term.workflowEnabled) throw new BadRequestException('Kỳ lịch sử chỉ được tra cứu');
+      if (!['ACTIVE', 'REVIEWING'].includes(term.status)) throw new BadRequestException('Trạng thái kỳ không cho phép công bố');
       if (new Date() > term.appealDeadline) throw new BadRequestException('Cần gia hạn phúc khảo trước khi công bố');
-      const rows = await tx.assessmentHandoff.findMany({ where: { termId } });
-      if (!rows.length || rows.some(r => !['SENT', 'EXCLUDED'].includes(r.status))) throw new BadRequestException('Còn phiếu chưa được Khoa gửi hoặc chưa ghi nhận không nộp');
-      if (await tx.appeal.count({ where: { termId, status: 'PENDING' } })) throw new BadRequestException('Còn phúc khảo chờ xử lý');
+
+      if (!facultyId) {
+        const conditions = await this.conditions(actor, termId, tx);
+        if (!conditions.canPublish) throw new BadRequestException({ message: conditions.publishBlockers.join('; '), blockers: conditions.publishBlockers });
+      }
+
+      const rows = await tx.assessmentHandoff.findMany({
+        where: { termId, ...(facultyId ? { facultyId } : {}) },
+      });
+      if (!rows.length) {
+        throw new BadRequestException(facultyId ? 'Khoa chưa có sinh viên nào trong danh sách đánh giá kỳ' : 'Chưa có danh sách đánh giá');
+      }
+      if (rows.some(r => !['SENT', 'EXCLUDED'].includes(r.status))) {
+        throw new BadRequestException(facultyId ? 'Khoa vẫn còn phiếu chưa gửi hoặc chưa ghi nhận không nộp' : 'Còn phiếu chưa được Khoa gửi hoặc chưa ghi nhận không nộp');
+      }
+
+      const pendingAppealsWhere: Prisma.AppealWhereInput = facultyId
+        ? { termId, status: 'PENDING', studentId: { in: rows.map(r => r.studentId) } }
+        : { termId, status: 'PENDING' };
+      if (await tx.appeal.count({ where: pendingAppealsWhere })) {
+        throw new BadRequestException('Còn phúc khảo chờ xử lý');
+      }
+
       let published = 0;
       for (const row of rows.filter(r => r.status === 'SENT')) {
         const existing = await tx.assessmentPublication.findUnique({ where: { studentId_termId_revision: { studentId: row.studentId, termId, revision: row.revision } } });
@@ -445,8 +502,8 @@ export class WorkflowService {
         published++;
       }
       await tx.term.update({ where: { id: termId }, data: { status: 'REVIEWING' } });
-      await this.audit(tx, actor.id, 'PROVISIONAL_RESULTS_PUBLISHED', termId, { termId, count: published });
-      return { published };
+      await this.audit(tx, actor.id, 'PROVISIONAL_RESULTS_PUBLISHED', termId, { termId, facultyId: facultyId ?? null, count: published });
+      return { published, facultyId: facultyId ?? null };
     }, { timeout: 30000 });
   }
 
@@ -502,7 +559,23 @@ export class WorkflowService {
     });
   }
 
-  async audit(tx: Prisma.TransactionClient, userId: string, action: string, entityId: string, newValue: Prisma.InputJsonValue) {
-    await tx.auditLog.create({ data: { userId, action, entityType: 'AssessmentWorkflow', entityId, newValue } });
+  async audit(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    action: string,
+    entityId: string,
+    newValue: Prisma.InputJsonValue,
+    oldValue?: Prisma.InputJsonValue,
+  ) {
+    await tx.auditLog.create({
+      data: {
+        userId,
+        action,
+        entityType: 'AssessmentWorkflow',
+        entityId,
+        newValue,
+        ...(oldValue !== undefined ? { oldValue } : {}),
+      },
+    });
   }
 }

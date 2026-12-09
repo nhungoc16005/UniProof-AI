@@ -15,6 +15,8 @@ export class CriteriaController {
 
   // --- CRITERIA ---
   @Get('criteria')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
   @ApiOperation({ summary: 'Lấy cây tiêu chí đánh giá ĐRL (16 mục ĐHBK Đà Nẵng)' })
   async getCriteria(@Query('termId') termId?: string) {
     return this.criteriaService.getCriteria(termId);
@@ -121,12 +123,16 @@ export class CriteriaController {
 
   // --- TERMS ---
   @Get('terms')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
   @ApiOperation({ summary: 'Lấy danh sách các kỳ đánh giá' })
   async getTerms() {
     return this.criteriaService.getTerms();
   }
 
   @Get('terms/active')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
   @ApiOperation({ summary: 'Lấy kỳ đánh giá đang hoạt động (ACTIVE)' })
   async getActiveTerm() {
     return this.criteriaService.getActiveTerm();
@@ -183,6 +189,8 @@ export class CriteriaController {
 
   // --- FACULTIES & CLASSES ---
   @Get('faculties')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
   @ApiOperation({ summary: 'Lấy danh mục các Khoa trong trường' })
   async getFaculties() {
     return this.criteriaService.getFaculties();
@@ -216,6 +224,8 @@ export class CriteriaController {
   }
 
   @Get('classes')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
   @ApiOperation({ summary: 'Lấy danh mục các Lớp học sinh hoạt' })
   async getClasses(@Query('facultyId') facultyId?: string) {
     return this.criteriaService.getClasses(facultyId);
@@ -250,6 +260,8 @@ export class CriteriaController {
 
   // --- REGULATION DOCUMENTS (KNOWLEDGE BASE) ---
   @Get('regulations')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
   @ApiOperation({ summary: 'Lấy danh mục văn bản quy chế (Knowledge Base)' })
   async getRegulations() {
     return this.criteriaService.getRegulations();

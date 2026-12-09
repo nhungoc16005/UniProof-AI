@@ -8,7 +8,7 @@ import { TableSkeleton } from '../../components/ui/Skeleton';
 import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
 
 export const EvidenceList: React.FC = () => {
-  const { user, activeTerm, terms } = useAuth();
+  const { user, activeTerm, terms, switchTerm } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const urlTermId = searchParams.get('termId');
   const selectedTerm = (urlTermId && terms.find((t) => t.id === urlTermId)) || activeTerm;
@@ -54,6 +54,7 @@ export const EvidenceList: React.FC = () => {
   }, [searchInput]);
 
   const handleTermChange = (newTermId: string) => {
+    switchTerm(newTermId);
     const next = new URLSearchParams(searchParams);
     next.set('termId', newTermId);
     next.delete('page');
@@ -97,13 +98,17 @@ export const EvidenceList: React.FC = () => {
 
   const handleWithdraw = async (id: string) => {
     if (window.confirm('Bạn có chắc chắn muốn rút hồ sơ minh chứng này không?')) {
-      const ok = await apiClient.withdrawEvidence(id);
-      if (ok) {
-        if (evidences.length === 1 && page > 1) {
-          setPage((p) => p - 1);
-        } else {
-          void fetchEvidences();
+      try {
+        const ok = await apiClient.withdrawEvidence(id);
+        if (ok) {
+          if (evidences.length === 1 && page > 1) {
+            setPage((p) => p - 1);
+          } else {
+            void fetchEvidences();
+          }
         }
+      } catch (err: any) {
+        setLoadError(err.response?.data?.message || 'Không thể rút hồ sơ minh chứng.');
       }
     }
   };

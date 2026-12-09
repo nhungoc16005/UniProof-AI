@@ -2,12 +2,13 @@ import React from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { AuditLogs } from './AuditLogs';
 import { SystemHealth } from './SystemHealth';
+import { AiJobs } from '../../components/AiJobs';
 import { PageHeader } from '../../components/shared/PageHeader';
-import { ShieldCheck, Activity } from 'lucide-react';
+import { ShieldCheck, Activity, Cpu } from 'lucide-react';
 
 export const Monitoring: React.FC = () => {
   const [params] = useSearchParams();
-  const activeTab = ['audit', 'health'].includes(params.get('tab') || '') ? params.get('tab')! : 'audit';
+  const activeTab = ['audit', 'health', 'ai-jobs'].includes(params.get('tab') || '') ? params.get('tab')! : 'audit';
 
 
   return (
@@ -44,11 +45,25 @@ export const Monitoring: React.FC = () => {
           <span>Trạng thái dịch vụ</span>
         </Link>
 
+        <Link
+          to={'/admin/monitoring?' + new URLSearchParams({ ...(params.get('termId') ? { termId: params.get('termId')! } : {}), tab: 'ai-jobs' }).toString()}
+          aria-current={activeTab === 'ai-jobs' ? 'page' : undefined}
+          className={`inline-flex items-center gap-1.5 px-4 py-3 text-xs font-semibold transition-colors border-b-2 -mb-[1px] ${
+            activeTab === 'ai-jobs'
+              ? 'border-[#1D6FC2] text-[#1D6FC2]'
+              : 'border-transparent text-[#6B6B6B] hover:text-[#0A0A0A]'
+          }`}
+        >
+          <Cpu className="h-4 w-4" />
+          <span>Hàng đợi AI Jobs</span>
+        </Link>
+
       </div>
 
       {/* Tab Content */}
       {activeTab === 'audit' && <AuditLogs />}
       {activeTab === 'health' && <SystemHealth />}
+      {activeTab === 'ai-jobs' && <AiJobs />}
     </div>
   );
 };

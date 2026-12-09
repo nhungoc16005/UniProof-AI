@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { apiClient } from '../lib/apiClient';
-import { User as UserIcon, KeyRound, LogOut, Check, AlertCircle, Building2, GraduationCap, ShieldCheck, Flag, X } from 'lucide-react';
+import { User as UserIcon, KeyRound, LogOut, Check, AlertCircle, Building2, GraduationCap, ShieldCheck, Flag, X, Clock } from 'lucide-react';
 
 const roleLabels = { STUDENT: 'Sinh viên', STAFF: 'Cán bộ Khoa', ADMIN: 'Quản trị viên / CTSV' } as const;
 
@@ -22,6 +22,20 @@ export const Account: React.FC = () => {
   const [issueContent, setIssueContent] = useState('');
   const [issueBusy, setIssueBusy] = useState(false);
   const [issueNotice, setIssueNotice] = useState('');
+  const [myIssues, setMyIssues] = useState<any[]>([]);
+
+  const loadMyIssues = async () => {
+    try {
+      const items = await apiClient.getMyProfileDataIssues();
+      setMyIssues(Array.isArray(items) ? items : []);
+    } catch {
+      // ignore non-blocking fetch error
+    }
+  };
+
+  useEffect(() => {
+    if (user?.id) void loadMyIssues();
+  }, [user?.id]);
 
   const isFirstLoginRequired = Boolean(
     (location.state as any)?.firstLogin ||
@@ -38,6 +52,7 @@ export const Account: React.FC = () => {
       setIssueOpen(false);
       setIssueContent('');
       setIssueNotice('Đã gửi yêu cầu. CTSV có thể theo dõi và phản hồi ngay trong EduPoint.');
+      await loadMyIssues();
     } catch (error: any) {
       setIssueNotice(error.response?.data?.error?.message || 'Không gửi được yêu cầu. Vui lòng thử lại.');
     } finally { setIssueBusy(false); }
@@ -258,6 +273,42 @@ export const Account: React.FC = () => {
           </div>
         </details>
       </div>
+      {myIssues.length > 0 && (
+        <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-3">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+            <h2 className="text-sm font-bold text-slate-800 uppercase tracking-wider flex items-center gap-2">
+              <Clock className="w-4 h-4 text-sky-600" />
+              <span>Yêu cầu sửa thông tin đã gửi ({myIssues.length})</span>
+            </h2>
+          </div>
+          <ul className="divide-y divide-slate-100 text-xs">
+            {myIssues.map((issue) => (
+              <li key={issue.id} className="py-2.5 space-y-1">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-slate-900">{issue.category}</span>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                      issue.status === 'RESOLVED'
+                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                        : issue.status === 'REJECTED'
+                          ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                          : 'bg-amber-50 text-amber-700 border border-amber-200'
+                    }`}
+                  >
+                    {({ PENDING: 'Chờ CTSV xử lý', RESOLVED: 'Đã giải quyết', REJECTED: 'Từ chối' } as Record<string, string>)[issue.status] || issue.status}
+                  </span>
+                </div>
+                <p className="text-slate-600">{issue.content}</p>
+                {issue.resolutionNote && (
+                  <p className="rounded-lg bg-slate-50 border border-slate-200 px-3 py-1.5 text-slate-700">
+                    <strong>Phản hồi CTSV:</strong> {issue.resolutionNote}
+                  </p>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {issueOpen && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4" role="dialog" aria-modal="true" aria-labelledby="profile-issue-title">
         <form onSubmit={submitIssue} className="w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl space-y-4">
           <div className="flex items-start justify-between gap-3"><div><h2 id="profile-issue-title" className="font-bold text-slate-900">Báo sai thông tin hồ sơ</h2><p className="mt-1 text-sm text-slate-600">Yêu cầu được lưu lịch sử và chuyển tới CTSV. Dữ liệu không tự thay đổi.</p></div><button type="button" onClick={() => setIssueOpen(false)} aria-label="Đóng"><X className="h-5 w-5" /></button></div>

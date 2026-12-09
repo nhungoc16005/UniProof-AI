@@ -18,6 +18,7 @@ export class ConductScoresController {
   constructor(private scoresService: ConductScoresService, private workflow: WorkflowService, private prisma: PrismaService) {}
 
   @Get('dashboard')
+  @Roles(Role.STUDENT)
   @ApiOperation({ summary: 'Lấy bảng điểm rèn luyện tổng hợp của Sinh viên hiện tại (Dashboard)' })
   async getDashboard(@CurrentUser('id') studentId: string, @Query('termId') termId?: string) {
     const targetTermId = await this.scoresService.resolveTermId(termId);

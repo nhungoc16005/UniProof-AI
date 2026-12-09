@@ -1,4 +1,4 @@
-﻿import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { createHash } from 'crypto';
 import { AiProcessingJobStatus, EvidenceStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../common/prisma/prisma.service';
@@ -116,18 +116,17 @@ export class EvidenceProcessingWorker implements OnModuleInit, OnModuleDestroy {
         fileType: file.fileType,
       })));
 
-      // P0-C: Fetch previous forensic hashes from pipeline runs for duplicate detection
+      // SR-12: Fetch previous forensic hashes across terms (including previous terms) to catch cross-term reuse
       const previousRuns = await this.prisma.aiPipelineRun.findMany({
         where: {
           evidenceId: { not: job.evidenceId },
           status: 'COMPLETED',
           evidence: {
-            termId: job.evidence.termId,  // same term
             status: { notIn: ['DRAFT', 'WITHDRAWN', 'REJECTED'] },
           },
         },
         select: { output: true },
-        take: 500,
+        take: 1000,
         orderBy: { completedAt: 'desc' },
       });
       const previousHashes = previousRuns

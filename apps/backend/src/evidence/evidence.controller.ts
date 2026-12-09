@@ -1,7 +1,7 @@
 import { Controller, Get, Post, Patch, Delete, Body, Param, Query, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { EvidenceService } from './evidence.service';
-import { CreateEvidenceDto, UploadEvidenceFileDto, UploadFileDto, SubmitSupplementDto, InspectAiDto } from './dto/evidence.dto';
+import { CreateEvidenceDto, UploadEvidenceFileDto, UploadFileDto, SubmitSupplementDto, InspectAiDto, UpdateEvidenceDto } from './dto/evidence.dto';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
@@ -96,8 +96,8 @@ export class EvidenceController {
   }
 
   @Post('ai/inspect')
-  @Roles(Role.STUDENT, Role.STAFF, Role.ADMIN)
-  @ApiOperation({ summary: 'Chạy thử AI trên một tệp minh chứng bất kỳ, không lưu kết quả (proxy AI Service)' })
+  @Roles(Role.STAFF, Role.ADMIN)
+  @ApiOperation({ summary: 'Chạy thử AI trên một tệp minh chứng bất kỳ, không lưu kết quả (proxy AI Service — chỉ STAFF/ADMIN)' })
   async inspectAi(@Body() dto: InspectAiDto) {
     return this.evidenceService.inspectAi(dto);
   }
@@ -122,7 +122,7 @@ export class EvidenceController {
   async update(
     @Param('id') id: string,
     @CurrentUser() user: any,
-    @Body() dto: any,
+    @Body() dto: UpdateEvidenceDto,
   ) {
     return this.evidenceService.update(id, user, dto);
   }

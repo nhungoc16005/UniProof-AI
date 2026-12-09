@@ -9,19 +9,38 @@ import { DeadlineExtensionsService } from '../deadline-extensions/deadline-exten
 export class AppealsService {
   constructor(private prisma: PrismaService, private workflow: WorkflowService, private deadlines: DeadlineExtensionsService) {}
 
-  async findAll(user: any, params: { termId?: string; status?: AppealStatus; page?: number; pageSize?: number }) {
+  async findAll(user: any, params: { termId?: string; classId?: string; status?: AppealStatus; page?: number; pageSize?: number }) {
     if (user.role === Role.STAFF && !user.facultyId) throw new ForbiddenException('Chưa được phân công Khoa');
-    const { termId, status, page = 1, pageSize = 20 } = params;
+    const { termId, classId, status, page = 1, pageSize = 20 } = params;
     const where: any = { ...(termId ? { termId } : {}), ...(status ? { status } : {}) };
     if (user.role === Role.STUDENT) where.studentId = user.id;
     if (user.role === Role.STAFF) {
-      const assigned = await this.prisma.assessmentHandoff.findMany({ where: { facultyId: user.facultyId, ...(termId ? { termId } : {}) }, select: { studentId: true, termId: true } });
+      const assigned = await this.prisma.assessmentHandoff.findMany({
+        where: {
+          facultyId: user.facultyId,
+          ...(termId ? { termId } : {}),
+          ...(classId ? { classId } : {}),
+        },
+        select: { studentId: true, termId: true },
+      });
       if (termId && assigned.length === 0) {
         return { items: [], total: 0, page, pageSize };
       }
       where.OR = [
         ...assigned.map(a => ({ studentId: a.studentId, termId: a.termId })),
-        { student: { class: { facultyId: user.facultyId } }, termId: null },
+        { student: { class: { facultyId: user.facultyId }, ...(classId ? { classId } : {}) }, termId: null },
+      ];
+    } else if (classId && user.role === Role.ADMIN) {
+      const assigned = await this.prisma.assessmentHandoff.findMany({
+        where: { classId, ...(termId ? { termId } : {}) },
+        select: { studentId: true, termId: true },
+      });
+      if (termId && assigned.length === 0) {
+        return { items: [], total: 0, page, pageSize };
+      }
+      where.OR = [
+        ...assigned.map(a => ({ studentId: a.studentId, termId: a.termId })),
+        { student: { classId }, termId: null },
       ];
     }
     const [items, total] = await Promise.all([

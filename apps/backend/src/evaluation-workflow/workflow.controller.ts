@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsString } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsOptional, IsString } from 'class-validator';
 import { Role } from '@prisma/client';
 import { WorkflowQueryDto } from './dto/workflow-query.dto';
 import { WorkflowActor, WorkflowService } from './workflow.service';
@@ -9,6 +9,7 @@ import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 class SendDto { @IsArray() @ArrayMinSize(1) @ArrayMaxSize(100) @IsString({ each: true }) studentIds: string[]; }
 class ReasonDto { @IsString() reason: string; }
+class PublishDto { @IsOptional() @IsString() facultyId?: string; }
 @Controller('evaluation-workflow')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class WorkflowController {
@@ -35,8 +36,10 @@ export class WorkflowController {
   restore(@CurrentUser() actor: WorkflowActor, @Param('termId') termId: string, @Param('studentId') studentId: string) { return this.workflow.restoreExcluded(actor, studentId, termId); }
   @Get(':termId/corrections') @Roles(Role.ADMIN, Role.STAFF)
   corrections(@CurrentUser() actor: WorkflowActor, @Param('termId') termId: string) { return this.workflow.corrections(actor, termId); }
+  @Post(':termId/sync-roster') @Roles(Role.ADMIN)
+  syncRoster(@CurrentUser() actor: WorkflowActor, @Param('termId') termId: string) { return this.workflow.syncRoster(actor, termId); }
   @Post(':termId/publish') @Roles(Role.ADMIN)
-  publish(@CurrentUser() actor: WorkflowActor, @Param('termId') termId: string) { return this.workflow.publish(actor, termId); }
+  publish(@CurrentUser() actor: WorkflowActor, @Param('termId') termId: string, @Body() body?: PublishDto) { return this.workflow.publish(actor, termId, body?.facultyId); }
   @Post(':termId/close') @Roles(Role.ADMIN)
   close(@CurrentUser() actor: WorkflowActor, @Param('termId') termId: string) { return this.workflow.close(actor, termId); }
 }

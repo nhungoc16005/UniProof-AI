@@ -241,7 +241,33 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
       {admin && conditions && <details className="rounded-[12px] border border-[#E8E8EC] bg-white p-4 text-sm">
         <summary className="cursor-pointer font-semibold">Công bố: {conditions.canPublish ? 'Đủ điều kiện' : 'Chưa đủ điều kiện'} — Xem điều kiện</summary>
         <p className="mt-3 text-[#6B6B6B]">{conditions.canPublish ? 'Kết quả đủ điều kiện công bố.' : conditions.publishBlockers.join('; ')}</p>
-        <div className="mt-3 flex flex-wrap items-center gap-3"><button disabled={loading || busy || !conditions.canPublish || closed} onClick={() => { setPublishConfirm(''); setShowPublish(true); }} className="rounded-[6px] bg-[#1D6FC2] px-4 py-2 font-semibold text-white disabled:opacity-40">Công bố tạm</button><Link className="text-[#1D6FC2] hover:underline" to={'/admin/terms?termId=' + termId}>Đi tới Kỳ đánh giá để chốt kỳ</Link></div>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <button disabled={loading || busy || !conditions.canPublish || closed} onClick={() => { setPublishConfirm(''); setShowPublish(true); }} className="rounded-[6px] bg-[#1D6FC2] px-4 py-2 font-semibold text-white disabled:opacity-40">
+            {facultyId ? 'Công bố theo Khoa đã chọn' : 'Công bố tạm toàn trường'}
+          </button>
+          {facultyId && (
+            <button
+              type="button"
+              disabled={loading || busy || closed}
+              onClick={() => { setPublishConfirm(''); setShowPublish(true); }}
+              className="rounded-[6px] border border-[#1D6FC2] bg-white px-3.5 py-2 font-semibold text-[#1D6FC2] hover:bg-blue-50 disabled:opacity-40"
+            >
+              Công bố riêng Khoa này
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={loading || busy || closed}
+            onClick={() => void act(async () => {
+              const res = await apiClient.syncWorkflowRoster(termId);
+              return res;
+            }, 'Đã đồng bộ danh sách sinh viên bổ sung cho kỳ.')}
+            className="rounded-[6px] border border-slate-300 bg-slate-50 px-3.5 py-2 font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40"
+          >
+            Đồng bộ SV bổ sung
+          </button>
+          <Link className="text-[#1D6FC2] hover:underline" to={'/admin/terms?termId=' + termId}>Đi tới Kỳ đánh giá để chốt kỳ</Link>
+        </div>
       </details>}
 
 
@@ -405,7 +431,7 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
     </section>
 
     {reasonAction && data && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0A0A0A]/40 backdrop-blur-xs p-4"><form onSubmit={e => { e.preventDefault(); const operations = { return: () => apiClient.returnFacultyResult(termId, reasonAction.row.studentId, reason), 'not-submitted': () => apiClient.recordNonSubmission(termId, reasonAction.row.studentId, reason), correction: () => apiClient.requestPublicationCorrection(termId, reasonAction.row.studentId, reason), exclude: () => apiClient.excludeStudentFromTerm(termId, reasonAction.row.studentId, reason) }; void act(operations[reasonAction.type], 'Đã ghi nhận và lưu lịch sử.'); }} role="dialog" aria-modal="true" aria-label="Nhập lý do" className="w-full max-w-lg space-y-4 rounded-[12px] bg-[#FFFFFF] border border-[#E8E8EC] p-5 shadow-xl"><h2 className="font-bold font-heading text-sm sm:text-base text-[#0A0A0A]">{{ return: 'Trả kết quả cho Khoa', 'not-submitted': 'Ghi nhận không nộp', correction: 'Yêu cầu Khoa điều chỉnh sau công bố', exclude: 'Loại trừ sinh viên khỏi kỳ' }[reasonAction.type]} · {reasonAction.row.student?.fullName}</h2><textarea autoFocus required value={reason} onChange={e => setReason(e.target.value)} aria-label="Lý do bắt buộc" rows={3} className="w-full rounded-[6px] border border-[#E8E8EC] p-3 text-xs sm:text-sm text-[#0A0A0A] focus:outline-none focus:border-[#1D6FC2] focus:ring-2 focus:ring-[#1D6FC2]/15" /><div className="flex justify-end gap-3"><button type="button" disabled={loading || busy} onClick={() => setReasonAction(null)} className="px-3.5 py-2 text-xs font-medium text-[#6B6B6B] hover:text-[#0A0A0A]">Hủy</button><button disabled={loading || busy || !reason.trim()} className="rounded-[6px] bg-[#1D6FC2] hover:bg-[#175A9E] px-4 py-2 text-xs font-semibold text-white disabled:opacity-40 transition-colors btn-primary-lift">Xác nhận</button></div></form></div>}
-    {showPublish && data && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"><div role="dialog" aria-modal="true" className="w-full max-w-lg rounded-2xl bg-white p-5 space-y-4"><h2 className="font-bold text-slate-900">Xác nhận công bố kết quả</h2><p className="text-sm text-slate-600">Hệ thống sẽ tạo revision mới cho các kết quả chưa công bố và gửi thông báo đến sinh viên. Nhập <strong>CÔNG BỐ</strong> để tiếp tục.</p><input autoFocus value={publishConfirm} onChange={e => setPublishConfirm(e.target.value)} className="w-full rounded-lg border p-3 font-semibold" placeholder="CÔNG BỐ"/><div className="flex justify-end gap-2"><button onClick={() => setShowPublish(false)} className="px-3 py-2 text-sm">Hủy</button><button disabled={publishConfirm !== 'CÔNG BỐ' || busy} onClick={() => void act(() => apiClient.publishResults(termId), 'Đã công bố kết quả.').then(() => setShowPublish(false))} className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">Công bố</button></div></div></div>}
+    {showPublish && data && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"><div role="dialog" aria-modal="true" className="w-full max-w-lg rounded-2xl bg-white p-5 space-y-4"><h2 className="font-bold text-slate-900">Xác nhận công bố kết quả {facultyId ? `(${options.faculties.find(f => f.id === facultyId)?.name || 'Khoa đang chọn'})` : 'toàn trường'}</h2><p className="text-sm text-slate-600">Hệ thống sẽ tạo revision mới cho các kết quả chưa công bố và gửi thông báo đến sinh viên. Nhập <strong>CÔNG BỐ</strong> để tiếp tục.</p><input autoFocus value={publishConfirm} onChange={e => setPublishConfirm(e.target.value)} className="w-full rounded-lg border p-3 font-semibold" placeholder="CÔNG BỐ"/><div className="flex justify-end gap-2"><button onClick={() => setShowPublish(false)} className="px-3 py-2 text-sm">Hủy</button><button disabled={publishConfirm !== 'CÔNG BỐ' || busy} onClick={() => void act(() => apiClient.publishResults(termId, facultyId || undefined), facultyId ? 'Đã công bố kết quả cho Khoa đang chọn.' : 'Đã công bố kết quả toàn trường.').then(() => setShowPublish(false))} className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">Công bố</button></div></div></div>}
 
     {/* Modal Chốt Phiếu Hàng Loạt */}
     {showBatchFinalize && canBatchFinalize && (

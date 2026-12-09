@@ -68,10 +68,16 @@ export const ReviewQueue: React.FC = () => {
     setSummaryError('');
     setSummaryLoading(true);
     try {
-      const statuses = ['NEEDS_HUMAN_REVIEW', 'NEEDS_SUPPLEMENT', 'PROCESSING', 'APPROVED', 'REJECTED'] as const;
-      const responses = await Promise.all(statuses.map(item => apiClient.getReviewQueuePage({ termId, classId: classId || undefined, status: item, page: 1, pageSize: 1 })));
+      const res = await apiClient.getReviewQueuePage({ termId, classId: classId || undefined, status: 'ALL', page: 1, pageSize: 1 });
       if (generation !== summaryRequestId.current) return;
-      const next = Object.fromEntries(statuses.map((item, index) => [item, responses[index].total])) as Omit<EvidenceQueueSummary, 'decided'>;
+      const counts = res.counts || {};
+      const next = {
+        NEEDS_HUMAN_REVIEW: counts.NEEDS_HUMAN_REVIEW || 0,
+        NEEDS_SUPPLEMENT: counts.NEEDS_SUPPLEMENT || 0,
+        PROCESSING: counts.PROCESSING || 0,
+        APPROVED: counts.APPROVED || 0,
+        REJECTED: counts.REJECTED || 0,
+      };
       setSummary({ ...next, decided: next.APPROVED + next.REJECTED });
     } catch (err: any) {
       if (generation === summaryRequestId.current) setSummaryError(err.response?.data?.error?.message || 'Không tải được số lượng theo trạng thái.');

@@ -10,6 +10,7 @@ export const Appeals: React.FC = () => {
   const [items, setItems] = useState<any[]>([]);
   const [criteria, setCriteria] = useState<any[]>([]);
   const [canAppeal, setCanAppeal] = useState(false);
+  const [effectiveAppealDeadline, setEffectiveAppealDeadline] = useState<string | null>(null);
   const [selected, setSelected] = useState('');
   const [content, setContent] = useState('');
   const [error, setError] = useState('');
@@ -24,6 +25,7 @@ export const Appeals: React.FC = () => {
       ]);
       setItems(appeals);
       setCanAppeal(!!payload.permissions?.canAppeal);
+      setEffectiveAppealDeadline(payload.permissions?.effectiveDeadlines?.appeal?.deadline ?? null);
       setCriteria(
         payload.categories
           .flatMap((c) => c.criteria)
@@ -54,8 +56,9 @@ export const Appeals: React.FC = () => {
     }
   };
 
-  const appealDeadlineFormatted = activeTerm.appealDeadline
-    ? new Date(activeTerm.appealDeadline).toLocaleString('vi-VN', {
+  const displayDeadline = effectiveAppealDeadline || activeTerm.appealDeadline;
+  const appealDeadlineFormatted = displayDeadline
+    ? new Date(displayDeadline).toLocaleString('vi-VN', {
         hour: '2-digit',
         minute: '2-digit',
         day: '2-digit',

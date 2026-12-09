@@ -91,12 +91,13 @@ export const apiClient = {
   // ==========================================
   // AUTH ENDPOINTS
   // ==========================================
-  async getReviewQueuePage(params: any): Promise<{ items: Evidence[]; total: number }> {
+  async getReviewQueuePage(params: any): Promise<{ items: Evidence[]; total: number; counts?: Record<string, number> }> {
     const response = await http.get('/reviews/queue', { params });
     const items = extractArray<Evidence>(response.data.data);
     return {
       items,
       total: Number(response.data.meta?.total ?? items.length),
+      counts: response.data.meta?.counts,
     };
   },
   async getEvaluationWorkflow(termId: string, params?: { classId?: string; facultyId?: string; q?: string; state?: string; page?: number; pageSize?: number }) {
@@ -151,8 +152,11 @@ export const apiClient = {
   async requestPublicationCorrection(termId: string, studentId: string, reason: string) { return (await http.post(`/evaluation-workflow/${termId}/students/${studentId}/correction`, { reason })).data.data; },
   async excludeStudentFromTerm(termId: string, studentId: string, reason: string) { return (await http.post(`/evaluation-workflow/${termId}/students/${studentId}/exclude`, { reason })).data.data; },
   async restoreStudentToTerm(termId: string, studentId: string) { return (await http.post(`/evaluation-workflow/${termId}/students/${studentId}/restore`)).data.data; },
-  async publishResults(termId: string) {
-    return (await http.post('/evaluation-workflow/' + termId + '/publish')).data.data;
+  async syncWorkflowRoster(termId: string): Promise<{ added: number }> {
+    return (await http.post(`/evaluation-workflow/${termId}/sync-roster`)).data.data;
+  },
+  async publishResults(termId: string, facultyId?: string) {
+    return (await http.post('/evaluation-workflow/' + termId + '/publish', facultyId ? { facultyId } : {})).data.data;
   },
   async getAssessmentHistory(termId: string, studentId: string) {
     return (await http.get('/evaluation-workflow/' + termId + '/students/' + studentId + '/history')).data.data;
@@ -611,12 +615,12 @@ export const apiClient = {
   // ==========================================
   // APPEALS (APL-01, APL-04)
   // ==========================================
-  async getAppeals(params?: { termId?: string; status?: string; page?: number; pageSize?: number }): Promise<Appeal[]> {
+  async getAppeals(params?: { termId?: string; classId?: string; status?: string; page?: number; pageSize?: number }): Promise<Appeal[]> {
     const res = await http.get('/appeals', { params });
     return extractArray<Appeal>(res.data.data);
   },
 
-  async getAppealsPage(params?: { termId?: string; status?: string; page?: number; pageSize?: number }): Promise<{ items: Appeal[]; total: number }> {
+  async getAppealsPage(params?: { termId?: string; classId?: string; status?: string; page?: number; pageSize?: number }): Promise<{ items: Appeal[]; total: number }> {
     const res = await http.get('/appeals', { params });
     const items = extractArray<Appeal>(res.data.data);
     return {

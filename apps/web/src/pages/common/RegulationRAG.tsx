@@ -7,6 +7,7 @@ import { Criterion, RubricPayload } from '../../types';
 export const RegulationRAG: React.FC = () => {
   const { activeTerm } = useAuth();
   const [rubric, setRubric] = useState<RubricPayload | null>(null);
+  const [regulations, setRegulations] = useState<any[]>([]);
   const [question, setQuestion] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -15,8 +16,14 @@ export const RegulationRAG: React.FC = () => {
     if (!activeTerm?.id) return;
     setLoading(true);
     setError('');
-    apiClient.getRubric(activeTerm.id)
-      .then(setRubric)
+    Promise.all([
+      apiClient.getRubric(activeTerm.id),
+      apiClient.getRegulations().catch(() => []),
+    ])
+      .then(([rubricData, regDocs]) => {
+        setRubric(rubricData);
+        setRegulations(Array.isArray(regDocs) ? regDocs.filter((r: any) => r.status === 'ACTIVE') : []);
+      })
       .catch(() => setError('Không tải được nội dung quy chế từ hệ thống.'))
       .finally(() => setLoading(false));
   }, [activeTerm?.id]);
@@ -59,6 +66,23 @@ export const RegulationRAG: React.FC = () => {
               <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-slate-700">{criterion.description}</p>
             </article>
           ))}
+        </section>
+      )}
+
+      {regulations.length > 0 && (
+        <section className="space-y-3 pt-2">
+          <h2 className="text-sm font-bold uppercase tracking-wider text-slate-600">Văn bản quy chế đang hiệu lực ({regulations.length})</h2>
+          <div className="space-y-2.5">
+            {regulations.map((doc) => (
+              <article key={doc.id} className="rounded-xl border border-slate-200 bg-white p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="font-semibold text-slate-900">{doc.title}</h3>
+                  {doc.documentNumber && <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-mono text-slate-600">{doc.documentNumber}</span>}
+                </div>
+                {doc.content && <p className="mt-2 whitespace-pre-line text-xs leading-relaxed text-slate-600 line-clamp-4">{doc.content}</p>}
+              </article>
+            ))}
+          </div>
         </section>
       )}
     </main>

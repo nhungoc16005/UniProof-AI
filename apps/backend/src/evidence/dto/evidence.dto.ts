@@ -164,3 +164,30 @@ export class InspectAiDto {
   @IsString()
   ocrEngine?: string;
 }
+
+export class UpdateEvidenceDto {
+  @ApiPropertyOptional({ example: 'Tham gia Cuộc thi Sinh viên NCKH 2026' })
+  @IsOptional()
+  @IsString()
+  declaredActivityName?: string;
+
+  @ApiPropertyOptional({ example: 'Mô tả bổ sung về minh chứng' })
+  @IsOptional()
+  @IsString()
+  description?: string;
+
+  @ApiPropertyOptional({ example: 'THAM_GIA_CHINH' })
+  @IsOptional()
+  @IsString()
+  declaredRole?: string;
+
+  @ApiPropertyOptional({ example: 'GIAY_KHEN' })
+  @IsOptional()
+  @IsString()
+  evidenceType?: string;
+
+  @ApiPropertyOptional({ example: '2026-10-10T00:00:00Z' })
+  @IsOptional()
+  @IsString()
+  participationDate?: string;
+}

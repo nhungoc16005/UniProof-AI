@@ -2,6 +2,55 @@
 
 Mỗi công việc trong dự án thêm mục mới ở đầu với ngày, phạm vi, feature/bug/quyết định liên quan, thay đổi thực tế, kiểm tra đã chạy và giới hạn. Không ghi test dự kiến như đã Passed, không ghi credential hoặc dữ liệu sinh viên.
 
+## 2026-12-09 — Triển khai Đợt 2 (P1) & Đợt 3 (P2) theo System Review: Workflow nâng cao, Nối tính năng FE & Dọn nợ kỹ thuật
+
+- **Phạm vi:** Đợt 2 (P1) và Đợt 3 (P2) từ báo cáo System Review (`SR-08`, `SR-09`, `SR-11`, `SR-12`, `SR-14`, `SR-15`, `SR-16`, `SR-17`, `SR-19`).
+- **Thay đổi Backend (`apps/backend`):**
+  - [workflow.service.ts](../apps/backend/src/evaluation-workflow/workflow.service.ts), [workflow.controller.ts](../apps/backend/src/evaluation-workflow/workflow.controller.ts): thêm `POST /evaluation-workflow/:termId/sync-roster` (`syncRoster`) để CTSV đồng bộ SV mới/đổi lớp bổ sung sau khi mở kỳ; mở rộng `publish(actor, termId, facultyId?)` hỗ trợ công bố theo từng Khoa hoặc toàn trường; bổ sung `oldValue` tùy chọn vào `WorkflowService.audit`.
+  - [reviews.service.ts](../apps/backend/src/reviews/reviews.service.ts): `getQueue` tính thêm `meta.counts` trong 1 query `groupBy` (thay cho 5–6 request rời từ FE).
+  - [appeals.controller.ts](../apps/backend/src/appeals/appeals.controller.ts), [appeals.service.ts](../apps/backend/src/appeals/appeals.service.ts): hỗ trợ query `classId` trực tiếp trong `GET /appeals` để bỏ lọc thủ công phía client.
+  - [evidence-processing.worker.ts](../apps/backend/src/evidence/evidence-processing.worker.ts): mở rộng kiểm tra trùng lặp hash (`previousHashes`, tối đa 1.000 run gần nhất) xuyên học kỳ thay vì giới hạn trong 1 kỳ.
+  - [auth.service.ts](../apps/backend/src/auth/auth.service.ts): bổ sung ghi Audit Log `AUTH_LOGIN_SUCCESS` (kèm IP) và `AUTH_PASSWORD_CHANGED` (không lưu mật khẩu).
+  - Xóa file 0-byte `apps/backend/src/jobs/processors/evidence-processing.processor.ts`.
+- **Thay đổi Frontend (`apps/web`):**
+  - [apiClient.ts](../apps/web/src/lib/apiClient.ts), [EvaluationBoard.tsx](../apps/web/src/components/EvaluationBoard.tsx): thêm nút **"Đồng bộ SV bổ sung"** (`syncWorkflowRoster`) và hỗ trợ công bố riêng theo Khoa đang chọn (`publishResults(termId, facultyId)`).
+  - [Monitoring.tsx](../apps/web/src/pages/admin/Monitoring.tsx): gắn tab **"Hàng đợi AI Jobs"** (`AiJobs.tsx`) vào `/admin/monitoring?tab=ai-jobs`.
+  - [Account.tsx](../apps/web/src/pages/Account.tsx): gọi `getMyProfileDataIssues()` để hiển thị danh sách yêu cầu sửa thông tin cá nhân đã gửi và phản hồi từ CTSV.
+  - [Appeals.tsx](../apps/web/src/pages/student/Appeals.tsx): hiển thị hạn phúc khảo hiệu lực (`effectiveDeadlines.appeal.deadline`) thay vì hạn gốc của kỳ.
+  - [ReviewQueue.tsx](../apps/web/src/pages/officer/ReviewQueue.tsx), [AppealsResolution.tsx](../apps/web/src/pages/officer/AppealsResolution.tsx): bỏ N+1 requests đếm tab (dùng `meta.counts`) và bỏ tải toàn bộ phiếu/đơn để lọc theo lớp phía client.
+  - [ReviewDetail.tsx](../apps/web/src/pages/officer/ReviewDetail.tsx): nối `claimEvidence` (tự khóa khi vào duyệt, báo cảnh báo nếu `409 Conflict`) và nút **"Trả lại hàng đợi (Mở khóa)"** (`releaseEvidence`).
+  - [EvidenceList.tsx](../apps/web/src/pages/student/EvidenceList.tsx): đồng bộ `handleTermChange` với `switchTerm()` trên topbar và bổ sung `try/catch` cho `handleWithdraw`.
+  - [RegulationRAG.tsx](../apps/web/src/pages/common/RegulationRAG.tsx), [CriteriaRulesView.tsx](../apps/web/src/pages/officer/CriteriaRulesView.tsx): hiển thị thêm văn bản quy chế (`getRegulations()`) đang `ACTIVE` và hiển thị lỗi API rõ ràng khi tải tiêu chí thất bại.
+  - [ScoreReport.tsx](../apps/web/src/pages/student/ScoreReport.tsx): đồng bộ `evidenceType` chuẩn hóa (`GIAY_KHEN`, `GIAY_XAC_NHAN`, `GIAY_HIEN_MAU`, `VE_CHECKIN`, `ANH_SU_KIEN`, `OTHER`).
+  - [routes.tsx](../apps/web/src/routes.tsx): gỡ import chết và xóa 11 file page chết (`SubmitEvidence`, `WhatCanIClaim`, `ExternalActivities`, `StudentsDirectory`, `Reports`, `ResetPassword`, `OrganizerConfirm`, `AiCenter`, `AiConfig`, `AiEvaluation`, `GroundTruth`), giữ redirect an toàn cho `/officer/students-directory` và `/admin/historical-results`.
+- **Kiểm chứng & giới hạn:**
+  - `npm --prefix apps/backend run build`: **PASS** (0 lỗi).
+  - `cd apps/web && BROWSERSLIST="defaults" ./node_modules/.bin/vite build`: **PASS** (`✓ built in 2.56s`).
+  - `unittest test_llm_assistant.py test_vietnamese_ocr_engine.py`: **8/8 PASS**.
+  - Chưa chạy migration DB mới (giữ nguyên schema PostgreSQL hiện hành; các đề xuất thêm cột/index `User.citizenId`, `Activity` FK sẽ thực hiện riêng khi chạy migration DB).
+
+## 2026-12-09 — Triển khai Đợt 1 (P0) theo System Review: Vá bảo mật AI/SSRF, Deadlock EXCLUDED, RBAC & Broken Link
+
+- **Phạm vi:** Đợt 1 (P0) từ báo cáo System Review (`SR-01` → `SR-07`, `SR-10`, `SR-13`), không thay đổi schema DB.
+- **Thay đổi thực tế:**
+  - **Bảo mật AI Service & SSRF (`SR-01`, `SR-03`):**
+    - [config.py](../apps/ai-service/src/config.py), [main.py](../apps/ai-service/src/main.py): thêm middleware `verify_pipeline_token` xác thực `Authorization: Bearer <AI_PIPELINE_TOKEN>` cho mọi endpoint nghiệp vụ (trừ `/`, `/health`, `OPTIONS`); thay `CORS allow_origins=["*"]` bằng danh sách origin nội bộ cấu hình qua `AI_CORS_ORIGINS`.
+    - [evidence.controller.ts](../apps/backend/src/evidence/evidence.controller.ts), [evidence.service.ts](../apps/backend/src/evidence/evidence.service.ts): giới hạn `POST /api/evidence/ai/inspect` chỉ cho `STAFF/ADMIN` (khớp `DEC-014`); bổ sung `validateInspectFileUrl` chặn SSRF (chỉ cho phép HTTPS thuộc `SUPABASE_URL` hoặc `AI_INSPECT_ALLOWED_HOSTS`, từ chối địa chỉ nội bộ/URL ngoài).
+    - [routes.tsx](../apps/web/src/routes.tsx): gỡ public route `/ai-lab`, bọc cả `/ai-lab` và `/ai-test` trong `<ProtectedRoute allowedRoles={['STAFF', 'ADMIN']}>`.
+  - **Deadlock `EXCLUDED` & Scope/Validation Backend (`SR-02`, `SR-04`, `SR-05`, `SR-07`, `SR-10`, `SR-13`):**
+    - [workflow.service.ts](../apps/backend/src/evaluation-workflow/workflow.service.ts): sửa `restoreExcluded` cho phép khôi phục cả trường hợp `notSubmittedReason` (xóa đồng thời `exclusionReason` và `notSubmittedReason`, ghi rõ `previousType`/`previousReason` vào Audit Log).
+    - [evidence.service.ts](../apps/backend/src/evidence/evidence.service.ts), [evidence.dto.ts](../apps/backend/src/evidence/dto/evidence.dto.ts), [evidence.controller.ts](../apps/backend/src/evidence/evidence.controller.ts): sửa `findOne` lọc `activityParticipant` theo `evidence.studentId` thay vì `user.id`; tạo `UpdateEvidenceDto` cho `PATCH /api/evidence/:id` thay `dto: any`; bổ sung xóa các bảng AI con (`aiPipelineStep`, `aiPipelineRun`, `ocrResult`, `verificationResult`, `anomalyFlag`, `aiSuggestion`) trong `deleteEvidence`.
+    - [grounding-import.service.ts](../apps/backend/src/grounding-import/grounding-import.service.ts): chặn `STAFF` xem/thu hồi lô import do `ADMIN` tạo; đồng bộ kiểm tra `activityRecord.facultyId !== actor.facultyId` ở cả `preview` và `confirm`.
+    - [criteria.controller.ts](../apps/backend/src/criteria/criteria.controller.ts), [conduct-scores.controller.ts](../apps/backend/src/conduct-scores/conduct-scores.controller.ts): gắn `@UseGuards(JwtAuthGuard)` cho `GET /criteria`, `/terms`, `/terms/active`, `/faculties`, `/classes`, `/regulations`; gắn `@Roles(Role.STUDENT)` cho `GET /scores/dashboard`.
+  - **Sửa link hỏng của Admin (`SR-06`):**
+    - [StudentAssessment.tsx](../apps/web/src/pages/officer/StudentAssessment.tsx): truyền `isAdmin` vào `CriterionCard`, điều hướng sang `/admin/evidence/:id` thay vì hardcode `/officer/review/:id` khi Admin xem phiếu.
+- **Kiểm chứng & giới hạn:**
+  - `npm --prefix apps/backend run build`: **PASS** (0 lỗi).
+  - `cd apps/web && BROWSERSLIST="defaults" ./node_modules/.bin/vite build`: **PASS** (`✓ built in 3.74s`; lưu ý `tsc` còn 3 lỗi có sẵn ở `src/components/AiResultPanel.test.tsx` do chưa cài `vitest` trong `node_modules`).
+  - Kiểm thử middleware xác thực `apps/ai-service` bằng FastAPI `TestClient`: **PASS** (`200` trên `/health`, `401` khi thiếu/sai token, `422` sau khi vượt qua xác thực với token hợp lệ).
+  - `unittest test_llm_assistant.py test_vietnamese_ocr_engine.py`: **8/8 PASS**.
+  - Chưa chạy integration test ghi PostgreSQL; chưa thực hiện Đợt 2 (Workflow nâng cao & Hiệu năng) và Đợt 3 (Dọn file chết & UX) — chờ xác nhận từ người dùng. Không cần sửa `BUSINESS_RULES.md`/`API_CONTRACT.md` ở bước vá lỗi bảo mật/bug nội bộ này (sẽ cập nhật đồng bộ cùng Đợt 2 khi đổi contract workflow).
+
 ## 2026-11-25 — Xác minh artifact PhoBERT ONNX FP32 theo DEC-015
 
 - Predictor local nạp đúng `phobert_fp32.onnx` và đạt **59/70 (84,29%)**, macro-F1 **0,8200**, khớp báo cáo Kaggle. Nhóm 17 tệp gốc đạt **8/17** sau OCR/đọc PDF và phân loại, so với **9/17** ở lượt INT8 trước. Hai suite Python đạt **12/12**.

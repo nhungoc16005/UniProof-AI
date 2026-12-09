@@ -36,6 +36,8 @@ export const ReviewDetail: React.FC = () => {
 
   const [evidence, setEvidence] = useState<Evidence | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [claimLockMessage, setClaimLockMessage] = useState('');
+  const [isClaimedByMe, setIsClaimedByMe] = useState(false);
   useEffect(() => {
     if (evidence?.termId) apiClient.getRubric(evidence.termId).then(setRubric).catch(() => setLoadError('Không tải được tiêu chí của kỳ.'));
   }, [evidence?.termId]);
@@ -75,15 +77,37 @@ export const ReviewDetail: React.FC = () => {
     if (id) {
       setIsLoading(true);
       setLoadError('');
+      setClaimLockMessage('');
       apiClient.getEvidenceById(id).then((data) => {
         setEvidence(data);
         setSavedSources((data?.verificationResults || []).map(v => ({ id:v.id, name:v.sourceDescription, level:v.verificationLevel, confirmedActivity:v.activityExistsVerified, confirmedStudent:v.studentParticipationVerified })));
         if (data?.aiSuggestions?.[0]?.suggestedScore != null) {
           setFinalScoreInput(data.aiSuggestions[0].suggestedScore);
         }
+        if (data?.permissions?.canReview) {
+          apiClient.claimEvidence(id)
+            .then(() => setIsClaimedByMe(true))
+            .catch((err: any) => {
+              if (err?.response?.status === 409) {
+                setIsClaimedByMe(false);
+                setClaimLockMessage(err.response?.data?.message || 'Hồ sơ đang được cán bộ khác khóa xử lý.');
+              }
+            });
+        }
         setLoadError('');
         setIsLoading(false);
       }).catch(() => { setLoadError('Không tải được minh chứng.'); setIsLoading(false); });
+    }
+  };
+
+  const handleReleaseClaim = async () => {
+    if (!id) return;
+    try {
+      await apiClient.releaseEvidence(id);
+      setIsClaimedByMe(false);
+      navigate(backTo);
+    } catch (err: any) {
+      setLoadError(err.response?.data?.message || 'Không trả lại được khóa hồ sơ.');
     }
   };
 
@@ -202,8 +226,24 @@ export const ReviewDetail: React.FC = () => {
   return (
     <div className="space-y-5 pb-28 relative">
       {!canReview && <p className="rounded-xl bg-slate-100 p-3 text-sm text-slate-700">Hồ sơ chỉ được xem: đã có quyết định, chưa nộp hoặc phiếu/kỳ đã khóa.</p>}
+      {claimLockMessage && (
+        <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          {claimLockMessage}
+        </div>
+      )}
       {loadError && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-800">{loadError}</p>}
-      <Link className="inline-block text-sm font-semibold text-blue-700" to={`/officer/students/${evidence.studentId}/assessment?termId=${evidence.termId}&returnTo=${encodeURIComponent(backTo)}`}>Xem chi tiết đánh giá →</Link>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Link className="inline-block text-sm font-semibold text-blue-700" to={`/officer/students/${evidence.studentId}/assessment?termId=${evidence.termId}&returnTo=${encodeURIComponent(backTo)}`}>Xem chi tiết đánh giá →</Link>
+        {isClaimedByMe && (
+          <button
+            type="button"
+            onClick={() => void handleReleaseClaim()}
+            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            Trả lại hàng đợi (Mở khóa)
+          </button>
+        )}
+      </div>
       
       {/* 1. Header Toolbar */}
       <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-4">

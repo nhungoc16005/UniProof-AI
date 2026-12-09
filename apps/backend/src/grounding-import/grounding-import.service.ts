@@ -104,7 +104,7 @@ export class GroundingImportService {
       if (activityRecord.termId && activityRecord.termId !== dto.termId) {
         throw new BadRequestException('Hoạt động không thuộc kỳ đánh giá này');
       }
-      if (actor.role === Role.STAFF && activityRecord.facultyId && activityRecord.facultyId !== actor.facultyId) {
+      if (actor.role === Role.STAFF && activityRecord.facultyId !== actor.facultyId) {
         throw new ForbiddenException('Hoạt động nằm ngoài Khoa phụ trách');
       }
     }
@@ -462,7 +462,7 @@ export class GroundingImportService {
           if (activityRecord.termId && activityRecord.termId !== dto.termId) {
             throw new BadRequestException('Hoạt động không thuộc kỳ đánh giá này');
           }
-          if (actor.role === Role.STAFF && activityRecord.facultyId && activityRecord.facultyId !== actor.facultyId) {
+          if (actor.role === Role.STAFF && activityRecord.facultyId !== actor.facultyId) {
             throw new ForbiddenException('Hoạt động nằm ngoài Khoa phụ trách');
           }
           existingParticipantIds = new Set(activityRecord.participants.map((p: any) => p.studentId));
@@ -661,7 +661,10 @@ export class GroundingImportService {
   async listBatches(actor: WorkflowActor, termId: string, type?: ImportBatchType) {
     this.assertStaffFacultyScope(actor);
 
-    const facultyFilter = actor.role === Role.STAFF ? { facultyId: actor.facultyId! } : {};
+    const facultyFilter =
+      actor.role === Role.STAFF
+        ? { facultyId: actor.facultyId!, importedBy: { role: { not: Role.ADMIN } } }
+        : {};
     return this.prisma.importBatch.findMany({
       where: {
         termId,
@@ -683,7 +686,7 @@ export class GroundingImportService {
     const batch = await this.prisma.importBatch.findUniqueOrThrow({
       where: { id: batchId },
       include: {
-        importedBy: { select: { id: true, fullName: true, email: true } },
+        importedBy: { select: { id: true, fullName: true, email: true, role: true } },
         revokedBy: { select: { id: true, fullName: true, email: true } },
         academicGroundings: {
           include: { student: { select: { id: true, studentCode: true, fullName: true } } },
@@ -700,7 +703,7 @@ export class GroundingImportService {
       },
     });
 
-    if (actor.role === Role.STAFF && actor.facultyId !== batch.facultyId) {
+    if (actor.role === Role.STAFF && (actor.facultyId !== batch.facultyId || batch.importedBy.role === Role.ADMIN)) {
       throw new ForbiddenException('Lô import không thuộc Khoa quản lý của cán bộ');
     }
 
@@ -722,10 +725,10 @@ export class GroundingImportService {
 
     const batch = await this.prisma.importBatch.findUniqueOrThrow({
       where: { id: batchId },
-      include: { term: true },
+      include: { term: true, importedBy: { select: { role: true } } },
     });
 
-    if (actor.role === Role.STAFF && actor.facultyId !== batch.facultyId) {
+    if (actor.role === Role.STAFF && (actor.facultyId !== batch.facultyId || batch.importedBy.role === Role.ADMIN)) {
       throw new ForbiddenException('Lô import không thuộc Khoa quản lý của cán bộ');
     }
 

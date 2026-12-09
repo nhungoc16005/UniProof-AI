@@ -1,11 +1,13 @@
+import hmac
 import io
 import logging
 import os
 import time
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, status
+from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from PIL import Image, ImageOps
 
 from .schemas import (
@@ -32,13 +34,40 @@ app = FastAPI(
     version="2.1.0",
 )
 
+_cors_origins = [
+    origin.strip()
+    for origin in settings.AI_CORS_ORIGINS.split(",")
+    if origin.strip() and origin.strip() != "*"
+]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_cors_origins or ["http://localhost:5173", "http://localhost:3000"],
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
 )
+
+
+@app.middleware("http")
+async def verify_pipeline_token(request: Request, call_next):
+    """SR-01: Xác thực Bearer token nội bộ khi AI_PIPELINE_TOKEN được cấu hình."""
+    if request.method == "OPTIONS" or request.url.path in ("/", "/health"):
+        return await call_next(request)
+    expected_token = (os.getenv("AI_PIPELINE_TOKEN") or settings.AI_PIPELINE_TOKEN or "").strip()
+    if expected_token:
+        auth_header = request.headers.get("authorization", "")
+        if not auth_header.startswith("Bearer "):
+            return JSONResponse(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                content={"detail": "Thiếu hoặc sai định dạng Authorization Bearer token."},
+            )
+        provided_token = auth_header[7:].strip()
+        if not hmac.compare_digest(provided_token, expected_token):
+            return JSONResponse(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                content={"detail": "Authorization token không hợp lệ."},
+            )
+    return await call_next(request)
 
 
 @app.get("/", tags=["General"])

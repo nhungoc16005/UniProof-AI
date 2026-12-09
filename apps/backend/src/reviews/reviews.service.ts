@@ -31,11 +31,17 @@ export class ReviewsService {
       throw new ForbiddenException('Tài khoản cán bộ chưa được gán Khoa phụ trách');
     }
 
-    const where: any = {};
+    const baseWhere: any = { AND: [await this.workflow.evidenceScope(officer, termId, classId)] };
+    if (termId) baseWhere.termId = termId;
+    if (search) {
+      baseWhere.OR = [
+        { declaredActivityName: { contains: search, mode: 'insensitive' } },
+        { student: { fullName: { contains: search, mode: 'insensitive' } } },
+        { student: { studentCode: { contains: search, mode: 'insensitive' } } },
+      ];
+    }
 
-    where.AND = [await this.workflow.evidenceScope(officer, termId, classId)];
-
-    if (termId) where.termId = termId;
+    const where: any = { ...baseWhere };
 
     if (status && status !== 'ALL') {
       where.status = status as EvidenceStatus;
@@ -54,15 +60,7 @@ export class ReviewsService {
     }
     // Nếu status === 'ALL', không lọc theo status (lấy tất cả bao gồm APPROVED)
 
-    if (search) {
-      where.OR = [
-        { declaredActivityName: { contains: search, mode: 'insensitive' } },
-        { student: { fullName: { contains: search, mode: 'insensitive' } } },
-        { student: { studentCode: { contains: search, mode: 'insensitive' } } },
-      ];
-    }
-
-    const [items, total] = await Promise.all([
+    const [items, total, groupedCounts] = await Promise.all([
       this.prisma.evidence.findMany({
         where,
         skip,
@@ -83,9 +81,22 @@ export class ReviewsService {
         },
       }),
       this.prisma.evidence.count({ where }),
+      this.prisma.evidence.groupBy({
+        by: ['status'],
+        where: baseWhere,
+        _count: { _all: true },
+      }),
     ]);
 
-    return { items, total, page, pageSize };
+    const statusCounts: Record<string, number> = {};
+    let totalAll = 0;
+    for (const row of groupedCounts) {
+      statusCounts[row.status] = row._count._all;
+      totalAll += row._count._all;
+    }
+    statusCounts.ALL = totalAll;
+
+    return { items, total, page, pageSize, meta: { counts: statusCounts } };
   }
 
   // ==========================================

@@ -29,26 +29,13 @@ export const AppealsResolution: React.FC = () => {
     setLoading(true);
     setError('');
     try {
-      let response;
-      if (classId) {
-        const studentIds = new Set<string>();
-        const firstWorkflow = await apiClient.getEvaluationWorkflow(termId, { classId, page: 1, pageSize: 100 });
-        firstWorkflow.items.forEach((item: any) => studentIds.add(item.studentId));
-        for (let workflowPage = 2; workflowPage <= Math.ceil(firstWorkflow.total / 100); workflowPage++) {
-          const next = await apiClient.getEvaluationWorkflow(termId, { classId, page: workflowPage, pageSize: 100 });
-          next.items.forEach((item: any) => studentIds.add(item.studentId));
-        }
-        const first = await apiClient.getAppealsPage({ termId, status: status || undefined, page: 1, pageSize: 100 });
-        const all = [...first.items];
-        for (let appealPage = 2; appealPage <= Math.ceil(first.total / 100); appealPage++) {
-          const next = await apiClient.getAppealsPage({ termId, status: status || undefined, page: appealPage, pageSize: 100 });
-          all.push(...next.items);
-        }
-        const filtered = all.filter(item => studentIds.has(item.studentId));
-        response = { items: filtered.slice((page - 1) * 20, page * 20), total: filtered.length };
-      } else {
-        response = await apiClient.getAppealsPage({ termId, status: status || undefined, page, pageSize: 20 });
-      }
+      const response = await apiClient.getAppealsPage({
+        termId,
+        classId: classId || undefined,
+        status: status || undefined,
+        page,
+        pageSize: 20,
+      });
       if (generation !== requestId.current) return;
       setItems(response.items);
       const linkedAppeal = response.items.find(item => item.id === params.get('appealId'));

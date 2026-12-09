@@ -178,13 +178,7 @@ export class EvidenceService {
         ocrResults: { orderBy: { createdAt: 'desc' }, take: 1 },
         verificationResults: { orderBy: { createdAt: 'desc' } },
         anomalyFlags: true,
-        activity: {
-          include: {
-            participants: {
-              where: { studentId: user.id },
-            },
-          },
-        },
+        activity: true,
         files: true,
         criterionAssessment: { select: { criterion: { select: { id: true, code: true, name: true, maxScore: true, rubricVersionId: true } } } },
         aiProcessingJobs: {
@@ -212,12 +206,20 @@ export class EvidenceService {
 
     await this.workflow.scope(user, evidence.studentId, evidence.termId);
 
-    const [handoff, submitted] = await Promise.all([
+    const [handoff, submitted, activityParticipants] = await Promise.all([
       this.prisma.assessmentHandoff.findUnique({ where: { studentId_termId: { studentId: evidence.studentId, termId: evidence.termId } } }),
       this.prisma.assessmentSubmission.count({ where: { studentId: evidence.studentId, termId: evidence.termId, status: 'SUBMITTED' } }),
+      evidence.activityId
+        ? this.prisma.activityParticipant.findMany({
+            where: { activityId: evidence.activityId, studentId: evidence.studentId },
+          })
+        : Promise.resolve([]),
     ]);
+    const evidenceWithParticipants = evidence.activity
+      ? { ...evidence, activity: { ...evidence.activity, participants: activityParticipants } }
+      : evidence;
     const canReview = user.role === Role.STAFF && ['ACTIVE', 'REVIEWING'].includes(evidence.term.status) && !['DRAFT', 'WITHDRAWN', 'APPROVED', 'REJECTED'].includes(evidence.status) && !['SENT', 'EXCLUDED'].includes(handoff?.status ?? '') && (!evidence.term.workflowEnabled || !!handoff && submitted > 0);
-    const signed = await this.withSignedFiles(evidence);
+    const signed = await this.withSignedFiles(evidenceWithParticipants);
     const latestRun = evidence.aiProcessingJobs?.[0]?.pipelineRuns?.[0];
     const currentRubric = evidence.criterionAssessment?.criterion?.rubricVersionId;
     const aiIsCurrent = latestRun?.status === 'COMPLETED' && latestRun.inputVersion === evidence.version && latestRun.rubricVersionId === currentRubric;
@@ -396,6 +398,52 @@ export class EvidenceService {
     return { suggestions, analysis: output.analysis, persisted: false };
   }
 
+  private validateInspectFileUrl(rawUrl: string): string {
+    let parsed: URL;
+    try {
+      parsed = new URL(rawUrl.trim());
+    } catch {
+      throw new BadRequestException('URL tệp minh chứng không hợp lệ.');
+    }
+    if (parsed.protocol !== 'https:') {
+      throw new BadRequestException('Chỉ chấp nhận URL HTTPS từ kho lưu trữ được phép hoặc tải tệp trực tiếp (fileData).');
+    }
+    const host = parsed.hostname.toLowerCase();
+    const isPrivateOrLocal =
+      host === 'localhost' ||
+      host === '::1' ||
+      host === '0.0.0.0' ||
+      host.endsWith('.local') ||
+      host.endsWith('.internal') ||
+      /^127\./.test(host) ||
+      /^10\./.test(host) ||
+      /^192\.168\./.test(host) ||
+      /^169\.254\./.test(host) ||
+      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host);
+    if (isPrivateOrLocal) {
+      throw new BadRequestException('Không được phép truy cập địa chỉ mạng nội bộ qua AI inspect.');
+    }
+    const allowedHosts = new Set<string>();
+    const supabaseUrl = process.env.SUPABASE_URL;
+    if (supabaseUrl) {
+      try {
+        allowedHosts.add(new URL(supabaseUrl).hostname.toLowerCase());
+      } catch {
+        // ignore invalid env
+      }
+    }
+    for (const extra of (process.env.AI_INSPECT_ALLOWED_HOSTS || '').split(',')) {
+      const cleaned = extra.trim().toLowerCase();
+      if (cleaned) allowedHosts.add(cleaned);
+    }
+    if (!allowedHosts.has(host)) {
+      throw new BadRequestException(
+        'URL tệp minh chứng không nằm trong tên miền lưu trữ được phép. Vui lòng tải tệp trực tiếp (fileData).',
+      );
+    }
+    return parsed.toString();
+  }
+
   // Chạy thử AI trên một tệp minh chứng bất kỳ (không lưu kết quả).
   // Proxy sang AI Service để Web không phải gọi trực tiếp cổng 8000.
   async inspectAi(dto: InspectAiDto) {
@@ -408,6 +456,11 @@ export class EvidenceService {
       : undefined;
     if (!fileBytesBase64 && !dto.fileUrl) {
       throw new BadRequestException('Cần cung cấp tệp minh chứng (fileData hoặc fileUrl) để chạy AI.');
+    }
+
+    let safeFileUrl: string | null = null;
+    if (dto.fileUrl) {
+      safeFileUrl = this.validateInspectFileUrl(dto.fileUrl);
     }
 
     const targetCriterion = dto.criterionId
@@ -437,7 +490,7 @@ export class EvidenceService {
           termStartDate: dto.termStartDate || null,
           termEndDate: dto.termEndDate || null,
           enableWebSearch: dto.enableWebSearch ?? true,
-          fileUrl: dto.fileUrl || null,
+          fileUrl: safeFileUrl,
           fileBytesBase64: fileBytesBase64 || null,
           previousHashes: dto.previousHashes || null,
           ocrEngine: dto.ocrEngine || 'auto',
@@ -809,6 +862,15 @@ export class EvidenceService {
         .map((f) => f.fileUrl)
         .filter((url) => url.startsWith('evidence/'));
 
+      const runs = await tx.aiPipelineRun.findMany({ where: { evidenceId: id }, select: { id: true } });
+      if (runs.length > 0) {
+        await tx.aiPipelineStep.deleteMany({ where: { runId: { in: runs.map((r) => r.id) } } });
+      }
+      await tx.aiPipelineRun.deleteMany({ where: { evidenceId: id } });
+      await tx.ocrResult.deleteMany({ where: { evidenceId: id } });
+      await tx.verificationResult.deleteMany({ where: { evidenceId: id } });
+      await tx.anomalyFlag.deleteMany({ where: { evidenceId: id } });
+      await tx.aiSuggestion.deleteMany({ where: { evidenceId: id } });
       await tx.evidenceFile.deleteMany({ where: { evidenceId: id } });
       await tx.aiProcessingJob.deleteMany({ where: { evidenceId: id } });
       await tx.review.deleteMany({ where: { evidenceId: id } });

@@ -16,7 +16,6 @@ import { AiOcrLab } from './pages/common/AiOcrLab';
 
 // Student pages (S01 - S09)
 import { StudentDashboard } from './pages/student/Dashboard';
-import { SubmitEvidence } from './pages/student/SubmitEvidence';
 import { EvidenceList } from './pages/student/EvidenceList';
 import { EvidenceDetail } from './pages/student/EvidenceDetail';
 import { SupplementEvidence } from './pages/student/SupplementEvidence';
@@ -28,13 +27,11 @@ import { OfficerDashboard } from './pages/officer/Dashboard';
 import { ReviewQueue } from './pages/officer/ReviewQueue';
 import { ReviewDetail } from './pages/officer/ReviewDetail';
 import { InternalActivities } from './pages/officer/InternalActivities';
-import { ExternalActivities } from './pages/officer/ExternalActivities';
 import { AppealsResolution } from './pages/officer/AppealsResolution';
 import { StudentLookup } from './pages/officer/StudentLookup';
 import { StudentAssessment } from './pages/officer/StudentAssessment';
 import { CriteriaRulesView } from './pages/officer/CriteriaRulesView';
 import { EvaluationsByClass } from './pages/officer/EvaluationsByClass';
-import { StudentsDirectory } from './pages/officer/StudentsDirectory';
 import { ImportGroundingData } from './pages/officer/ImportGroundingData';
 
 // Admin pages (A01 - A11)
@@ -72,7 +69,6 @@ export const AppRoutes: React.FC = () => {
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/reset-password" element={<Navigate to="/forgot-password" replace />} />
       <Route path="/organizer-confirm/:token" element={<Navigate to="/login" replace />} />
-      <Route path="/ai-lab" element={<AiOcrLab />} />
 
       {/* 2. Hệ thống chính (Cần đăng nhập qua ProtectedRoute) */}
       <Route
@@ -87,7 +83,22 @@ export const AppRoutes: React.FC = () => {
         <Route path="account" element={<Account />} />
         <Route path="regulations" element={<RegulationRAG />} />
         <Route path="regulations/ask" element={<Navigate to="/regulations" replace />} />
-        <Route path="ai-test" element={<AiTestConsole />} />
+        <Route
+          path="ai-test"
+          element={
+            <ProtectedRoute allowedRoles={['STAFF', 'ADMIN']}>
+              <AiTestConsole />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="ai-lab"
+          element={
+            <ProtectedRoute allowedRoles={['STAFF', 'ADMIN']}>
+              <AiOcrLab />
+            </ProtectedRoute>
+          }
+        />
         <Route path="notifications" element={<NotificationsCenter />} />
 
         {/* Phân hệ Sinh viên (Student) */}
@@ -129,7 +140,7 @@ export const AppRoutes: React.FC = () => {
           <Route path="appeals" element={<AppealsResolution />} />
           <Route path="criteria" element={<CriteriaRulesView />} />
           <Route path="students" element={<StudentLookup />} />
-          <Route path="students-directory" element={<StudentsDirectory />} />
+          <Route path="students-directory" element={<Navigate to="/officer/evaluations" replace />} />
           <Route path="students/:studentId/assessment" element={<StudentAssessment />} />
           <Route path="reports" element={<OfficerReportsRedirect />} />
           <Route path="students/legacy" element={<OfficerReportsRedirect />} />
@@ -150,7 +161,7 @@ export const AppRoutes: React.FC = () => {
           <Route path="results" element={<ResultsReception />} />
           <Route path="evidence/:id" element={<EvidenceInspection />} />
           <Route path="reports" element={<ResultReports admin />} />
-          <Route path="historical-results" element={<ResultReports admin />} />
+          <Route path="historical-results" element={<Navigate to="/admin/reports" replace />} />
           <Route path="results/:studentId" element={<StudentAssessment />} />
           <Route path="terms" element={<TermsMasterData />} />
           <Route path="criteria" element={<CriteriaManager />} />
