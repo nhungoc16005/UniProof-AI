@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { apiClient } from '../../lib/apiClient';
 import { Evidence } from '../../types';
+import { toast } from '../../components/ui/Toast';
 import {
   ArrowLeft,
   UploadCloud,
@@ -128,7 +129,7 @@ export const SupplementEvidence: React.FC = () => {
   const handleSubmitSupplement = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!supplementFile && !verificationUrl.trim() && !studentExplanation.trim()) {
-      alert('Vui lòng tải tệp bổ sung, nhập đường dẫn xác minh hoặc điền nội dung giải trình!');
+      toast.error('Vui lòng tải tệp bổ sung, nhập đường dẫn xác minh hoặc điền nội dung giải trình.');
       return;
     }
 
@@ -136,7 +137,7 @@ export const SupplementEvidence: React.FC = () => {
     try {
       const fileData = selectedFile ? await new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(new Error('Không đọc được tệp')); reader.readAsDataURL(selectedFile); }) : undefined;
       await apiClient.supplementEvidence(evidence.id, { explanation: studentExplanation || undefined, verificationUrl: verificationUrl || undefined, ...(fileData && selectedFile ? { fileData, fileName: selectedFile.name, fileType: selectedFile.type } : {}) });
-      alert('Đã gửi bổ sung minh chứng thành công! Hồ sơ đã được chuyển lại vào hàng đợi thẩm định.');
+      toast.success('Đã gửi bổ sung minh chứng thành công.');
       navigate(`/student/evidence/${evidence.id}`);
     } catch (err: any) {
       setError(err.response?.data?.message || 'Không gửi được bổ sung.');

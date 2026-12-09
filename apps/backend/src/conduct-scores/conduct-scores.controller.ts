@@ -26,6 +26,13 @@ export class ConductScoresController {
     return this.scoresService.getDashboard(studentId, targetTermId);
   }
 
+  @Get('history')
+  @Roles(Role.STUDENT)
+  @ApiOperation({ summary: 'Lấy lịch sử điểm rèn luyện qua các học kỳ đã công bố của Sinh viên' })
+  async getHistory(@CurrentUser('id') studentId: string) {
+    return this.scoresService.getStudentHistory(studentId);
+  }
+
   @Get('trace/:evidenceId')
   @ApiOperation({ summary: 'Truy vết điểm số và căn cứ phê duyệt của 1 hồ sơ minh chứng' })
   async traceEvidenceScore(@Param('evidenceId') evidenceId: string, @CurrentUser() actor: any) {

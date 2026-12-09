@@ -37,8 +37,8 @@ export const AiTestConsole: React.FC = () => {
   const [activityName, setActivityName] = useState('');
   const [evidenceType, setEvidenceType] = useState('GIAY_KHEN');
   const [ocrEngine, setOcrEngine] = useState<'auto' | 'rapidocr_vietocr' | 'rapidocr' | 'tesseract'>('auto');
-  const [fullName, setFullName] = useState(user?.fullName || '');
-  const [studentCode, setStudentCode] = useState(user?.studentCode || '');
+  const [fullName, setFullName] = useState(user?.role === 'STUDENT' ? (user.fullName || '') : '');
+  const [studentCode, setStudentCode] = useState(user?.role === 'STUDENT' ? (user.studentCode || '') : '');
   const [citizenId, setCitizenId] = useState('');
   const [criterionId, setCriterionId] = useState('');
   const [rubric, setRubric] = useState<RubricPayload | null>(null);

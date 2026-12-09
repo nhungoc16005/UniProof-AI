@@ -6,7 +6,8 @@ import { useAuth } from '../../context/AuthContext';
 import { apiClient } from '../../lib/apiClient';
 import { getCriterionEvidencePolicy, type EvidenceRequirementPolicy } from '../../lib/criterionEvidencePolicy';
 import { Criterion, Evidence, EvidenceAiTestResult, RubricCategory, RubricPayload } from '../../types';
-import { Check, FilePlus2, FlaskConical, Printer, Save, Search, Trash2, X } from 'lucide-react';
+import { Check, FilePlus2, FlaskConical, Printer, Save, Search, Trash2, X, BookOpen, Sparkles } from 'lucide-react';
+import { BatchEvidenceUploadModal } from '../../components/student/BatchEvidenceUploadModal';
 
 export { getCriterionEvidencePolicy, type EvidenceRequirementPolicy };
 
@@ -19,6 +20,16 @@ const evidenceStatusLabels: Record<string, string> = {
   DRAFT: 'Bản nháp', PROCESSING: 'Đang xử lý AI', VERIFIED: 'Đã xác minh', PLAUSIBLE: 'Đang đối chiếu',
   NEEDS_SUPPLEMENT: 'Cần bổ sung', NEEDS_HUMAN_REVIEW: 'Chờ cán bộ duyệt', INVALID: 'Không hợp lệ',
   APPROVED: 'Đã duyệt', REJECTED: 'Bị từ chối', APPEALING: 'Đang khiếu nại', WITHDRAWN: 'Đã rút',
+};
+
+const evidenceBadgeTone = (status: string) => {
+  if (status === 'APPROVED' || status === 'VERIFIED') return 'border-emerald-200 bg-emerald-50 text-emerald-700';
+  if (status === 'REJECTED' || status === 'INVALID') return 'border-rose-200 bg-rose-50 text-rose-700';
+  if (status === 'NEEDS_SUPPLEMENT' || status === 'NEEDS_HUMAN_REVIEW' || status === 'APPEALING' || status === 'PLAUSIBLE') {
+    return 'border-amber-200 bg-amber-50 text-amber-800';
+  }
+  if (status === 'PROCESSING') return 'border-violet-200 bg-violet-50 text-violet-700';
+  return 'border-slate-200 bg-slate-100 text-slate-600';
 };
 
 const criterionMatchLabels: Record<string, string> = {
@@ -103,6 +114,9 @@ export const ScoreReport: React.FC = () => {
   const [summary, setSummary] = useState<any>(null);
   const [evidences, setEvidences] = useState<Evidence[]>([]);
   const [draftScores, setDraftScores] = useState<Record<string, string>>({});
+  const [showBatchModal, setShowBatchModal] = useState(false);
+  const [showRegsModal, setShowRegsModal] = useState(false);
+  const [regulations, setRegulations] = useState<any[]>([]);
   const [evidenceCriterion, setEvidenceCriterion] = useState<Criterion | null>(null);
   const [editingEvidence, setEditingEvidence] = useState<Evidence | null>(null);
   const [evidenceForm, setEvidenceForm] = useState({ declaredActivityName: '', description: '', declaredRole: 'PARTICIPANT', evidenceType: 'GIAY_XAC_NHAN', participationDate: new Date().toISOString().slice(0, 10) });
@@ -436,6 +450,29 @@ export const ScoreReport: React.FC = () => {
           <p className="mt-1 text-sm text-slate-600">Tự đánh giá theo từng tiêu chí và nộp minh chứng để cán bộ xác minh, chốt điểm.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setShowRegsModal(true);
+              if (!regulations.length) {
+                apiClient.getRegulations().then((docs) => setRegulations(Array.isArray(docs) ? docs.filter((d: any) => d.status === 'ACTIVE') : [])).catch(() => {});
+              }
+            }}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            <BookOpen className="h-4 w-4 text-[#1D6FC2]" />
+            <span>Quy chế</span>
+          </button>
+          {canWrite && (
+            <button
+              type="button"
+              onClick={() => setShowBatchModal(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2 text-sm font-semibold text-[#1D6FC2] hover:bg-blue-100 transition"
+            >
+              <Sparkles className="h-4 w-4" />
+              <span>Tải lên hàng loạt AI</span>
+            </button>
+          )}
           <button type="button" disabled={!canWrite || savingAll || submittingAll} onClick={() => void saveAllScores()} className="inline-flex items-center gap-2 rounded-lg border border-blue-200 bg-white px-3.5 py-2 text-sm font-semibold text-blue-800 disabled:opacity-50"><Save className="h-4 w-4" />{savingAll ? 'Đang lưu…' : 'Lưu'}</button>
           <button type="button" disabled={!canWrite || savingAll || submittingAll} onClick={() => void submitAll()} className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-3.5 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50"><Check className="h-4 w-4" />{submittingAll ? 'Đang nộp…' : access.isReturned ? 'Nộp lại phiếu' : 'Nộp phiếu'}</button>
           <button onClick={() => window.print()} className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700"><Printer className="h-4 w-4" /> In phiếu</button>
@@ -481,44 +518,83 @@ export const ScoreReport: React.FC = () => {
             <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Tìm theo mã, tên hoặc nội dung tiêu chí" className="w-full rounded-lg border border-slate-300 bg-white py-2.5 pl-9 pr-3 text-sm" />
           </label>
 
-          <div className="w-full overflow-hidden rounded-xl border border-slate-300 bg-white shadow-sm">
-            <table className="w-full table-fixed border-collapse text-left text-xs sm:text-sm">
-              <colgroup><col className="w-[4%]" /><col className="w-[33%]" /><col className="w-[7%]" /><col className="w-[11%]" /><col className="w-[18%]" /><col className="w-[13%]" /><col className="w-[14%]" /></colgroup>
-              <thead className="bg-slate-100 font-bold text-slate-700">
-                <tr><th rowSpan={2} className="border border-slate-300 px-1 py-3 text-center">STT</th><th rowSpan={2} className="border border-slate-300 px-2 py-3">Nội dung tiêu chí chấm điểm rèn luyện</th><th rowSpan={2} className="border border-slate-300 px-1 py-3 text-center">Điểm tối đa</th><th rowSpan={2} className="border border-slate-300 px-1 py-3 text-center">Sinh viên tự đánh giá</th><th rowSpan={2} className="border border-slate-300 px-2 py-3">Minh chứng & Căn cứ</th><th className="border border-slate-300 px-1 py-2 text-center">Điểm gợi ý</th><th className="border border-slate-300 px-1 py-2 text-center">Khoa chốt điểm</th></tr>
-                <tr><th className="border border-slate-300 px-1 py-1 text-center text-[10px] font-medium">Học vụ / Căn cứ / AI</th><th className="border border-slate-300 px-1 py-1 text-center text-[10px] font-medium">Kết luận chính thức</th></tr>
+          <div className="w-full overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-xs">
+            <table className="w-full min-w-[780px] table-fixed border-collapse text-left text-xs sm:text-sm">
+              <colgroup><col className="w-[5%]" /><col className="w-[33%]" /><col className="w-[7%]" /><col className="w-[11%]" /><col className="w-[18%]" /><col className="w-[13%]" /><col className="w-[13%]" /></colgroup>
+              <thead className="bg-slate-50 font-bold text-slate-600 text-[11px] uppercase tracking-wider">
+                <tr><th rowSpan={2} className="border-b border-r border-slate-200 px-2 py-3 text-center">STT</th><th rowSpan={2} className="border-b border-r border-slate-200 px-3 py-3">Nội dung tiêu chí</th><th rowSpan={2} className="border-b border-r border-slate-200 px-2 py-3 text-center">Tối đa</th><th rowSpan={2} className="border-b border-r border-slate-200 px-2 py-3 text-center">SV tự chấm</th><th rowSpan={2} className="border-b border-r border-slate-200 px-3 py-3">Minh chứng & Căn cứ</th><th className="border-b border-r border-slate-200 px-2 py-2 text-center">Điểm gợi ý</th><th className="border-b border-slate-200 px-2 py-2 text-center">Khoa chốt</th></tr>
+                <tr><th className="border-b border-r border-slate-200 px-2 py-1.5 text-center text-[10px] font-medium normal-case text-slate-500">Học vụ / Căn cứ / AI</th><th className="border-b border-slate-200 px-2 py-1.5 text-center text-[10px] font-medium normal-case text-slate-500">Kết luận chính thức</th></tr>
               </thead>
               <tbody>
                 {filteredCategories.map((category, index) => <React.Fragment key={category.key}>
-                  <tr className="bg-[#f0f0c9] font-bold text-slate-900"><td className="border border-slate-300 px-1 py-2 text-center">{['I', 'II', 'III', 'IV', 'V'][Math.max(0, (category.position || index + 1) - 1)] || category.position || index + 1}</td><td className="border border-slate-300 px-2 py-2">{category.name}</td><td className="border border-slate-300 px-1 py-2 text-center">{category.maxScore}</td><td className="border border-slate-300 px-1 py-2 text-center">{category.criteria.reduce((sum, criterion) => sum + (scoreValue(criterion) ?? 0), 0)} / {category.maxScore}</td><td className="border border-slate-300 px-2 py-2 text-center text-[10px] font-medium">{category.criteria.reduce((count, criterion) => count + evidenceFor(criterion).length, 0)} minh chứng</td><td className="border border-slate-300 px-1 py-2 text-center text-[10px]">Kết quả theo hồ sơ</td><td className="border border-slate-300 px-1 py-2 text-center text-[10px]">Điểm chính thức: {category.confirmedScore == null ? '—' : `${category.confirmedScore}/${category.maxScore}`}</td></tr>
+                  <tr className="bg-blue-50/75 font-bold text-slate-900 border-y border-blue-100"><td className="border-r border-blue-100/80 px-2 py-2.5 text-center text-[#1D6FC2]">{['I', 'II', 'III', 'IV', 'V'][Math.max(0, (category.position || index + 1) - 1)] || category.position || index + 1}</td><td className="border-r border-blue-100/80 px-3 py-2.5">{category.name}</td><td className="border-r border-blue-100/80 px-2 py-2.5 text-center">{category.maxScore}</td><td className="border-r border-blue-100/80 px-2 py-2.5 text-center text-[#1D6FC2]">{category.criteria.reduce((sum, criterion) => sum + (scoreValue(criterion) ?? 0), 0)} / {category.maxScore}</td><td className="border-r border-blue-100/80 px-3 py-2.5 text-center text-xs font-semibold text-slate-600">{category.criteria.reduce((count, criterion) => count + evidenceFor(criterion).length, 0)} minh chứng</td><td className="border-r border-blue-100/80 px-2 py-2.5 text-center text-[11px] font-medium text-slate-500">Theo hồ sơ</td><td className="px-2 py-2.5 text-center text-[11px] font-semibold text-slate-700">{category.confirmedScore == null ? '—' : `${category.confirmedScore}/${category.maxScore} đ`}</td></tr>
                   {category.criteria.map((criterion) => {
                     const criterionEvidences = evidenceFor(criterion);
                     const assessment = criterion.assessment;
                     const evidencePolicy = getCriterionEvidencePolicy(criterion);
                     const currentSelfScore = scoreValue(criterion) ?? 0;
                     const needsEvidenceReminder = evidencePolicy.required && currentSelfScore > 0 && criterionEvidences.length === 0 && assessment?.suggestedScore == null;
-                    return <tr key={criterion.id} className="align-top hover:bg-slate-50">
-                      <td className="border border-slate-300 px-1 py-2 text-center font-semibold">{criterion.code}</td>
-                      <td className="border border-slate-300 px-2 py-2"><strong className="font-semibold text-slate-900">{criterion.name}</strong>{criterion.description && <p className="mt-1 whitespace-pre-line break-words text-[10px] leading-4 text-slate-600 sm:text-xs">{criterion.description}</p>}</td>
-                      <td className="border border-slate-300 px-1 py-2 text-center font-semibold">{criterion.maxScore}</td>
-                      <td className="border border-slate-300 px-1 py-2 text-center"><input aria-label={`Điểm tự đánh giá tiêu chí ${criterion.code}`} type="number" min="0" max={criterion.maxScore} step="0.5" value={draftScores[criterion.id] ?? ''} disabled={!canWrite} onChange={(event) => { dirtyScores.current = true; setDraftScores((current) => ({ ...current, [criterion.id]: event.target.value })); }} className="w-full min-w-0 rounded border border-slate-300 px-1 py-1.5 text-center font-semibold disabled:bg-slate-100" />{(draftScores[criterion.id] ?? '').trim() !== '' && scoreValue(criterion) === null && <span className="mt-1 block text-[9px] text-rose-600">Vượt điểm tối đa</span>}</td>
-                      <td className="border border-slate-300 px-1.5 py-2">
+                    return <tr key={criterion.id} className="align-top border-b border-slate-100 hover:bg-slate-50/70 transition-colors">
+                      <td className="border-r border-slate-100 px-2 py-3 text-center font-semibold text-slate-700">{criterion.code}</td>
+                      <td className="border-r border-slate-100 px-3 py-3"><strong className="font-semibold text-slate-900">{criterion.name}</strong>{criterion.description && <p className="mt-1 whitespace-pre-line break-words text-[11px] leading-4 text-slate-500 sm:text-xs line-clamp-3" title={criterion.description}>{criterion.description}</p>}</td>
+                      <td className="border-r border-slate-100 px-2 py-3 text-center font-semibold text-slate-700">{criterion.maxScore}</td>
+                      <td className="border-r border-slate-100 px-2 py-3 text-center"><input aria-label={`Điểm tự đánh giá tiêu chí ${criterion.code}`} type="number" min="0" max={criterion.maxScore} step="0.5" value={draftScores[criterion.id] ?? ''} disabled={!canWrite} onChange={(event) => { dirtyScores.current = true; setDraftScores((current) => ({ ...current, [criterion.id]: event.target.value })); }} className="w-full min-w-0 rounded-lg border border-slate-200 bg-slate-50 px-1.5 py-1.5 text-center font-semibold focus:bg-white focus:border-[#1D6FC2] focus:outline-none disabled:bg-slate-100" />{(draftScores[criterion.id] ?? '').trim() !== '' && scoreValue(criterion) === null && <span className="mt-1 block text-[10px] text-rose-600">Vượt điểm tối đa</span>}</td>
+                      <td className="border-r border-slate-100 px-2 py-3">
                         {evidencePolicy.required ? (
                           <div className="space-y-1.5">
-                            <span className="inline-block rounded-md border border-blue-200 bg-blue-100 px-1.5 py-0.5 text-[10px] font-semibold text-blue-800">{evidencePolicy.badgeLabel}</span>
-                            <button type="button" disabled={!canWrite && criterionEvidences.length === 0} onClick={() => openEvidenceManager(criterion)} className="inline-flex w-full items-center justify-center gap-1 rounded border border-blue-200 bg-blue-50 px-1 py-2 text-[10px] font-semibold text-blue-800 hover:bg-blue-100 disabled:opacity-50"><FilePlus2 className="h-3.5 w-3.5" />Minh chứng ({criterionEvidences.length})</button>
+                            <div className="flex flex-wrap items-center justify-between gap-1">
+                              <span className="inline-block rounded-md border border-blue-200 bg-blue-100 px-1.5 py-0.5 text-[10px] font-semibold text-blue-800">{evidencePolicy.badgeLabel}</span>
+                              <button
+                                type="button"
+                                disabled={!canWrite && criterionEvidences.length === 0}
+                                onClick={() => openEvidenceManager(criterion)}
+                                className="inline-flex items-center gap-1 rounded border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-800 hover:bg-blue-100 disabled:opacity-50"
+                              >
+                                <FilePlus2 className="h-3 w-3" />
+                                {criterionEvidences.length > 0 ? `Quản lý (${criterionEvidences.length})` : 'Thêm'}
+                              </button>
+                            </div>
                             {needsEvidenceReminder && <p className="rounded border border-amber-200 bg-amber-50 px-1.5 py-1 text-[9px] leading-3 text-amber-800">Cần nộp minh chứng hoặc có xác nhận hoạt động</p>}
                           </div>
                         ) : (
                           <div className="space-y-1">
-                            <span className={`inline-block rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${evidencePolicy.kind === 'AUTO_SYNC' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-slate-300 bg-slate-100 text-slate-700'}`}>{evidencePolicy.badgeLabel}</span>
+                            <div className="flex flex-wrap items-center justify-between gap-1">
+                              <span className={`inline-block rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${evidencePolicy.kind === 'AUTO_SYNC' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-slate-300 bg-slate-100 text-slate-700'}`}>{evidencePolicy.badgeLabel}</span>
+                              {criterionEvidences.length > 0 && (
+                                <button type="button" onClick={() => openEvidenceManager(criterion)} className="inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 hover:bg-slate-100">
+                                  <FilePlus2 className="h-3 w-3" />
+                                  ({criterionEvidences.length})
+                                </button>
+                              )}
+                            </div>
                             <p className="text-[9px] leading-3 text-slate-500">{evidencePolicy.hint}</p>
-                            {criterionEvidences.length > 0 && (
-                              <button type="button" onClick={() => openEvidenceManager(criterion)} className="inline-flex w-full items-center justify-center gap-1 rounded border border-slate-200 bg-slate-50 px-1 py-1 text-[10px] font-semibold text-slate-700 hover:bg-slate-100"><FilePlus2 className="h-3 w-3" />Minh chứng ({criterionEvidences.length})</button>
-                            )}
                           </div>
                         )}
-                        {criterionEvidences.map((evidence) => <div key={evidence.id} className="mt-1 break-words text-[9px] leading-3 text-slate-600"><strong>{evidence.declaredActivityName || 'Hồ sơ'}</strong><br />{evidenceStatusLabels[evidence.status] || evidence.status}</div>)}
+                        {criterionEvidences.length > 0 && (
+                          <ul className="mt-1.5 space-y-1">
+                            {criterionEvidences.map((evidence) => (
+                              <li key={evidence.id}>
+                                <button
+                                  type="button"
+                                  onClick={() => openEvidenceManager(criterion)}
+                                  className="w-full rounded-md border border-slate-200 bg-slate-50/70 px-2 py-1.5 text-left transition-colors hover:border-blue-300 hover:bg-blue-50/40"
+                                >
+                                  <span className="line-clamp-2 block break-words text-[10px] font-semibold leading-3.5 text-slate-800" title={evidence.declaredActivityName || 'Hồ sơ minh chứng'}>
+                                    {evidence.declaredActivityName || 'Hồ sơ minh chứng'}
+                                  </span>
+                                  <span className="mt-1 flex flex-wrap items-center gap-1">
+                                    <span className={`inline-block rounded border px-1 py-0.5 text-[9px] font-semibold leading-none ${evidenceBadgeTone(evidence.status)}`}>
+                                      {evidenceStatusLabels[evidence.status] || evidence.status}
+                                    </span>
+                                    {Boolean(evidence.files?.length) && (
+                                      <span className="text-[9px] text-slate-500">{evidence.files?.length} tệp</span>
+                                    )}
+                                  </span>
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
                       </td>
                       <td className="border border-slate-300 px-1.5 py-2 text-[10px] leading-4">
                         {assessment?.suggestedScore != null ? (
@@ -662,6 +738,89 @@ export const ScoreReport: React.FC = () => {
         </>
       )}
       {preflight && <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/50 p-4"><div role="dialog" aria-modal="true" aria-labelledby="preflight-title" className="w-full max-w-lg rounded-2xl bg-white p-5 shadow-2xl space-y-4"><div><h2 id="preflight-title" className="text-lg font-bold text-slate-900">Kiểm tra trước khi nộp</h2><p className="mt-1 text-sm text-slate-600">Đã hoàn thành {preflight.completedCriteria}/{preflight.totalCriteria} tiêu chí{preflight.effectiveDeadline ? ` · Hạn ${new Date(preflight.effectiveDeadline).toLocaleString('vi-VN')}` : ''}.</p></div>{preflight.blockers.length > 0 && <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800"><strong>Chưa thể nộp:</strong><ul className="mt-2 list-disc pl-5">{preflight.blockers.map(item => <li key={item}>{item}</li>)}</ul></div>}{preflight.warnings.length > 0 && <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"><strong>Cần lưu ý:</strong><ul className="mt-2 list-disc pl-5">{preflight.warnings.map(item => <li key={item}>{item}</li>)}</ul></div>}<div className="flex justify-end gap-2"><button type="button" onClick={() => setPreflight(null)} className="px-4 py-2 text-sm font-semibold text-slate-600">Quay lại chỉnh sửa</button>{preflight.canSubmit && <button type="button" disabled={submittingAll} onClick={() => void confirmSubmit()} className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{submittingAll ? 'Đang nộp…' : preflight.warnings.length ? 'Đã hiểu và nộp phiếu' : 'Xác nhận nộp phiếu'}</button>}</div></div></div>}
+
+      {/* Sticky Summary Bar */}
+      {!loading && rubric?.rubricVersion && (
+        <div className="sticky bottom-3 z-30 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200 bg-white/95 backdrop-blur-md px-4 py-3 shadow-lg print:hidden">
+          <div className="flex flex-wrap items-center gap-4 text-xs sm:text-sm">
+            <div>
+              <span className="text-slate-500">Tổng điểm tự chấm: </span>
+              <strong className="text-base font-extrabold text-[#1D6FC2]">{selfTotal} / 100</strong>
+            </div>
+            <span className="text-slate-300">|</span>
+            <span className="text-slate-600">
+              Đã nhập <strong>{selfEnteredCount}/{categories.reduce((sum, c) => sum + c.criteria.length, 0)}</strong> mục
+              {autosaving ? ' · Đang tự lưu…' : dirtyScores.current ? ' · Chưa lưu' : ''}
+            </span>
+          </div>
+          {canWrite && (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={savingAll || submittingAll}
+                onClick={() => void saveAllScores()}
+                className="rounded-lg border border-blue-200 bg-white px-3 py-1.5 text-xs font-semibold text-blue-800 hover:bg-blue-50 disabled:opacity-50"
+              >
+                {savingAll ? 'Đang lưu…' : 'Lưu nháp'}
+              </button>
+              <button
+                type="button"
+                disabled={savingAll || submittingAll}
+                onClick={() => void submitAll()}
+                className="rounded-lg bg-[#1D6FC2] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#175A9E] disabled:opacity-50"
+              >
+                {submittingAll ? 'Đang nộp…' : access.isReturned ? 'Nộp lại phiếu' : 'Kiểm tra & Nộp phiếu'}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Batch Upload Modal */}
+      <BatchEvidenceUploadModal
+        open={showBatchModal}
+        onClose={() => setShowBatchModal(false)}
+        termId={effectiveTermId}
+        user={{ fullName: user?.fullName || '', studentCode: user?.studentCode }}
+        criteria={categories.flatMap((c) => c.criteria)}
+        onSaved={() => load(true)}
+      />
+
+      {/* Regulations Modal */}
+      {showRegsModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+          <div role="dialog" aria-modal="true" className="w-full max-w-2xl max-h-[80vh] flex flex-col rounded-2xl bg-white shadow-2xl border border-slate-200 overflow-hidden">
+            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5 bg-slate-50">
+              <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                <BookOpen className="h-4 w-4 text-[#1D6FC2]" />
+                Văn bản quy chế đánh giá ĐRL
+              </h2>
+              <button type="button" onClick={() => setShowRegsModal(false)} className="rounded-lg p-1 text-slate-400 hover:bg-slate-200">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-5 space-y-3">
+              {regulations.length === 0 ? (
+                <p className="text-sm text-slate-500 text-center py-6">Chưa có văn bản quy chế nào được ban hành.</p>
+              ) : (
+                regulations.map((doc) => (
+                  <article key={doc.id} className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="font-semibold text-sm text-slate-900">{doc.title}</h3>
+                      {doc.version && <span className="rounded bg-white border border-slate-200 px-2 py-0.5 text-xs font-mono text-slate-600">{doc.version}</span>}
+                    </div>
+                    {doc.fileUrl && (
+                      <a href={doc.fileUrl} target="_blank" rel="noreferrer" className="inline-block text-xs font-semibold text-[#1D6FC2] hover:underline">
+                        Mở văn bản đính kèm →
+                      </a>
+                    )}
+                  </article>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

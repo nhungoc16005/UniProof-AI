@@ -53,3 +53,6 @@ Thumbs.db
 
 # Data scraping & staging files
 scripts/
+
+# Local evidence uploads fallback (development only)
+apps/backend/uploads/

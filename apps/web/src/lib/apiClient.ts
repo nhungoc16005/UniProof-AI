@@ -118,6 +118,12 @@ export const apiClient = {
   async exportResultReport(termId: string, params?: Record<string, unknown>) {
     return (await http.get('/reports/results/export', { params: { ...params, termId } })).data.data;
   },
+  async getReportTrends(facultyId?: string) {
+    return (await http.get('/reports/trends', { params: facultyId ? { facultyId } : undefined })).data.data;
+  },
+  async getMyScoreHistory() {
+    return (await http.get('/scores/history')).data.data;
+  },
   async getAllUsers(): Promise<User[]> {
     const users: User[] = [];
     for (let page = 1; ; page++) {
@@ -525,6 +531,11 @@ export const apiClient = {
   // Chạy AI trên một tệp minh chứng bất kỳ (không cần tạo hồ sơ). Backend proxy sang AI Service.
   async inspectEvidenceAi(payload: EvidenceInspectRequest): Promise<EvidenceInspectionResult> {
     const res = await http.post('/evidence/ai/inspect', payload, { timeout: 120_000 });
+    return res.data.data;
+  },
+
+  async inspectUploadedEvidence(payload: Omit<EvidenceInspectRequest, 'fileUrl'>): Promise<EvidenceInspectionResult> {
+    const res = await http.post('/evidence/ai/inspect-upload', payload, { timeout: 120_000 });
     return res.data.data;
   },
 

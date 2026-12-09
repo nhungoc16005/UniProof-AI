@@ -427,43 +427,14 @@ export const OfficerDashboard: React.FC = () => {
                         Chuyển sang chế độ Tra cứu để mở bảng dữ liệu toàn màn hình với bộ lọc nâng cao.
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => handleViewChange('lookup')}
+                    <Link
+                      to={facultyListHref(termId)}
                       className="inline-flex items-center gap-1.5 rounded-md bg-[#1D6FC2] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#175A9E] transition-colors"
                     >
                       <TableProperties className="h-3.5 w-3.5" />
-                      Mở bảng tra cứu sinh viên →
-                    </button>
+                      Mở danh sách phiếu sinh viên →
+                    </Link>
                   </div>
-                </div>
-              )}
-
-              {/* 5B. CHẾ ĐỘ 2: TRA CỨU NGHIỆP VỤ (FULL-WIDTH STUDENT TABLE) */}
-              {viewMode === 'lookup' && (
-                <div className="space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <h2 className="text-base font-semibold font-heading text-[#0A0A0A]">
-                        Tra cứu kết quả rèn luyện từng sinh viên
-                      </h2>
-                      <p className="text-xs text-[#6B6B6B]">
-                        Tìm kiếm, lọc theo lớp, sắp xếp theo cột và xuất báo cáo Excel theo đúng danh sách lọc.
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleViewChange('overview')}
-                      className="text-xs font-semibold text-[#1D6FC2] hover:underline"
-                    >
-                      ← Quay lại Tổng quan điều hành
-                    </button>
-                  </div>
-
-                  <FacultyStudentLookup
-                    termId={termId}
-                    classOptions={workflow.data?.filters.classes || []}
-                  />
                 </div>
               )}
             </>

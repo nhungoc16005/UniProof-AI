@@ -34,6 +34,7 @@ import {
   CheckCircle2
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
+import { toast } from '../../components/ui/Toast';
 
 
 export const UserManagement: React.FC = () => {
@@ -314,7 +315,7 @@ export const UserManagement: React.FC = () => {
       );
     } catch (err) {
       console.error('Lỗi cập nhật trạng thái người dùng', err);
-      alert('Không thể cập nhật trạng thái tài khoản.');
+      toast.error('Không thể cập nhật trạng thái tài khoản.');
     }
   };
 
@@ -326,10 +327,10 @@ export const UserManagement: React.FC = () => {
     try {
       await apiClient.updateUser(userToDelete.id, { isActive: false });
       setUsers(prev => prev.filter(u => u.id !== userToDelete.id));
-      alert('Đã khóa tài khoản và giữ nguyên lịch sử.');
+      toast.success('Đã khóa tài khoản và giữ nguyên lịch sử.');
     } catch (err: any) {
       console.error('Lỗi xóa người dùng', err);
-      alert(err.response?.data?.message || 'Không thể xóa người dùng này.');
+      toast.error(err.response?.data?.message || 'Không thể xóa người dùng này.');
     }
   };
 
@@ -422,7 +423,7 @@ export const UserManagement: React.FC = () => {
       if (result.temporaryPassword) {
         setTemporaryCredential({ email: created.email, password: result.temporaryPassword });
       } else {
-        alert(`Đã tạo thành công tài khoản: ${enrichedUser.fullName} (${enrichedUser.email})`);
+        toast.success(`Đã tạo thành công tài khoản: ${enrichedUser.fullName} (${enrichedUser.email})`);
       }
     } catch (err: any) {
       console.error('Lỗi tạo người dùng', err);
@@ -473,10 +474,10 @@ export const UserManagement: React.FC = () => {
       }));
 
       setEditingUser(null);
-      alert('Đã cập nhật thông tin tài khoản thành công!');
+      toast.success('Đã cập nhật thông tin tài khoản thành công!');
     } catch (err: any) {
       console.error('Lỗi cập nhật người dùng', err);
-      alert('Không thể cập nhật người dùng.');
+      toast.error('Không thể cập nhật người dùng.');
     } finally {
       setIsSubmitting(false);
     }
@@ -500,7 +501,7 @@ export const UserManagement: React.FC = () => {
   const handleSaveFaculty = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!facultyFormCode.trim() || !facultyFormName.trim()) {
-      alert('Vui lòng nhập đầy đủ Mã Khoa và Tên Khoa.');
+      toast.error('Vui lòng nhập đầy đủ Mã Khoa và Tên Khoa.');
       return;
     }
 
@@ -515,19 +516,19 @@ export const UserManagement: React.FC = () => {
         if (currentFaculty?.id === editingFaculty.id) {
           setCurrentFaculty(prev => prev ? { ...prev, ...updated } : null);
         }
-        alert('Đã cập nhật Khoa thành công.');
+        toast.success('Đã cập nhật Khoa thành công.');
       } else {
         const created = await apiClient.createFaculty({
           code: facultyFormCode.trim().toUpperCase(),
           name: facultyFormName.trim(),
         });
         setFaculties(prev => [...prev, created]);
-        alert(`Đã thêm Khoa: ${created.name}`);
+        toast.success(`Đã thêm Khoa: ${created.name}`);
       }
       setShowFacultyModal(false);
     } catch (err: any) {
       console.error('Lỗi lưu Khoa', err);
-      alert(err.response?.data?.message || 'Không thể lưu thông tin Khoa.');
+      toast.error(err.response?.data?.message || 'Không thể lưu thông tin Khoa.');
     } finally {
       setIsSubmitting(false);
     }
@@ -540,9 +541,9 @@ export const UserManagement: React.FC = () => {
     try {
       await apiClient.deleteFaculty(fac.id);
       setFaculties(prev => prev.filter(f => f.id !== fac.id));
-      alert('Đã xóa Khoa thành công.');
+      toast.success('Đã xóa Khoa thành công.');
     } catch (err: any) {
-      alert(err.response?.data?.message || 'Không thể xóa Khoa này.');
+      toast.error(err.response?.data?.message || 'Không thể xóa Khoa này.');
     }
   };
 
@@ -568,7 +569,7 @@ export const UserManagement: React.FC = () => {
   const handleSaveClass = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!classFormCode.trim() || !classFormFacultyId) {
-      alert('Vui lòng nhập Mã Lớp và chọn Khoa trực thuộc.');
+      toast.error('Vui lòng nhập Mã Lớp và chọn Khoa trực thuộc.');
       return;
     }
 
@@ -585,7 +586,7 @@ export const UserManagement: React.FC = () => {
         if (currentClass?.id === editingClass.id) {
           setCurrentClass(prev => prev ? { ...prev, ...updated } : null);
         }
-        alert('Đã cập nhật Lớp sinh hoạt thành công.');
+        toast.success('Đã cập nhật Lớp sinh hoạt thành công.');
       } else {
         const created = await apiClient.createClass({
           code: classFormCode.trim().toUpperCase(),
@@ -594,12 +595,12 @@ export const UserManagement: React.FC = () => {
           facultyId: classFormFacultyId,
         });
         setClasses(prev => [...prev, created]);
-        alert(`Đã thêm Lớp sinh hoạt: ${created.code}`);
+        toast.success(`Đã thêm Lớp sinh hoạt: ${created.code}`);
       }
       setShowClassModal(false);
     } catch (err: any) {
       console.error('Lỗi lưu Lớp', err);
-      alert(err.response?.data?.message || 'Không thể lưu thông tin Lớp.');
+      toast.error(err.response?.data?.message || 'Không thể lưu thông tin Lớp.');
     } finally {
       setIsSubmitting(false);
     }
@@ -612,9 +613,9 @@ export const UserManagement: React.FC = () => {
     try {
       await apiClient.deleteClass(cls.id);
       setClasses(prev => prev.filter(c => c.id !== cls.id));
-      alert('Đã xóa Lớp sinh hoạt thành công.');
+      toast.success('Đã xóa Lớp sinh hoạt thành công.');
     } catch (err: any) {
-      alert(err.response?.data?.message || 'Không thể xóa Lớp này.');
+      toast.error(err.response?.data?.message || 'Không thể xóa Lớp này.');
     }
   };
 

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Term } from '../../types';
 import { apiClient } from '../../lib/apiClient';
 import { DeadlineExtensionsDialog } from '../../components/admin/DeadlineExtensionsDialog';
+import { toast } from '../../components/ui/Toast';
 import {
   Plus,
   Lock,
@@ -164,7 +165,7 @@ export const TermsMasterData: React.FC = () => {
   const handleCreateTerm = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formName.trim() || !formCode.trim()) {
-      alert('Vui lòng nhập tên và mã kỳ');
+      toast.error('Vui lòng nhập tên và mã kỳ');
       return;
     }
     try {
@@ -184,11 +185,11 @@ export const TermsMasterData: React.FC = () => {
       });
       setShowCreateModal(false);
       await loadTerms();
-      alert('Đã tạo kỳ ở trạng thái Sắp diễn ra với bộ tiêu chí đã ban hành. Có thể mở kỳ khi sẵn sàng.');
+      toast.success('Đã tạo kỳ ở trạng thái Sắp diễn ra với bộ tiêu chí đã ban hành. Có thể mở kỳ khi sẵn sàng.');
       navigate('/admin/criteria');
     } catch (err: any) {
       console.error('Lỗi tạo kỳ', err);
-      alert(err.response?.data?.message || 'Không thể tạo kỳ đánh giá.');
+      toast.error(err.response?.data?.message || 'Không thể tạo kỳ đánh giá.');
     } finally {
       setIsSubmitting(false);
     }
@@ -231,7 +232,7 @@ export const TermsMasterData: React.FC = () => {
       await loadTerms();
     } catch (err: any) {
       console.error('Lỗi gia hạn kỳ', err);
-      alert(err.response?.data?.message || 'Không thể cập nhật mốc thời gian.');
+      toast.error(err.response?.data?.message || 'Không thể cập nhật mốc thời gian.');
     } finally {
       setIsUpdatingDeadline(false);
     }
@@ -267,7 +268,7 @@ export const TermsMasterData: React.FC = () => {
       await loadTerms();
     } catch (err: any) {
       console.error('Lỗi chốt sổ kỳ', err);
-      alert(err.response?.data?.message || 'Không thể chốt sổ kỳ đánh giá.');
+      toast.error(err.response?.data?.message || 'Không thể chốt sổ kỳ đánh giá.');
     } finally {
       setIsClosing(false);
     }
@@ -280,12 +281,12 @@ export const TermsMasterData: React.FC = () => {
       if (published && pending && !window.confirm(`Mở kỳ bằng bộ tiêu chí đã ban hành v${published.version}? Bản nháp sẽ được giữ để tra cứu.`)) return;
       await apiClient.activateTerm(term.id, pending ? published?.id : undefined);
       await loadTerms();
-      alert(`Đã mở kỳ ${term.name}.`);
+      toast.success(`Đã mở kỳ ${term.name}.`);
     } catch (err: any) {
       const message = err.response?.data?.error?.message || err.response?.data?.message || 'Chưa thể mở kỳ.';
       if (err.response?.data?.error?.code === 'TERM_RUBRIC_CONFIRMATION_REQUIRED') await loadTerms();
       if (message.includes('ban hành bộ tiêu chí')) navigate('/admin/criteria');
-      alert(message);
+      toast.error(message);
     }
   };
 
@@ -303,7 +304,7 @@ export const TermsMasterData: React.FC = () => {
       await loadTerms();
     } catch (err: any) {
       console.error('Lỗi mở lại kỳ', err);
-      alert(err.response?.data?.message || 'Không thể mở lại kỳ đánh giá.');
+      toast.error(err.response?.data?.message || 'Không thể mở lại kỳ đánh giá.');
     } finally {
       setIsReopening(false);
     }

@@ -6,6 +6,7 @@ import { ClipboardList, SearchX, CheckCircle2, XCircle, AlertTriangle, Loader2 }
 import { TableSkeleton } from './ui/Skeleton';
 import { apiClient } from '../lib/apiClient';
 import { BatchFinalizeResult } from '../types';
+import { toast } from './ui/Toast';
 
 export const evaluationStateLabels: Record<string, string> = {
   NOT_SUBMITTED: 'Chưa nộp', STUDENT_RETURNED: 'Chờ sinh viên sửa', REVIEWING: 'Đang chấm',
@@ -46,7 +47,7 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
   const handleOpenBatchFinalize = () => {
     if (!selected.length) return;
     if (selected.length > 100) {
-      window.alert('Hệ thống chỉ hỗ trợ chốt tối đa 100 phiếu mỗi lần để đảm bảo an toàn hiệu năng.');
+      toast.success('Hệ thống chỉ hỗ trợ chốt tối đa 100 phiếu mỗi lần để đảm bảo an toàn hiệu năng.');
       return;
     }
     setBatchFinalizeResult(null);
@@ -190,7 +191,7 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
                   onClick={() => {
                     const readySelected = data.items.filter(r => selected.includes(r.studentId) && r.ready).map(r => r.studentId);
                     if (!readySelected.length) {
-                      window.alert('Không có sinh viên nào trong danh sách đã chọn ở trạng thái Đủ điều kiện gửi CTSV (cần hoàn tất chấm tất cả tiêu chí).');
+                      toast.error('Không có sinh viên nào trong danh sách đã chọn ở trạng thái Đủ điều kiện gửi CTSV (cần hoàn tất chấm tất cả tiêu chí).');
                       return;
                     }
                     if (readySelected.length < selected.length) {
@@ -238,37 +239,50 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
           );
         })}
       </div>
-      {admin && conditions && <details className="rounded-[12px] border border-[#E8E8EC] bg-white p-4 text-sm">
-        <summary className="cursor-pointer font-semibold">Công bố: {conditions.canPublish ? 'Đủ điều kiện' : 'Chưa đủ điều kiện'} — Xem điều kiện</summary>
-        <p className="mt-3 text-[#6B6B6B]">{conditions.canPublish ? 'Kết quả đủ điều kiện công bố.' : conditions.publishBlockers.join('; ')}</p>
-        <div className="mt-3 flex flex-wrap items-center gap-3">
-          <button disabled={loading || busy || !conditions.canPublish || closed} onClick={() => { setPublishConfirm(''); setShowPublish(true); }} className="rounded-[6px] bg-[#1D6FC2] px-4 py-2 font-semibold text-white disabled:opacity-40">
-            {facultyId ? 'Công bố theo Khoa đã chọn' : 'Công bố tạm toàn trường'}
-          </button>
-          {facultyId && (
+      {admin && conditions && (
+        <div className="rounded-[12px] border border-blue-200 bg-blue-50/40 p-4 text-sm space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="font-semibold text-slate-900">
+              Trạng thái công bố:{' '}
+              <span className={conditions.canPublish ? 'text-emerald-700' : 'text-amber-700'}>
+                {conditions.canPublish ? 'Đủ điều kiện công bố' : 'Chưa đủ điều kiện toàn trường'}
+              </span>
+            </div>
+            <Link className="text-xs font-semibold text-[#1D6FC2] hover:underline" to={'/admin/terms?termId=' + termId}>
+              Đi tới Kỳ đánh giá để chốt kỳ →
+            </Link>
+          </div>
+          <p className="text-xs text-[#475569]">
+            {conditions.canPublish ? 'Kết quả đủ điều kiện công bố.' : conditions.publishBlockers.join('; ')}
+          </p>
+          <div className="flex flex-wrap items-center gap-3 pt-1">
+            <button disabled={loading || busy || !conditions.canPublish || closed} onClick={() => { setPublishConfirm(''); setShowPublish(true); }} className="rounded-[6px] bg-[#1D6FC2] px-4 py-2 text-xs font-semibold text-white hover:bg-[#175A9E] disabled:opacity-40">
+              {facultyId ? 'Công bố theo Khoa đã chọn' : 'Công bố tạm toàn trường'}
+            </button>
+            {facultyId && (
+              <button
+                type="button"
+                disabled={loading || busy || closed}
+                onClick={() => { setPublishConfirm(''); setShowPublish(true); }}
+                className="rounded-[6px] border border-[#1D6FC2] bg-white px-3.5 py-2 text-xs font-semibold text-[#1D6FC2] hover:bg-blue-50 disabled:opacity-40"
+              >
+                Công bố riêng Khoa này
+              </button>
+            )}
             <button
               type="button"
               disabled={loading || busy || closed}
-              onClick={() => { setPublishConfirm(''); setShowPublish(true); }}
-              className="rounded-[6px] border border-[#1D6FC2] bg-white px-3.5 py-2 font-semibold text-[#1D6FC2] hover:bg-blue-50 disabled:opacity-40"
+              onClick={() => void act(async () => {
+                const res = await apiClient.syncWorkflowRoster(termId);
+                return res;
+              }, 'Đã đồng bộ danh sách sinh viên bổ sung cho kỳ.')}
+              className="rounded-[6px] border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
             >
-              Công bố riêng Khoa này
+              Đồng bộ SV bổ sung
             </button>
-          )}
-          <button
-            type="button"
-            disabled={loading || busy || closed}
-            onClick={() => void act(async () => {
-              const res = await apiClient.syncWorkflowRoster(termId);
-              return res;
-            }, 'Đã đồng bộ danh sách sinh viên bổ sung cho kỳ.')}
-            className="rounded-[6px] border border-slate-300 bg-slate-50 px-3.5 py-2 font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40"
-          >
-            Đồng bộ SV bổ sung
-          </button>
-          <Link className="text-[#1D6FC2] hover:underline" to={'/admin/terms?termId=' + termId}>Đi tới Kỳ đánh giá để chốt kỳ</Link>
+          </div>
         </div>
-      </details>}
+      )}
 
 
     </>}

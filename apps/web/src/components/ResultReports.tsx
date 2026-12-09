@@ -27,7 +27,9 @@ import {
   GraduationCap,
   FileSpreadsheet,
   RefreshCw,
+  TrendingUp,
 } from 'lucide-react';
+import { MultiTermTrendsPanel } from './MultiTermTrendsPanel';
 
 type Report = EvaluationData & {
   totalEvaluated: number;
@@ -55,6 +57,9 @@ export const ResultReports: React.FC<{ admin?: boolean }> = ({ admin = false }) 
   const [exporting, setExporting] = useState(false);
   const [exportNotice, setExportNotice] = useState('');
   const [refresh, setRefresh] = useState(0);
+  const [reportView, setReportView] = useState<'term' | 'multi-term'>(
+    params.get('view') === 'multi-term' ? 'multi-term' : 'term',
+  );
 
   const facultyId = params.get('facultyId') || '';
   const classId = params.get('classId') || '';
@@ -272,6 +277,37 @@ export const ResultReports: React.FC<{ admin?: boolean }> = ({ admin = false }) 
 
   return (
     <div className="space-y-6 pb-12 font-sans">
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
+        <button
+          type="button"
+          onClick={() => setReportView('term')}
+          className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
+            reportView === 'term'
+              ? 'bg-[#1D6FC2] text-white shadow-xs'
+              : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+          }`}
+        >
+          <FileSpreadsheet className="h-3.5 w-3.5" />
+          Chi tiết theo kỳ đang chọn
+        </button>
+        <button
+          type="button"
+          onClick={() => setReportView('multi-term')}
+          className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
+            reportView === 'multi-term'
+              ? 'bg-[#1D6FC2] text-white shadow-xs'
+              : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+          }`}
+        >
+          <TrendingUp className="h-3.5 w-3.5" />
+          Tổng hợp xu hướng đa kỳ
+        </button>
+      </div>
+
+      {reportView === 'multi-term' ? (
+        <MultiTermTrendsPanel admin={admin} />
+      ) : (
+        <>
       <PageHeader
         title={admin ? 'Báo cáo điểm rèn luyện toàn trường' : 'Báo cáo điểm rèn luyện Khoa'}
         badge={
@@ -553,6 +589,8 @@ export const ResultReports: React.FC<{ admin?: boolean }> = ({ admin = false }) 
           </div>
         )}
       </DataState>
+        </>
+      )}
     </div>
   );
 };

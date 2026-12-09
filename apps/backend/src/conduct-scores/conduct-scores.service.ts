@@ -165,4 +165,35 @@ export class ConductScoresService {
       notSubmittedCount: report.summary.notSubmitted, pendingCount: report.pendingStudents,
     }, students: report.items.map(r => ({ ...r, id: r.studentId, fullName: r.student?.fullName, studentCode: r.student?.studentCode })) };
   }
+
+  async getStudentHistory(studentId: string) {
+    const publications = await this.prisma.assessmentPublication.findMany({
+      where: { studentId },
+      include: { term: { select: { id: true, code: true, name: true, status: true, startDate: true } } },
+      orderBy: [{ term: { startDate: 'asc' } }, { revision: 'desc' }],
+    });
+    const byTerm = new Map<string, typeof publications[number]>();
+    for (const pub of publications) {
+      if (!byTerm.has(pub.termId)) byTerm.set(pub.termId, pub);
+    }
+    const items = Array.from(byTerm.values()).map((pub) => {
+      const snap = pub.snapshot as { totalScore?: number; classification?: string } | null;
+      const totalScore = typeof snap?.totalScore === 'number' ? snap.totalScore : null;
+      return {
+        termId: pub.termId,
+        termCode: pub.term.code,
+        termName: pub.term.name,
+        termStatus: pub.term.status,
+        revision: pub.revision,
+        publishedAt: pub.publishedAt,
+        totalScore,
+        classification: totalScore !== null ? snap?.classification || classification(totalScore) : 'Chưa xếp loại',
+      };
+    });
+    const scored = items.filter((x) => x.totalScore !== null);
+    const cumulativeAvgScore = scored.length
+      ? Number((scored.reduce((s, x) => s + x.totalScore!, 0) / scored.length).toFixed(2))
+      : null;
+    return { items, cumulativeAvgScore, totalPublishedTerms: items.length };
+  }
 }

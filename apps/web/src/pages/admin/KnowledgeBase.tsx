@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { apiClient } from '../../lib/apiClient';
+import { toast } from '../../components/ui/Toast';
 import { Database, Upload, FileText, CheckCircle, Clock, BookOpen, Trash2, Eye, Layers, Search, X, Plus } from 'lucide-react';
 
 interface RegulationDoc {
@@ -55,7 +56,7 @@ export const KnowledgeBase: React.FC = () => {
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim() || !version.trim() || !/^https?:\/\//i.test(fileUrl.trim())) {
-      alert('Nhập tiêu đề, số hiệu/phiên bản và URL tài liệu hợp lệ');
+      toast.error('Nhập tiêu đề, số hiệu/phiên bản và URL tài liệu hợp lệ.');
       return;
     }
 
@@ -74,10 +75,10 @@ export const KnowledgeBase: React.FC = () => {
       setFileUrl('');
       setEffectiveDate('');
       await loadDocs();
-      alert('Đã thêm văn bản quy chế thành công vào cơ sở dữ liệu!');
+      toast.success('Đã thêm văn bản quy chế thành công.');
     } catch (err: any) {
       console.error('Lỗi thêm văn bản quy chế:', err);
-      alert(err.response?.data?.message || 'Không thể tạo văn bản quy chế');
+      toast.error(err.response?.data?.message || 'Không thể tạo văn bản quy chế.');
     } finally {
       setIsSubmitting(false);
     }
@@ -89,17 +90,17 @@ export const KnowledgeBase: React.FC = () => {
     try {
       await apiClient.deleteRegulation(id);
       setDocs((prev) => prev.filter((d) => d.id !== id));
-      alert('Đã xóa văn bản quy chế thành công.');
+      toast.success('Đã xóa văn bản quy chế thành công.');
     } catch (err: any) {
       console.error('Lỗi xóa văn bản quy chế:', err);
-      alert(err.response?.data?.message || 'Không thể xóa văn bản này');
+      toast.error(err.response?.data?.message || 'Không thể xóa văn bản này.');
     }
   };
 
   const changeStatus = async (doc: RegulationDoc) => {
     if (!window.confirm(doc.status === 'ACTIVE' ? 'Ngừng hiệu lực tài liệu? Lịch sử và liên kết tiêu chí được giữ lại.' : 'Khôi phục hiệu lực tài liệu?')) return;
-    try { await apiClient.setRegulationStatus(doc.id,doc.status === 'ACTIVE' ? 'EXPIRED' : 'ACTIVE'); await loadDocs(); }
-    catch (err: any) { window.alert(err.response?.data?.message || 'Không cập nhật được hiệu lực tài liệu.'); }
+    try { await apiClient.setRegulationStatus(doc.id,doc.status === 'ACTIVE' ? 'EXPIRED' : 'ACTIVE'); await loadDocs(); toast.success('Đã cập nhật trạng thái văn bản quy chế.'); }
+    catch (err: any) { toast.error(err.response?.data?.message || 'Không cập nhật được hiệu lực tài liệu.'); }
   };
 
   const filteredDocs = docs.filter((d) => {

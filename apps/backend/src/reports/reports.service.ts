@@ -56,4 +56,76 @@ export class ReportsService {
     const data = await this.data(actor, termId);
     return data.facultyProgress.map(f => ({ ...f, totalStudents: f.total, submittedStudents: data.items.filter(r => r.facultyId === f.id && r.submissionStatus === 'SUBMITTED').length, termId: data.term.id, updatedAt: data.updatedAt }));
   }
+
+  async getTrends(actor: WorkflowActor, facultyId?: string) {
+    const targetFacultyId = actor.role === 'STAFF' ? actor.facultyId ?? '__NONE__' : facultyId || undefined;
+    const terms = await this.prisma.term.findMany({ orderBy: { startDate: 'asc' } });
+    if (!terms.length) return { terms: [], faculties: [] };
+
+    const termIds = terms.map(t => t.id);
+    const [handoffs, publications, appeals, faculties] = await Promise.all([
+      this.prisma.assessmentHandoff.findMany({
+        where: { termId: { in: termIds }, ...(targetFacultyId ? { facultyId: targetFacultyId } : {}) },
+        select: { termId: true, studentId: true, status: true },
+      }),
+      this.prisma.assessmentPublication.findMany({
+        where: { termId: { in: termIds } },
+        orderBy: [{ revision: 'desc' }],
+        select: { termId: true, studentId: true, snapshot: true },
+      }),
+      this.prisma.appeal.groupBy({
+        by: ['termId'],
+        where: { termId: { in: termIds }, status: 'PENDING' },
+        _count: { _all: true },
+      }),
+      actor.role === 'ADMIN'
+        ? this.prisma.faculty.findMany({ select: { id: true, code: true, name: true }, orderBy: { code: 'asc' } })
+        : Promise.resolve([]),
+    ]);
+
+    const appealCountByTerm = new Map(appeals.map(a => [a.termId, a._count._all]));
+    const latestPubByTermStudent = new Map<string, number>();
+    for (const pub of publications) {
+      const key = `${pub.termId}:${pub.studentId}`;
+      if (!latestPubByTermStudent.has(key)) {
+        const snap = pub.snapshot as { totalScore?: number } | null;
+        if (typeof snap?.totalScore === 'number') {
+          latestPubByTermStudent.set(key, snap.totalScore);
+        }
+      }
+    }
+
+    const trendRows = terms.map(term => {
+      const termHandoffs = handoffs.filter(h => h.termId === term.id);
+      const totalStudents = termHandoffs.length;
+      const sentCount = termHandoffs.filter(h => h.status === 'SENT').length;
+      const distribution = { XUAT_SAC: 0, TOT: 0, KHA: 0, TRUNG_BINH: 0, YEU: 0 };
+      const scores: number[] = [];
+
+      for (const h of termHandoffs) {
+        const score = latestPubByTermStudent.get(`${term.id}:${h.studentId}`);
+        if (typeof score === 'number') {
+          scores.push(score);
+          distribution[score >= 90 ? 'XUAT_SAC' : score >= 80 ? 'TOT' : score >= 65 ? 'KHA' : score >= 50 ? 'TRUNG_BINH' : 'YEU']++;
+        }
+      }
+
+      const avgScore = scores.length ? Number((scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(2)) : null;
+      return {
+        termId: term.id,
+        termCode: term.code,
+        termName: term.name,
+        status: term.status,
+        totalStudents,
+        sentCount,
+        publishedCount: scores.length,
+        completionRate: totalStudents ? Math.round((sentCount / totalStudents) * 100) : 0,
+        avgScore,
+        pendingAppeals: appealCountByTerm.get(term.id) ?? 0,
+        distribution,
+      };
+    });
+
+    return { terms: trendRows, faculties };
+  }
 }

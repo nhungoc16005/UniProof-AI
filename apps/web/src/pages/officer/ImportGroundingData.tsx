@@ -11,6 +11,7 @@ import {
   Activity,
   Term,
 } from '../../types';
+import { toast } from '../../components/ui/Toast';
 import {
   UploadCloud,
   FileSpreadsheet,
@@ -501,7 +502,7 @@ function ImportGroundingWorkspace({ termId, currentTerm, canImport }: { termId: 
       const details = await apiClient.getGroundingBatch(batchId);
       setSelectedBatchDetails(details);
     } catch (err: any) {
-      window.alert(err.response?.data?.message || 'Không thể tải chi tiết lô.');
+      toast.error(err.response?.data?.message || 'Không thể tải chi tiết lô.');
     } finally {
       setLoadingBatchDetails(false);
     }
@@ -522,7 +523,7 @@ function ImportGroundingWorkspace({ termId, currentTerm, canImport }: { termId: 
       setRevokingBatch(null);
       setRevokeReason('');
       void loadBatches();
-      window.alert('Đã thu hồi lô thành công. Điểm gợi ý liên quan đã được tính toán lại.');
+      toast.success('Đã thu hồi lô thành công. Điểm gợi ý liên quan đã được tính toán lại.');
     } catch (err: any) {
       setRevokeError(err.response?.data?.message || err.message || 'Không thể thu hồi lô căn cứ.');
     } finally {
@@ -629,8 +630,8 @@ function ImportGroundingWorkspace({ termId, currentTerm, canImport }: { termId: 
               Chọn danh mục căn cứ cần nhập dữ liệu
             </h2>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {(Object.keys(CATEGORY_CONFIGS) as GroundingCategory[]).map((cat) => {
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 gap-3">
+              {(Object.keys(CATEGORY_CONFIGS) as GroundingCategory[]).filter((cat) => cat !== 'ACTIVITY').map((cat) => {
                 const info = CATEGORY_CONFIGS[cat];
                 const isSelected = selectedCategory === cat;
                 return (

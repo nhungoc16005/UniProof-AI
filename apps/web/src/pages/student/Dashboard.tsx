@@ -39,6 +39,7 @@ export const StudentDashboard: React.FC = () => {
   const [supplementPage, setSupplementPage] = useState<EvidencePage | null>(null);
   const [supplementError, setSupplementError] = useState(false);
   const [scoreSummary, setScoreSummary] = useState<any>(null);
+  const [scoreHistory, setScoreHistory] = useState<{ items: any[]; cumulativeAvgScore: number | null }>({ items: [], cumulativeAvgScore: null });
 
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -73,6 +74,9 @@ export const StudentDashboard: React.FC = () => {
     apiClient.getEvidencesPage({ ...scope, status: 'NEEDS_SUPPLEMENT', page: 1, pageSize: 8 })
       .then(page => { if (!cancelled) setSupplementPage(page); })
       .catch(() => { if (!cancelled) setSupplementError(true); });
+    apiClient.getMyScoreHistory()
+      .then(hist => { if (!cancelled && hist) setScoreHistory({ items: hist.items || [], cumulativeAvgScore: hist.cumulativeAvgScore ?? null }); })
+      .catch(() => { /* ignore optional history error */ });
     return () => {
       cancelled = true;
     };
@@ -440,6 +444,53 @@ export const StudentDashboard: React.FC = () => {
             </span>
           </div>
         </div>
+      </div>
+
+      {/* 6.5 PHONG ĐỘ ĐRL QUA CÁC KỲ */}
+      <div className="rounded-[12px] border border-[#E8E8EC] bg-[#FFFFFF] p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-xs font-bold font-heading text-[#0A0A0A] uppercase tracking-wider">
+              Phong độ ĐRL qua các học kỳ đã công bố
+            </h2>
+            <p className="text-xs text-[#6B6B6B] mt-0.5">
+              Tổng hợp kết quả chính thức giúp theo dõi tiến bộ qua từng kỳ học.
+            </p>
+          </div>
+          <div className="rounded-lg bg-blue-50 border border-blue-100 px-3 py-1.5 text-xs">
+            <span className="text-slate-600">Trung bình tích lũy: </span>
+            <strong className="font-bold text-[#1D6FC2]">
+              {scoreHistory.cumulativeAvgScore !== null ? `${scoreHistory.cumulativeAvgScore} / 100` : 'Chưa có'}
+            </strong>
+          </div>
+        </div>
+        {scoreHistory.items.length === 0 ? (
+          <p className="text-xs text-slate-500 py-2">
+            Chưa có học kỳ nào công bố điểm chính thức. Khi CTSV công bố điểm từng kỳ, biểu đồ phong độ sẽ hiển thị tại đây.
+          </p>
+        ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-3 pt-1">
+            {scoreHistory.items.map((item) => {
+              const score = item.totalScore ?? 0;
+              return (
+                <div key={item.termId} className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2 text-center">
+                  <div className="text-[11px] font-semibold text-slate-600 truncate" title={item.termName}>
+                    {item.termCode}
+                  </div>
+                  <div className="h-20 flex items-end justify-center">
+                    <div
+                      className="w-8 rounded-t-md bg-[#1D6FC2] transition-all"
+                      style={{ height: `${Math.max(8, Math.min(100, score))}%` }}
+                      title={`${item.termName}: ${score} điểm`}
+                    />
+                  </div>
+                  <div className="text-sm font-extrabold text-slate-900">{item.totalScore ?? '—'}</div>
+                  <div className="text-[10px] font-medium text-slate-500">{item.classification}</div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* 7. RECENT EVIDENCES SECTION */}

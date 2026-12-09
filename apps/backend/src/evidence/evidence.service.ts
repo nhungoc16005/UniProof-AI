@@ -5,6 +5,10 @@ import { CreateEvidenceDto, UploadEvidenceFileDto, UploadFileDto, SubmitSuppleme
 import { EvidenceStatus, Role, TermStatus } from '@prisma/client';
 import { WorkflowService } from '../evaluation-workflow/workflow.service';
 import { randomUUID } from 'crypto';
+import { promises as fs } from 'fs';
+import { dirname, join, resolve, sep } from 'path';
+
+const LOCAL_EVIDENCE_DIR = resolve(process.cwd(), 'uploads', 'evidence');
 
 @Injectable()
 export class EvidenceService {
@@ -243,8 +247,68 @@ export class EvidenceService {
     return { ...value, files };
   }
 
+  private isLocalStorageFallback(): boolean {
+    const hasSupabase = Boolean(process.env.SUPABASE_URL?.trim() && process.env.SUPABASE_SERVICE_ROLE_KEY?.trim());
+    return !hasSupabase && process.env.NODE_ENV !== 'production';
+  }
+
+  private resolveLocalEvidencePath(objectKey: string): string {
+    const targetPath = resolve(LOCAL_EVIDENCE_DIR, objectKey);
+    if (!targetPath.startsWith(`${LOCAL_EVIDENCE_DIR}${sep}`)) {
+      throw new BadRequestException('Đường dẫn tệp minh chứng không hợp lệ');
+    }
+    return targetPath;
+  }
+
+  private async uploadStorageObject(
+    objectKey: string,
+    buffer: Buffer,
+    contentType: string,
+    errorLabel = 'Không tải được tệp lên Storage',
+  ): Promise<{ storageUrl: string; cleanup: () => Promise<void> }> {
+    if (this.isLocalStorageFallback()) {
+      const targetPath = this.resolveLocalEvidencePath(objectKey);
+      await fs.mkdir(dirname(targetPath), { recursive: true });
+      await fs.writeFile(targetPath, buffer);
+      const storageUrl = `local-evidence/${objectKey}`;
+      return {
+        storageUrl,
+        cleanup: async () => {
+          await fs.unlink(targetPath).catch(() => undefined);
+        },
+      };
+    }
+
+    const { baseUrl, key, bucket } = this.getStorageConfig();
+    const objectUrl = `${baseUrl}/storage/v1/object/${encodeURIComponent(bucket)}/${objectKey.split('/').map(encodeURIComponent).join('/')}`;
+    const response = await fetch(objectUrl, {
+      method: 'POST',
+      headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': contentType, 'x-upsert': 'false' },
+      body: buffer as unknown as BodyInit,
+    });
+    if (!response.ok) {
+      throw new ServiceUnavailableException(`${errorLabel} (HTTP ${response.status}). Kiểm tra bucket "${bucket}", khóa service role và định dạng tệp.`);
+    }
+    return {
+      storageUrl: `evidence/${objectKey}`,
+      cleanup: async () => {
+        await fetch(objectUrl, { method: 'DELETE', headers: { apikey: key, Authorization: `Bearer ${key}` } }).catch(() => undefined);
+      },
+    };
+  }
+
   private async cleanupStorageObject(fileUrl: string): Promise<{ success: boolean; error?: string }> {
-    if (!fileUrl || !fileUrl.startsWith('evidence/')) return { success: true };
+    if (!fileUrl) return { success: true };
+    if (fileUrl.startsWith('local-evidence/')) {
+      try {
+        const targetPath = this.resolveLocalEvidencePath(fileUrl.slice('local-evidence/'.length));
+        await fs.unlink(targetPath).catch(() => undefined);
+        return { success: true };
+      } catch (err: any) {
+        return { success: false, error: err?.message || 'Lỗi xóa tệp local' };
+      }
+    }
+    if (!fileUrl.startsWith('evidence/')) return { success: true };
     try {
       let config: { baseUrl: string; key: string; bucket: string };
       try {
@@ -281,6 +345,12 @@ export class EvidenceService {
   }
 
   async getFileUrl(fileUrl: string) {
+    if (fileUrl.startsWith('local-evidence/')) {
+      const objectKey = fileUrl.slice('local-evidence/'.length);
+      const port = process.env.PORT || 3001;
+      const baseOrigin = (process.env.BACKEND_PUBLIC_URL || `http://localhost:${port}`).replace(/\/$/, '');
+      return `${baseOrigin}/api/local-evidence/${objectKey.split('/').map(encodeURIComponent).join('/')}`;
+    }
     if (!fileUrl.startsWith('evidence/')) return fileUrl;
     const { baseUrl, key, bucket } = this.getStorageConfig();
     const objectKey = fileUrl.slice('evidence/'.length);
@@ -446,20 +516,24 @@ export class EvidenceService {
 
   // Chạy thử AI trên một tệp minh chứng bất kỳ (không lưu kết quả).
   // Proxy sang AI Service để Web không phải gọi trực tiếp cổng 8000.
-  async inspectAi(dto: InspectAiDto) {
+  async inspectAi(dto: InspectAiDto, options?: { uploadOnly?: boolean }) {
     if (getAiMode() !== 'ASSIST') throw new BadRequestException('AI đang tắt hoặc chạy nền; không có kết quả kiểm tra để hiển thị.');
     const pipelineUrl = process.env.AI_PIPELINE_URL;
     if (!pipelineUrl) throw new ServiceUnavailableException('AI_PIPELINE_URL chưa được cấu hình cho Backend');
+
+    if (options?.uploadOnly && dto.fileUrl) {
+      throw new BadRequestException('Endpoint upload trực tiếp không chấp nhận fileUrl.');
+    }
 
     const fileBytesBase64 = dto.fileData
       ? (dto.fileData.match(/^data:[^;]+;base64,(.+)$/)?.[1] || dto.fileData)
       : undefined;
     if (!fileBytesBase64 && !dto.fileUrl) {
-      throw new BadRequestException('Cần cung cấp tệp minh chứng (fileData hoặc fileUrl) để chạy AI.');
+      throw new BadRequestException(options?.uploadOnly ? 'Cần tải tệp minh chứng (fileData) để chạy AI.' : 'Cần cung cấp tệp minh chứng (fileData hoặc fileUrl) để chạy AI.');
     }
 
     let safeFileUrl: string | null = null;
-    if (dto.fileUrl) {
+    if (!options?.uploadOnly && dto.fileUrl) {
       safeFileUrl = this.validateInspectFileUrl(dto.fileUrl);
     }
 
@@ -643,14 +717,11 @@ export class EvidenceService {
       if (!match || !dto.fileName || !dto.fileType || !['application/pdf', 'image/jpeg', 'image/png', 'image/webp'].includes(dto.fileType)) throw new BadRequestException('Chỉ nhận PDF hoặc ảnh JPEG/PNG/WebP có tên tệp');
       const buffer = Buffer.from(match[2], 'base64');
       if (!buffer.length || buffer.length > 8 * 1024 * 1024) throw new BadRequestException('Tệp phải nhỏ hơn 8 MB');
-      const { baseUrl, key, bucket } = this.getStorageConfig();
       const safeName = dto.fileName.normalize('NFKD').replace(/[^a-zA-Z0-9._-]+/g, '-').slice(-100);
       const objectKey = `${studentId}/${evidence.termId}/${id}/${randomUUID()}-${safeName}`;
-      const objectUrl = `${baseUrl}/storage/v1/object/${encodeURIComponent(bucket)}/${objectKey.split('/').map(encodeURIComponent).join('/')}`;
-      const response = await fetch(objectUrl, { method: 'POST', headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': dto.fileType, 'x-upsert': 'false' }, body: buffer });
-      if (!response.ok) throw new ServiceUnavailableException('Không tải được tệp bổ sung lên Supabase Storage');
-      storage = { fileUrl: `evidence/${objectKey}`, fileType: dto.fileType, fileName: dto.fileName, fileSize: buffer.length };
-      cleanup = () => fetch(objectUrl, { method: 'DELETE', headers: { apikey: key, Authorization: `Bearer ${key}` } });
+      const uploaded = await this.uploadStorageObject(objectKey, buffer, dto.fileType, 'Không tải được tệp bổ sung lên Storage');
+      storage = { fileUrl: uploaded.storageUrl, fileType: dto.fileType, fileName: dto.fileName, fileSize: buffer.length };
+      cleanup = uploaded.cleanup;
     }
     try {
       return await this.prisma.$transaction(async tx => {
@@ -717,16 +788,9 @@ export class EvidenceService {
     if (!match) throw new BadRequestException('Tệp gửi lên không đúng định dạng');
     const buffer = Buffer.from(match[2], 'base64');
     if (!buffer.length || buffer.length > 8 * 1024 * 1024) throw new BadRequestException('Tệp minh chứng phải nhỏ hơn 8 MB');
-    const { baseUrl, key, bucket } = this.getStorageConfig();
     const safeName = dto.fileName.normalize('NFKD').replace(/[^a-zA-Z0-9._-]+/g, '-').slice(-100) || 'evidence-file';
     const objectKey = `${studentId}/${evidence.termId}/${id}/${randomUUID()}-${safeName}`;
-    const storageUrl = `evidence/${objectKey}`;
-
-    // 1. Tải tệp lên Supabase Storage
-    const response = await fetch(`${baseUrl}/storage/v1/object/${encodeURIComponent(bucket)}/${objectKey.split('/').map(encodeURIComponent).join('/')}`, {
-      method: 'POST', headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': dto.fileType, 'x-upsert': 'false' }, body: buffer,
-    });
-    if (!response.ok) throw new ServiceUnavailableException(`Supabase Storage từ chối tải tệp (HTTP ${response.status}). Kiểm tra bucket "${bucket}", khóa service role và định dạng tệp.`);
+    const { storageUrl } = await this.uploadStorageObject(objectKey, buffer, dto.fileType, 'Storage từ chối tải tệp');
 
     // 2. Lưu bản ghi vào cơ sở dữ liệu qua transaction khóa Term
     let file: any;

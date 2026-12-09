@@ -1,10 +1,48 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
-import { Bell, Calendar, X, ChevronDown } from 'lucide-react';
+import {
+  Bell,
+  Calendar,
+  X,
+  ChevronDown,
+  LayoutDashboard,
+  ClipboardCheck,
+  FileCheck2,
+  MessageSquareWarning,
+  BookOpen,
+  CalendarDays,
+  FileSpreadsheet,
+  Users,
+  ShieldAlert,
+  Sparkles,
+  Award,
+  Layers,
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { apiClient } from '../lib/apiClient';
 import { useNotificationFeed } from '../hooks/useNotificationFeed';
 import { roleNavigation, currentNavigation, navigationHref, type NavigationItem } from '../lib/roleNavigation';
+import { toast } from '../components/ui/Toast';
+
+const navIconMap: Record<string, React.ComponentType<{ className?: string }>> = {
+  '/student': LayoutDashboard,
+  '/student/scores': ClipboardCheck,
+  '/student/evidence': FileCheck2,
+  '/student/appeals': MessageSquareWarning,
+  '/regulations': BookOpen,
+  '/officer': LayoutDashboard,
+  '/officer/evaluations': ClipboardCheck,
+  '/officer/appeals': MessageSquareWarning,
+  '/officer/activities': CalendarDays,
+  '/officer/grounding-import': FileSpreadsheet,
+  '/officer/criteria': BookOpen,
+  '/admin': LayoutDashboard,
+  '/admin/results': Award,
+  '/admin/terms': Layers,
+  '/admin/users': Users,
+  '/admin/monitoring': ShieldAlert,
+  '/ai-test': Sparkles,
+};
 
 interface NavGroup {
   title: string;
@@ -38,13 +76,19 @@ export const AppLayout: React.FC = () => {
     }
   };
   const [workCounts, setWorkCounts] = useState<{ key: string; evidence: number; appeals: number } | null>(null);
+  const [adminOpenIssues, setAdminOpenIssues] = useState<number>(0);
   const countsKey = user?.id + ':' + selectedTermId + ':' + location.pathname;
   useEffect(() => {
     let cancelled = false;
-    if (user?.role !== 'STAFF' || !selectedTermId) return;
-    apiClient.getKpiSummary(selectedTermId).then(data => {
-      if (!cancelled) setWorkCounts({ key: countsKey, evidence: data.pendingEvidences, appeals: data.pendingAppeals });
-    }).catch(() => { if (!cancelled) setWorkCounts(null); });
+    if (user?.role === 'STAFF' && selectedTermId) {
+      apiClient.getKpiSummary(selectedTermId).then(data => {
+        if (!cancelled) setWorkCounts({ key: countsKey, evidence: data.pendingEvidences, appeals: data.pendingAppeals });
+      }).catch(() => { if (!cancelled) setWorkCounts(null); });
+    } else if (user?.role === 'ADMIN') {
+      apiClient.getProfileDataIssues({ status: 'OPEN', page: 1 }).then(res => {
+        if (!cancelled) setAdminOpenIssues(Number(res?.total ?? 0));
+      }).catch(() => { /* ignore */ });
+    }
     return () => { cancelled = true; };
   }, [countsKey, user?.role]);
 
@@ -52,7 +96,7 @@ export const AppLayout: React.FC = () => {
     try {
       await notificationFeed.markAllRead();
     } catch {
-      window.alert('Không thể cập nhật thông báo. Vui lòng thử lại.');
+      toast.error('Không thể cập nhật thông báo. Vui lòng thử lại.');
     }
   };
 
@@ -81,12 +125,6 @@ export const AppLayout: React.FC = () => {
         items: [
           { label: 'Minh chứng của tôi', path: '/student/evidence' },
           { label: 'Phúc khảo', path: '/student/appeals' },
-        ],
-      },
-      {
-        title: 'TRA CỨU',
-        items: [
-          { label: 'Tra cứu tiêu chí', path: '/regulations' },
         ],
       },
     ];
@@ -175,21 +213,26 @@ export const AppLayout: React.FC = () => {
     const isSectionActive = isNavItemActive(item.path);
     const isOpen = openAccordions[item.path] ?? isSectionActive;
 
+    const NavIcon = navIconMap[item.path];
+
     if (!hasTabs) {
       return (
         <Link
           key={item.path}
           to={sectionHref(item.path)}
           onClick={onNavigate}
-          className={`flex items-center justify-between px-3 py-2 rounded-[6px] text-xs transition-colors duration-150 ${
+          className={`flex items-center justify-between px-3 py-2.5 rounded-xl text-[13px] transition-all duration-150 ${
             isSectionActive
-              ? 'bg-[#E1EDF9] text-[#1D6FC2] font-semibold border-l-2 border-[#1D6FC2]'
-              : 'text-[#6B6B6B] hover:text-[#0A0A0A] hover:bg-[#FFFFFF] font-medium'
+              ? 'bg-[#E8F2FC] text-[#1D6FC2] font-semibold shadow-2xs ring-1 ring-[#C7DFF6]'
+              : 'text-[#475569] hover:text-[#0F172A] hover:bg-white font-medium'
           }`}
         >
-          <span>{item.label}</span>
+          <span className="flex items-center gap-2.5 min-w-0">
+            {NavIcon && <NavIcon className={`h-4 w-4 shrink-0 ${isSectionActive ? 'text-[#1D6FC2]' : 'text-slate-400'}`} />}
+            <span className="truncate">{item.label}</span>
+          </span>
           {item.path === '/officer/appeals' && Boolean(workCounts?.appeals) && (
-            <span className="rounded-full bg-rose-100 px-1.5 py-0.2 text-[10px] font-bold text-rose-700">
+            <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-700">
               {workCounts?.appeals}
             </span>
           )}
@@ -198,12 +241,12 @@ export const AppLayout: React.FC = () => {
     }
 
     return (
-      <div key={item.path} className="space-y-0.5">
+      <div key={item.path} className="space-y-1">
         <div
-          className={`group flex items-center justify-between px-3 py-2 rounded-[6px] text-xs transition-colors duration-150 cursor-pointer select-none ${
+          className={`group flex items-center justify-between px-3 py-2.5 rounded-xl text-[13px] transition-all duration-150 cursor-pointer select-none ${
             isSectionActive
-              ? 'text-[#1D6FC2] font-bold bg-[#F0F6FC]'
-              : 'text-[#475569] hover:text-[#0A0A0A] hover:bg-[#FFFFFF] font-medium'
+              ? 'text-[#1D6FC2] font-semibold bg-[#E8F2FC] ring-1 ring-[#C7DFF6]'
+              : 'text-[#475569] hover:text-[#0F172A] hover:bg-white font-medium'
           }`}
           onClick={(e) => toggleAccordion(item.path, e)}
         >
@@ -214,9 +257,10 @@ export const AppLayout: React.FC = () => {
               setOpenAccordions((prev) => ({ ...prev, [item.path]: true }));
               onNavigate?.();
             }}
-            className="flex-1 truncate hover:text-[#1D6FC2]"
+            className="flex items-center gap-2.5 flex-1 min-w-0 hover:text-[#1D6FC2]"
           >
-            {item.label}
+            {NavIcon && <NavIcon className={`h-4 w-4 shrink-0 ${isSectionActive ? 'text-[#1D6FC2]' : 'text-slate-400'}`} />}
+            <span className="truncate">{item.label}</span>
           </Link>
           <button
             type="button"
@@ -231,7 +275,7 @@ export const AppLayout: React.FC = () => {
         </div>
 
         {isOpen && (
-          <div className="ml-3 pl-2.5 border-l border-slate-200/80 space-y-0.5 py-0.5">
+          <div className="ml-4 pl-3 border-l border-slate-200/90 space-y-0.5 py-0.5">
             {item.tabs!.map((tab) => {
               const isTabActive =
                 location.pathname === tab.path ||
@@ -240,22 +284,24 @@ export const AppLayout: React.FC = () => {
               const count =
                 workCounts?.key === countsKey && tab.path === '/officer/queue'
                   ? workCounts.evidence
-                  : undefined;
+                  : tab.path === '/admin/users/issues'
+                    ? adminOpenIssues
+                    : undefined;
 
               return (
                 <Link
                   key={tab.path}
                   to={sectionHref(tab.path)}
                   onClick={onNavigate}
-                  className={`flex items-center justify-between px-2.5 py-1.5 rounded-[5px] text-[11px] transition-colors ${
+                  className={`flex items-center justify-between px-2.5 py-2 rounded-lg text-xs transition-colors ${
                     isTabActive
-                      ? 'bg-[#E1EDF9] text-[#1D6FC2] font-semibold'
+                      ? 'bg-white text-[#1D6FC2] font-semibold shadow-2xs border border-slate-200/80'
                       : 'text-[#64748B] hover:text-[#0F172A] hover:bg-white/90 font-medium'
                   }`}
                 >
                   <span className="truncate">{tab.label}</span>
                   {typeof count === 'number' && count > 0 && (
-                    <span className="rounded-full bg-blue-100 text-[#1D6FC2] px-1.5 py-0.2 text-[9px] font-bold">
+                    <span className="rounded-full bg-blue-100 text-[#1D6FC2] px-1.5 py-0.5 text-[10px] font-bold">
                       {count}
                     </span>
                   )}
@@ -462,15 +508,6 @@ export const AppLayout: React.FC = () => {
                 </div>
               </div>
             ))}
-
-            <div className="pt-2 border-t border-[#E8E8EC]">
-              <button
-                onClick={handleLogout}
-                className="w-full text-left px-3 py-2 text-xs font-semibold text-[#6B6B6B] hover:text-[#EF4444] hover:bg-[#FEF2F2] rounded-[6px] transition"
-              >
-                Đăng xuất
-              </button>
-            </div>
           </nav>
         </aside>
 

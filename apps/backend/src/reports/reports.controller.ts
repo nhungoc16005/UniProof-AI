@@ -39,6 +39,13 @@ export class ReportsController {
   async getFacultyProgress(@CurrentUser() actor: WorkflowActor, @Query('termId') termId?: string) {
     return this.reportsService.getFacultyProgress(actor, termId);
   }
+
+  @Get('trends')
+  @Roles(Role.ADMIN, Role.STAFF)
+  @ApiOperation({ summary: 'Thống kê xu hướng ĐRL tổng hợp qua nhiều học kỳ' })
+  async getTrends(@CurrentUser() actor: WorkflowActor, @Query('facultyId') facultyId?: string) {
+    return this.reportsService.getTrends(actor, facultyId);
+  }
   @Get('results/export')
   @Roles(Role.ADMIN, Role.STAFF)
   async export(@CurrentUser() actor: WorkflowActor, @Query('termId') termId: string, @Query() query: ReportQueryDto) {

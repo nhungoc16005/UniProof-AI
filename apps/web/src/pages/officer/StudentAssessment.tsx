@@ -4,6 +4,7 @@ import { apiClient } from '../../lib/apiClient';
 import { getCriterionEvidencePolicy } from '../../lib/criterionEvidencePolicy';
 import { Criterion, CriterionAssessment, RubricPayload, User, PreviewFinalizeResult } from '../../types';
 import { useAuth } from '../../context/AuthContext';
+import { toast } from '../../components/ui/Toast';
 import {
   ArrowLeft,
   CheckCircle2,
@@ -605,7 +606,7 @@ export const StudentAssessment: React.FC = () => {
       const res = await apiClient.finalizeStudent(studentId, { termId });
       setShowFinalizeModal(false);
       await load();
-      window.alert(`Đã chốt thành công ${res.finalizedCount} tiêu chí. Tổng điểm chính thức: ${res.officialTotalScore} điểm.`);
+      toast.success(`Đã chốt thành công ${res.finalizedCount} tiêu chí. Tổng điểm chính thức: ${res.officialTotalScore} điểm.`);
     } catch (err: any) {
       setFinalizeError(err.response?.data?.message || err.message || 'Không thể chốt phiếu.');
     } finally {

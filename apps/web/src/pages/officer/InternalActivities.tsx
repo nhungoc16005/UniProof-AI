@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { Activity, Criterion } from '../../types';
 import { apiClient } from '../../lib/apiClient';
+import { toast } from '../../components/ui/Toast';
 import {
   Plus,
   Upload,
@@ -155,7 +156,7 @@ export const InternalActivities: React.FC = () => {
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newName.trim() || !newOrg.trim() || !criterionId || !newDate) {
-      alert('Vui lòng nhập tên, đơn vị tổ chức, ngày diễn ra và chọn tiêu chí áp dụng');
+      toast.error('Vui lòng nhập tên, đơn vị tổ chức, ngày diễn ra và chọn tiêu chí áp dụng');
       return;
     }
 
@@ -181,10 +182,10 @@ export const InternalActivities: React.FC = () => {
       setNewLoc('');
       setNewDesc('');
       setCriterionId('');
-      alert('Đã tạo hoạt động thành công.');
+      toast.success('Đã tạo hoạt động thành công.');
     } catch (err: any) {
       console.error('Lỗi tạo hoạt động', err);
-      alert(err.response?.data?.message || 'Không thể tạo hoạt động. Vui lòng thử lại.');
+      toast.error(err.response?.data?.message || 'Không thể tạo hoạt động. Vui lòng thử lại.');
     } finally {
       setIsCreating(false);
     }
@@ -208,10 +209,10 @@ export const InternalActivities: React.FC = () => {
         prev.map((a) => (a.id === editingActivity.id ? { ...a, ...updated } : a))
       );
       setShowEditModal(false);
-      alert('Đã cập nhật hoạt động thành công.');
+      toast.success('Đã cập nhật hoạt động thành công.');
     } catch (err: any) {
       console.error('Lỗi cập nhật hoạt động', err);
-      alert(err.response?.data?.message || 'Không thể cập nhật hoạt động.');
+      toast.error(err.response?.data?.message || 'Không thể cập nhật hoạt động.');
     } finally {
       setIsUpdating(false);
     }
@@ -225,10 +226,10 @@ export const InternalActivities: React.FC = () => {
     try {
       await apiClient.deleteActivity(act.id);
       setActivities((prev) => prev.filter((a) => a.id !== act.id));
-      alert('Đã xóa hoạt động.');
+      toast.success('Đã xóa hoạt động.');
     } catch (err: any) {
       console.error('Lỗi xóa hoạt động', err);
-      alert(err.response?.data?.message || 'Không thể xóa hoạt động này.');
+      toast.error(err.response?.data?.message || 'Không thể xóa hoạt động này.');
     }
   };
 
@@ -254,9 +255,9 @@ export const InternalActivities: React.FC = () => {
             : a
         )
       );
-      alert('Đã ghi nhận điểm danh sinh viên thành công.');
+      toast.success('Đã ghi nhận điểm danh sinh viên thành công.');
     } catch (err: any) {
-      alert(err.response?.data?.message || 'Không thể ghi nhận điểm danh. Vui lòng kiểm tra lại MSSV.');
+      toast.error(err.response?.data?.message || 'Không thể ghi nhận điểm danh. Vui lòng kiểm tra lại MSSV.');
     } finally {
       setIsAddingSingle(false);
     }
@@ -273,7 +274,7 @@ export const InternalActivities: React.FC = () => {
       .filter((c) => c.length > 0);
 
     if (codes.length === 0) {
-      alert('Vui lòng dán hoặc nhập ít nhất 1 MSSV.');
+      toast.error('Vui lòng dán hoặc nhập ít nhất 1 MSSV.');
       return;
     }
 
@@ -303,7 +304,7 @@ export const InternalActivities: React.FC = () => {
         )
       );
     } catch (err: any) {
-      alert(err.response?.data?.message || 'Có lỗi xảy ra khi import danh sách điểm danh.');
+      toast.error(err.response?.data?.message || 'Có lỗi xảy ra khi import danh sách điểm danh.');
     } finally {
       setIsBatchAdding(false);
     }
@@ -332,7 +333,7 @@ export const InternalActivities: React.FC = () => {
         )
       );
     } catch (err: any) {
-      alert(err.response?.data?.message || 'Không thể xóa điểm danh sinh viên này.');
+      toast.error(err.response?.data?.message || 'Không thể xóa điểm danh sinh viên này.');
     }
   };
 
@@ -346,7 +347,7 @@ export const InternalActivities: React.FC = () => {
       await apiClient.confirmActivityParticipants(selectedActivity.id, draftIds);
       await loadParticipants(selectedActivity.id);
     } catch (err: any) {
-      alert(err.response?.data?.message || 'Không thể xác nhận danh sách tham gia.');
+      toast.error(err.response?.data?.message || 'Không thể xác nhận danh sách tham gia.');
     } finally { setIsConfirmingAttendance(false); }
   };
 
@@ -359,7 +360,7 @@ export const InternalActivities: React.FC = () => {
       await loadParticipants(selectedActivity.id);
       setRevokeTarget(null); setRevokeReason('');
     } catch (err: any) {
-      alert(err.response?.data?.message || 'Không thể thu hồi bản ghi đã xác nhận.');
+      toast.error(err.response?.data?.message || 'Không thể thu hồi bản ghi đã xác nhận.');
     } finally { setIsRevoking(false); }
   };
 

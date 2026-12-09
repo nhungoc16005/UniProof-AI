@@ -2,28 +2,58 @@ export type NavigationItem = { label: string; path: string; matches?: string[]; 
 export const roleNavigation: Record<string, NavigationItem[]> = {
   STAFF: [
     { label: 'Tổng quan Khoa', path: '/officer', matches: ['/officer', '/officer/reports', '/officer/students/legacy'] },
-    { label: 'Thẩm định đánh giá', path: '/officer/evaluations', matches: ['/officer/evaluations', '/officer/students', '/officer/students-directory', '/officer/queue', '/officer/review'], tabs: [
-      { label: 'Theo lớp', path: '/officer/evaluations' }, { label: 'Hàng đợi duyệt minh chứng', path: '/officer/queue' },
-    ] },
+    {
+      label: 'Thẩm định đánh giá',
+      path: '/officer/evaluations',
+      matches: ['/officer/evaluations', '/officer/students', '/officer/queue', '/officer/review'],
+      tabs: [
+        { label: 'Theo lớp', path: '/officer/evaluations' },
+        { label: 'Danh sách phiếu SV', path: '/officer/students' },
+        { label: 'Hàng đợi minh chứng', path: '/officer/queue' },
+      ],
+    },
+    {
+      label: 'Hoạt động & Căn cứ',
+      path: '/officer/activities',
+      matches: ['/officer/activities', '/officer/external-activities', '/officer/grounding-import'],
+      tabs: [
+        { label: 'Quản lý hoạt động & điểm danh', path: '/officer/activities' },
+        { label: 'Import căn cứ Học vụ / CLB', path: '/officer/grounding-import' },
+      ],
+    },
     { label: 'Phúc khảo', path: '/officer/appeals', matches: ['/officer/appeals'] },
-    { label: 'Hoạt động & điểm danh', path: '/officer/activities', matches: ['/officer/activities', '/officer/external-activities'] },
-    { label: 'Căn cứ chấm điểm', path: '/officer/grounding-import', matches: ['/officer/grounding-import'] },
-    { label: 'Tiêu chí & quy chế', path: '/officer/criteria' },
-    { label: 'Chạy thử AI', path: '/ai-test' },
   ],
   ADMIN: [
     { label: 'Bảng điều hành', path: '/admin' },
-    { label: 'Tiếp nhận & Công bố', path: '/admin/results', matches: ['/admin/results', '/admin/reports', '/admin/evidence', '/admin/historical-results'], tabs: [
-      { label: 'Tiếp nhận & công bố', path: '/admin/results' }, { label: 'Báo cáo kết quả', path: '/admin/reports' },
-    ] },
-    { label: 'Dữ liệu & Kỳ đánh giá', path: '/admin/terms', matches: ['/admin/terms', '/admin/criteria', '/admin/knowledge-base', '/admin/rules'], tabs: [
-      { label: 'Kỳ đánh giá', path: '/admin/terms' }, { label: 'Bộ tiêu chí', path: '/admin/criteria' }, { label: 'Văn bản quy chế', path: '/admin/knowledge-base' },
-    ] },
-    { label: 'Quản lý tài khoản', path: '/admin/users', matches: ['/admin/users', '/admin/users/issues'], tabs: [
-      { label: 'Tài khoản & đơn vị', path: '/admin/users' }, { label: 'Yêu cầu sửa thông tin', path: '/admin/users/issues' },
-    ] },
-    { label: 'Giám sát & Nhật ký', path: '/admin/monitoring', matches: ['/admin/monitoring', '/admin/audit-logs', '/admin/health'] },
-    { label: 'Chạy thử AI', path: '/ai-test' },
+    {
+      label: 'Tiếp nhận & Công bố',
+      path: '/admin/results',
+      matches: ['/admin/results', '/admin/reports', '/admin/evidence'],
+      tabs: [
+        { label: 'Tiếp nhận & công bố', path: '/admin/results' },
+        { label: 'Báo cáo kết quả', path: '/admin/reports' },
+      ],
+    },
+    {
+      label: 'Dữ liệu & Kỳ đánh giá',
+      path: '/admin/terms',
+      matches: ['/admin/terms', '/admin/criteria', '/admin/knowledge-base', '/admin/rules'],
+      tabs: [
+        { label: 'Kỳ đánh giá', path: '/admin/terms' },
+        { label: 'Bộ tiêu chí', path: '/admin/criteria' },
+        { label: 'Văn bản quy chế', path: '/admin/knowledge-base' },
+      ],
+    },
+    {
+      label: 'Quản lý tài khoản',
+      path: '/admin/users',
+      matches: ['/admin/users', '/admin/users/issues'],
+      tabs: [
+        { label: 'Tài khoản & đơn vị', path: '/admin/users' },
+        { label: 'Yêu cầu sửa thông tin', path: '/admin/users/issues' },
+      ],
+    },
+    { label: 'Giám sát & AI', path: '/admin/monitoring', matches: ['/admin/monitoring', '/admin/audit-logs', '/admin/health', '/ai-test'] },
   ],
 };
 export const matchesNavigation = (item: NavigationItem, pathname: string) =>

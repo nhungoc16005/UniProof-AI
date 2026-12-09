@@ -2,13 +2,15 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { apiClient } from '../../lib/apiClient';
-import { Evidence } from '../../types';
+import { Evidence, Criterion } from '../../types';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { TableSkeleton } from '../../components/ui/Skeleton';
-import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
+import { toast } from '../../components/ui/Toast';
+import { BatchEvidenceUploadModal } from '../../components/student/BatchEvidenceUploadModal';
+import { ChevronLeft, ChevronRight, Search, Sparkles } from 'lucide-react';
 
 export const EvidenceList: React.FC = () => {
-  const { user, activeTerm, terms, switchTerm } = useAuth();
+  const { user, activeTerm, terms } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const urlTermId = searchParams.get('termId');
   const selectedTerm = (urlTermId && terms.find((t) => t.id === urlTermId)) || activeTerm;
@@ -24,6 +26,8 @@ export const EvidenceList: React.FC = () => {
   const [counts, setCounts] = useState({ all: 0, approved: 0, supplement: 0, reviewing: 0 });
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
+  const [showBatchModal, setShowBatchModal] = useState(false);
+  const [criteria, setCriteria] = useState<Criterion[]>([]);
   const requestGen = useRef(0);
 
   // Đồng bộ URL ?termId=... nếu chưa có param
@@ -53,14 +57,12 @@ export const EvidenceList: React.FC = () => {
     return () => clearTimeout(timer);
   }, [searchInput]);
 
-  const handleTermChange = (newTermId: string) => {
-    switchTerm(newTermId);
-    const next = new URLSearchParams(searchParams);
-    next.set('termId', newTermId);
-    next.delete('page');
-    setSearchParams(next);
-    setPage(1);
-  };
+  useEffect(() => {
+    if (!effectiveTermId) return;
+    apiClient.getRubric(effectiveTermId)
+      .then((res) => setCriteria(res.categories?.flatMap((c) => c.criteria) || []))
+      .catch(() => setCriteria([]));
+  }, [effectiveTermId]);
 
   const fetchEvidences = async () => {
     const currentGen = ++requestGen.current;
@@ -117,14 +119,14 @@ export const EvidenceList: React.FC = () => {
     if (window.confirm('Bạn có chắc chắn muốn xóa hồ sơ minh chứng này không? Dữ liệu sẽ không thể khôi phục.')) {
       try {
         await apiClient.deleteEvidence(id);
-        alert('Đã xóa hồ sơ minh chứng.');
+        toast.success('Đã xóa hồ sơ minh chứng.');
         if (evidences.length === 1 && page > 1) {
           setPage((p) => p - 1);
         } else {
           void fetchEvidences();
         }
       } catch (err: any) {
-        alert(err.response?.data?.message || 'Không thể xóa hồ sơ.');
+        toast.error(err.response?.data?.message || 'Không thể xóa hồ sơ.');
       }
     }
   };
@@ -145,19 +147,9 @@ export const EvidenceList: React.FC = () => {
       {/* 1. Header with Term info and Quick Action */}
       <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-[0_4px_24px_-4px_rgba(0,0,0,0.05)] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2 mb-2">
-            <select
-              value={effectiveTermId}
-              onChange={(e) => handleTermChange(e.target.value)}
-              className="text-xs font-semibold bg-blue-50 text-[#1d6fc2] border border-blue-100 rounded-xl px-2.5 py-1 focus:outline-none focus:ring-1 focus:ring-blue-400 cursor-pointer"
-            >
-              {(terms.length > 0 ? terms : [activeTerm]).map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name} {t.status === 'ACTIVE' ? '(Hiện hành)' : ''}
-                </option>
-              ))}
-            </select>
-          </div>
+          <span className="inline-flex items-center rounded-full bg-blue-50 text-[#1d6fc2] border border-blue-100 px-2.5 py-0.5 text-xs font-semibold mb-2">
+            {selectedTerm?.name || activeTerm?.name}
+          </span>
           <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
             Minh chứng của tôi
           </h1>
@@ -167,14 +159,33 @@ export const EvidenceList: React.FC = () => {
         </div>
 
         {selectedTerm?.status === 'ACTIVE' && (
-          <Link
-            to={`/student/scores?termId=${effectiveTermId}`}
-            className="px-4 py-2.5 bg-[#1d6fc2] hover:bg-[#175ea5] active:scale-[0.99] text-white font-bold text-xs rounded-xl shadow-md shadow-blue-600/20 transition cursor-pointer shrink-0"
-          >
-            Mở phiếu đánh giá
-          </Link>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowBatchModal(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-blue-50 hover:bg-blue-100 text-[#1d6fc2] border border-blue-200 font-bold text-xs rounded-xl transition cursor-pointer"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>Tải lên hàng loạt AI</span>
+            </button>
+            <Link
+              to={`/student/scores?termId=${effectiveTermId}`}
+              className="px-4 py-2.5 bg-[#1d6fc2] hover:bg-[#175ea5] active:scale-[0.99] text-white font-bold text-xs rounded-xl shadow-md shadow-blue-600/20 transition cursor-pointer"
+            >
+              Mở phiếu đánh giá
+            </Link>
+          </div>
         )}
       </div>
+
+      <BatchEvidenceUploadModal
+        open={showBatchModal}
+        onClose={() => setShowBatchModal(false)}
+        termId={effectiveTermId}
+        user={{ fullName: user?.fullName || '', studentCode: user?.studentCode }}
+        criteria={criteria}
+        onSaved={() => fetchEvidences()}
+      />
 
       {/* 2. Sleek Filter Tabs & Search Bar */}
       <div className="bg-white border border-slate-200/90 rounded-2xl p-3.5 shadow-[0_4px_24px_-4px_rgba(0,0,0,0.05)] flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">

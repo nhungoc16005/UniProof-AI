@@ -2,6 +2,8 @@ import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { ValidationPipe } from '@nestjs/common';
 import { json } from 'express';
+import { mkdirSync } from 'fs';
+import { join } from 'path';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
@@ -14,6 +16,10 @@ async function bootstrap() {
   app.use(json({ limit: '12mb' }));
 
   app.setGlobalPrefix('api');
+
+  const localUploadsDir = join(process.cwd(), 'uploads', 'evidence');
+  mkdirSync(localUploadsDir, { recursive: true });
+  app.useStaticAssets(localUploadsDir, { prefix: '/api/local-evidence/' });
 
   // Cho phép CORS từ Frontend Web
   const configuredOrigins = (process.env.CORS_ORIGINS || '').split(',').map(value => value.trim()).filter(Boolean);

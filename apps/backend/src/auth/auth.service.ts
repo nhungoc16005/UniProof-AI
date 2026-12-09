@@ -7,31 +7,13 @@ import { ChangePasswordDto } from './dto/change-password.dto';
 
 @Injectable()
 export class AuthService {
-  private readonly loginAttempts = new Map<string, { count: number; resetAt: number }>();
-  private readonly forgotAttempts = new Map<string, { count: number; resetAt: number }>();
   constructor(
     private prisma: PrismaService,
     private jwtService: JwtService,
   ) {}
 
-  private consumeLimit(store: Map<string, { count: number; resetAt: number }>, key: string, max: number, windowMs: number) {
-    const now = Date.now();
-    const current = store.get(key);
-    if (!current || current.resetAt <= now) {
-      store.set(key, { count: 1, resetAt: now + windowMs });
-      return;
-    }
-    if (current.count >= max) {
-      const retryAfterSeconds = Math.max(1, Math.ceil((current.resetAt - now) / 1000));
-      throw new HttpException({ message: `Bạn đã thử quá nhiều lần. Vui lòng thử lại sau ${retryAfterSeconds} giây.`, retryAfterSeconds }, HttpStatus.TOO_MANY_REQUESTS);
-    }
-    current.count += 1;
-  }
-
   async login(dto: LoginDto, ip = 'unknown') {
     const normalizedEmail = dto.email.trim().toLowerCase();
-    const limitKey = `${ip}:${normalizedEmail}`;
-    this.consumeLimit(this.loginAttempts, limitKey, 5, 15 * 60 * 1000);
     const user = await this.prisma.user.findUnique({
       where: { email: normalizedEmail },
       include: {
@@ -56,7 +38,6 @@ export class AuthService {
     if (!isMatch) {
       throw new UnauthorizedException('Email hoặc mật khẩu không chính xác');
     }
-    this.loginAttempts.delete(limitKey);
 
     const payload = {
       sub: user.id,
@@ -143,10 +124,9 @@ export class AuthService {
     return { message: 'Đổi mật khẩu thành công' };
   }
 
-  async forgotPassword(email: string, ip = 'unknown') {
+  async forgotPassword(email: string, _ip = 'unknown') {
     // Không giả báo đã gửi email khi hệ thống chưa có mailer/token reset thật.
     // Không tra cứu email để tránh làm lộ tài khoản có tồn tại hay không.
-    this.consumeLimit(this.forgotAttempts, ip, 3, 60 * 60 * 1000);
     void email;
     throw new ServiceUnavailableException('Chức năng gửi email đặt lại mật khẩu chưa được cấu hình. Vui lòng liên hệ quản trị viên.');
   }

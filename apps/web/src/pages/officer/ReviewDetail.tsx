@@ -6,6 +6,7 @@ import { StatusBadge } from '../../components/ui/StatusBadge';
 import { AiResultPanel } from '../../components/AiResultPanel';
 import { TwoQuestionsVerification, VerificationBadge } from '../../components/ui/VerificationBadge';
 import { ConfidenceBar } from '../../components/ui/ConfidenceBar';
+import { toast } from '../../components/ui/Toast';
 import { BookOpen, Search, X, CheckCircle, HelpCircle, Sparkles, RefreshCw } from 'lucide-react';
 
 interface BoundingBox {
@@ -194,11 +195,11 @@ export const ReviewDetail: React.FC = () => {
   const handleDecisionSubmit = async (decision: ReviewDecision) => {
     if (!canReview) return;
     if (!usesVersionedRubric && (decision === 'APPROVED' || decision === 'SCORE_ADJUSTED') && finalScoreInput === undefined) {
-      alert('Cần có điểm được xác định từ căn cứ đã đối chiếu trước khi duyệt.');
+      toast.error('Cần có điểm được xác định từ căn cứ đã đối chiếu trước khi duyệt.');
       return;
     }
     if ((decision === 'REJECTED' || decision === 'SUPPLEMENT_REQUESTED' || decision === 'SCORE_ADJUSTED') && !reasonInput.trim()) {
-      alert('Bắt buộc phải nhập lý do khi Từ chối, Sửa điểm hoặc Yêu cầu bổ sung!');
+      toast.error('Bắt buộc phải nhập lý do khi Từ chối, Sửa điểm hoặc Yêu cầu bổ sung.');
       return;
     }
 
@@ -214,7 +215,7 @@ export const ReviewDetail: React.FC = () => {
         supplementDeadline: decision === 'SUPPLEMENT_REQUESTED' ? deadlineInput : undefined,
       });
 
-      alert(`Đã hoàn tất xử lý hồ sơ: ${decision}`);
+      toast.success(`Đã hoàn tất xử lý hồ sơ: ${decision}`);
       navigate(backTo);
     } catch (err: any) {
       setLoadError(err.response?.data?.message || 'Không lưu được quyết định duyệt.');

@@ -182,11 +182,12 @@ class QualityAndForensicsService:
                 minLineLength=max(24, int(width * 0.035)),
                 maxLineGap=8,
             )
-            signature_lines = [] if lines is None else [
-                line[0]
-                for line in lines
-                if abs(float(line[0][3] - line[0][1])) >= 2
-                and abs(float(line[0][3] - line[0][1])) <= signature_region.shape[0] * 0.65
+            flat_lines = [] if lines is None else np.asarray(lines).reshape(-1, 4)
+            signature_lines = [
+                coords
+                for coords in flat_lines
+                if abs(float(coords[3] - coords[1])) >= 2
+                and abs(float(coords[3] - coords[1])) <= signature_region.shape[0] * 0.65
             ]
             signature_found = len(signature_lines) >= 3
 

@@ -2,6 +2,72 @@
 
 Mỗi công việc trong dự án thêm mục mới ở đầu với ngày, phạm vi, feature/bug/quyết định liên quan, thay đổi thực tế, kiểm tra đã chạy và giới hạn. Không ghi test dự kiến như đã Passed, không ghi credential hoặc dữ liệu sinh viên.
 
+## 2026-12-09 — Hỗ trợ lưu tệp minh chứng local khi chạy dev và rollback nháp lỗi khi lưu hàng loạt
+
+- **Phạm vi:** [evidence.service.ts](../apps/backend/src/evidence/evidence.service.ts), [main.ts](../apps/backend/src/main.ts), [BatchEvidenceUploadModal.tsx](../apps/web/src/components/student/BatchEvidenceUploadModal.tsx), [.gitignore](../.gitignore).
+- **Nguyên nhân lỗi trước đó:** Môi trường local chưa cấu hình `SUPABASE_URL` và `SUPABASE_SERVICE_ROLE_KEY`, nên bước `uploadDraftFile` bị `getStorageConfig()` chặn và để lại bản nháp rỗng.
+- **Thay đổi thực tế:**
+  - Khi `NODE_ENV !== 'production'` và thiếu cấu hình Supabase Storage, Backend tự động lưu tệp vào `apps/backend/uploads/evidence/` (`local-evidence/...`, có kiểm tra chống path traversal) và phục vụ qua `/api/local-evidence/`; khi có đủ biến Supabase sẽ dùng Supabase Storage như cũ.
+  - Cập nhật `handleSaveAll` trong `BatchEvidenceUploadModal.tsx`: tự động xóa bản nháp vừa tạo nếu bước tải tệp thất bại, giữ lại danh sách tệp lỗi để thử lại không bị trùng và hiển thị lý do lỗi cụ thể.
+  - Thêm `apps/backend/uploads/` vào `.gitignore`.
+- **Kiểm chứng:** `npm --prefix apps/backend run build` -> **PASS** (0 lỗi); `cd apps/web && BROWSERSLIST="defaults" ./node_modules/.bin/vite build` -> **PASS** (`✓ built in 2.48s`).
+
+## 2026-12-09 — Thêm popup phóng to ảnh minh chứng trong modal Tải lên hàng loạt AI
+
+- **Phạm vi:** [BatchEvidenceUploadModal.tsx](../apps/web/src/components/student/BatchEvidenceUploadModal.tsx) (chỉ cải tiến UX xem ảnh, không đổi API/nghiệp vụ).
+- **Thay đổi thực tế:** Bọc thumbnail ảnh thành nút bấm (`cursor-zoom-in`, icon `ZoomIn` khi rê chuột) để mở Lightbox phóng to ảnh rõ nét kèm tên hoạt động và tên tệp, bấm nền tối hoặc nút `×` để đóng.
+- **Kiểm chứng:** `cd apps/web && BROWSERSLIST="defaults" ./node_modules/.bin/vite build` -> **PASS** (`✓ built in ...`).
+
+## 2026-12-09 — Sửa lỗi IndexError `cv2.HoughLinesP` gây HTTP 500 trên AI Service
+
+- **Phạm vi:** `apps/ai-service/src/quality_forensics.py` (lỗi runtime khi kiểm tra nét chữ ký trên một số ảnh).
+- **Thay đổi thực tế:** Chuẩn hóa kết quả `cv2.HoughLinesP` bằng `np.asarray(lines).reshape(-1, 4)` trong `QualityAndForensicsService.inspect_document_marks` thay vì truy cập `line[0][3]` gây `IndexError: invalid index to scalar variable` khi mảng trả về ở dạng 2 chiều `(N, 4)`.
+- **Kiểm chứng:** Chạy trực tiếp `QualityAndForensicsService.inspect_document_marks` với ảnh mẫu -> trả về `OK: PRESENT NOT_DETECTED` không lỗi; khởi động lại `uvicorn` trên cổng `8000`.
+
+## 2026-12-09 — Hiển thị danh sách minh chứng trực tiếp dạng card trên bảng điểm sinh viên
+
+- **Phạm vi:** Giao diện cột `Minh chứng & Căn cứ` trong [ScoreReport.tsx](../apps/web/src/pages/student/ScoreReport.tsx) (không thay đổi API/quy tắc nghiệp vụ/test harness).
+- **Thay đổi thực tế:**
+  - Thêm `evidenceBadgeTone` để phân màu badge theo trạng thái (`APPROVED`/`VERIFIED`, `REJECTED`/`INVALID`, `NEEDS_SUPPLEMENT`/`NEEDS_HUMAN_REVIEW`/`APPEALING`/`PLAUSIBLE`, `PROCESSING`, `DRAFT`).
+  - Nâng cấp cột `Minh chứng & Căn cứ`: hiển thị nút `Thêm` / `Quản lý (N)` gọn cạnh badge loại căn cứ và liệt kê từng minh chứng đã gắn dưới dạng card bấm mở trực tiếp (tên hoạt động, badge trạng thái, số tệp).
+- **Kiểm chứng:** `cd apps/web && BROWSERSLIST="defaults" ./node_modules/.bin/vite build` -> **PASS** (`✓ built in 2.55s`). Giới hạn: chưa test visual trên trình duyệt thật sau chỉnh sửa này.
+
+## 2026-12-09 — Hoàn thiện 5 gói nâng cấp FE & API hỗ trợ: Tinh gọn điều hướng, Batch AI Upload & Thống kê đa kỳ
+
+- **Phạm vi:** Triển khai trọn bộ 5 gói từ phiên phản biện giao diện (`apps/web`, `apps/backend`).
+- **Thay đổi thực tế:**
+  - **Gói 1 — Tinh gọn Sidebar & Tab 3 vai trò:**
+    - [roleNavigation.ts](../apps/web/src/lib/roleNavigation.ts), [AppLayout.tsx](../apps/web/src/layouts/AppLayout.tsx): bỏ nút Đăng xuất lặp ở đáy Sidebar; `STUDENT` còn 4 mục (gỡ `Tra cứu tiêu chí` khỏi Sidebar, thêm nút/modal **Quy chế** trên [ScoreReport.tsx](../apps/web/src/pages/student/ScoreReport.tsx)); `STAFF` còn 4 mục (bỏ `lookup` ẩn trong [officer/Dashboard.tsx](../apps/web/src/pages/officer/Dashboard.tsx), mở rõ 3 sub-tabs ở `Thẩm định đánh giá`, gộp `Hoạt động & Căn cứ`, ẩn mục `ACTIVITY` trùng ở [ImportGroundingData.tsx](../apps/web/src/pages/officer/ImportGroundingData.tsx), gỡ `Tiêu chí & quy chế` và `Chạy thử AI` khỏi menu Khoa); `ADMIN` còn 5 mục (thêm badge số đơn `OPEN` ở `Yêu cầu sửa thông tin`, gộp `Chạy thử AI` làm tab thứ 4 trong [Monitoring.tsx](../apps/web/src/pages/admin/Monitoring.tsx)).
+  - **Gói 2 — Upload hàng loạt minh chứng thông minh (`Batch Smart Upload`):**
+    - [evidence.controller.ts](../apps/backend/src/evidence/evidence.controller.ts), [evidence.service.ts](../apps/backend/src/evidence/evidence.service.ts): thêm `POST /api/evidence/ai/inspect-upload` cho `STUDENT`/`STAFF`/`ADMIN` (chỉ nhận `fileData`, chặn `fileUrl` chống SSRF).
+    - [BatchEvidenceUploadModal.tsx](../apps/web/src/components/student/BatchEvidenceUploadModal.tsx), [ScoreReport.tsx](../apps/web/src/pages/student/ScoreReport.tsx), [EvidenceList.tsx](../apps/web/src/pages/student/EvidenceList.tsx), [apiClient.ts](../apps/web/src/lib/apiClient.ts): kéo thả tối đa 15 ảnh/PDF → AI OCR bóc tên hoạt động/ngày + `PhoBERT` gợi ý tiêu chí kèm `%` tin cậy + khung nhắc điền nhanh cho `ANH_SU_KIEN` → lưu hàng loạt vào đúng từng tiêu chí.
+  - **Gói 3 — Thống kê tổng hợp đa kỳ (`Cross-Term Analytics`):**
+    - [reports.controller.ts](../apps/backend/src/reports/reports.controller.ts), [reports.service.ts](../apps/backend/src/reports/reports.service.ts): thêm `GET /api/reports/trends` (lọc theo Khoa cho `STAFF`, toàn trường hoặc chọn Khoa cho `ADMIN`).
+    - [conduct-scores.controller.ts](../apps/backend/src/conduct-scores/conduct-scores.controller.ts), [conduct-scores.service.ts](../apps/backend/src/conduct-scores/conduct-scores.service.ts): thêm `GET /api/scores/history` cho `STUDENT`.
+    - [MultiTermTrendsPanel.tsx](../apps/web/src/components/MultiTermTrendsPanel.tsx), [ResultReports.tsx](../apps/web/src/components/ResultReports.tsx), [student/Dashboard.tsx](../apps/web/src/pages/student/Dashboard.tsx): thêm tab **"Tổng hợp xu hướng đa kỳ"** (biểu đồ cột chồng xếp loại, biểu đồ đường điểm TB, bảng đối chiếu các kỳ) và card **"Phong độ ĐRL qua các kỳ"** + điểm TB tích lũy cho Sinh viên.
+  - **Gói 4 & Gói 5 — UX & Làm sạch `alert()`:**
+    - Sticky tổng điểm & nút nộp ở [ScoreReport.tsx](../apps/web/src/pages/student/ScoreReport.tsx); bỏ dropdown kỳ trùng ở [EvidenceList.tsx](../apps/web/src/pages/student/EvidenceList.tsx); mở sẵn Action Card Công bố & Đồng bộ SV bổ sung ở [EvaluationBoard.tsx](../apps/web/src/components/EvaluationBoard.tsx); sửa [AiTestConsole.tsx](../apps/web/src/pages/common/AiTestConsole.tsx) không tự điền tên `STAFF`/`ADMIN` vào ô Sinh viên.
+    - Thay thế toàn bộ `alert()`/`window.alert()` còn sót trong [EvaluationBoard.tsx](../apps/web/src/components/EvaluationBoard.tsx), [TermsMasterData.tsx](../apps/web/src/pages/admin/TermsMasterData.tsx), [UserManagement.tsx](../apps/web/src/pages/admin/UserManagement.tsx), [ImportGroundingData.tsx](../apps/web/src/pages/officer/ImportGroundingData.tsx), [InternalActivities.tsx](../apps/web/src/pages/officer/InternalActivities.tsx) sang `toast` (`0` `alert()` còn lại).
+- **Kiểm chứng:**
+  - `npm --prefix apps/backend run build`: **PASS** (0 lỗi).
+  - `cd apps/web && BROWSERSLIST="defaults" ./node_modules/.bin/vite build`: **PASS** (`✓ built in 2.96s`).
+  - `grep -rn "alert(" apps/web/src/`: `0` kết quả.
+
+## 2026-12-09 — Gỡ giới hạn khóa 15 phút khi nhập sai mật khẩu theo yêu cầu
+
+- **Thay đổi:** Gỡ bỏ `consumeLimit` (`loginAttempts` / `forgotAttempts`) trong [auth.service.ts](../apps/backend/src/auth/auth.service.ts) để người dùng có thể thử đăng nhập lại không bị khóa 900 giây.
+- **Kiểm chứng:** `npm --prefix apps/backend run build`: **PASS**.
+
+## 2026-12-09 — Nâng cấp giao diện (UI/UX Polish): Sidebar có icon, Toast thông báo & làm đẹp bảng biểu
+
+- **Phạm vi:** Đánh bóng giao diện Frontend (`apps/web`).
+- **Thay đổi thực tế:**
+  - [Toast.tsx](../apps/web/src/components/ui/Toast.tsx), [App.tsx](../apps/web/src/App.tsx): thêm hệ thống `ToastContainer` + helper `toast.{success,error,info}` tự đóng sau 3,6s; thay `alert()`/`window.alert()` trên [AppLayout.tsx](../apps/web/src/layouts/AppLayout.tsx), [EvidenceList.tsx](../apps/web/src/pages/student/EvidenceList.tsx), [SupplementEvidence.tsx](../apps/web/src/pages/student/SupplementEvidence.tsx), [ReviewDetail.tsx](../apps/web/src/pages/officer/ReviewDetail.tsx), [StudentAssessment.tsx](../apps/web/src/pages/officer/StudentAssessment.tsx), [KnowledgeBase.tsx](../apps/web/src/pages/admin/KnowledgeBase.tsx) và [AiJobs.tsx](../apps/web/src/components/AiJobs.tsx).
+  - [AppLayout.tsx](../apps/web/src/layouts/AppLayout.tsx): bổ sung icon `lucide-react` cho toàn bộ menu điều hướng 3 vai trò (`STUDENT`, `STAFF`, `ADMIN`), tăng cỡ chữ và bo góc thoáng hơn (`rounded-xl`, `text-[13px]`).
+  - [AiJobs.tsx](../apps/web/src/components/AiJobs.tsx): thiết kế lại bảng hàng đợi AI Jobs với card/bảng chuẩn, badge màu trạng thái và nút `Xử lý lại` / `Làm mới` đồng bộ.
+  - [ScoreReport.tsx](../apps/web/src/pages/student/ScoreReport.tsx): làm dịu bảng tự đánh giá 16 tiêu chí (header `bg-slate-50`, nhóm `bg-blue-50/75`, thu gọn mô tả `line-clamp-3` tránh ngộp chữ).
+- **Kiểm chứng:** `cd apps/web && BROWSERSLIST="defaults" ./node_modules/.bin/vite build`: **PASS** (`✓ built in 3.48s`). Chưa chạy lại Backend/AI do không thay đổi code phía server.
+
 ## 2026-12-09 — Triển khai Đợt 2 (P1) & Đợt 3 (P2) theo System Review: Workflow nâng cao, Nối tính năng FE & Dọn nợ kỹ thuật
 
 - **Phạm vi:** Đợt 2 (P1) và Đợt 3 (P2) từ báo cáo System Review (`SR-08`, `SR-09`, `SR-11`, `SR-12`, `SR-14`, `SR-15`, `SR-16`, `SR-17`, `SR-19`).
