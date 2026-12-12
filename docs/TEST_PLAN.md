@@ -1,5 +1,20 @@
 # Kế hoạch kiểm chứng EduPoint
 
+<a id="ai-score-review-20261212"></a>
+
+## 2026-12-12 — Rà soát đường đi của điểm gợi ý
+
+- Đọc [criterion_evaluator.py](../apps/ai-service/src/criterion_evaluator.py), main.py, worker, ReviewDetail và [rubric-scoring.ts](../apps/backend/src/criteria/rubric-scoring.ts). Groq có thể thay nhãn dự đoán. Nhãn KHONG_HOP_LE đủ ngưỡng có thể dẫn đến gợi ý 0 trên minh chứng. Luồng rubric có phiên bản không gửi finalScore từ màn hình duyệt minh chứng.
+- Nếu triển khai, kiểm tra cùng dữ liệu đã xác minh và cùng rubric cho cùng điểm khi Groq tắt, lỗi hoặc trả nhãn trái PhoBERT. Kiểm tra Mục 12 đủ số lần nhưng thiếu điểm quy đổi. Chưa chạy các ca này.
+
+<a id="phobert-review-20261212"></a>
+
+## 2026-12-12 — Đối chiếu kết quả PhoBERT FP32 theo nguồn dữ liệu
+
+- SHA-256 của ONNX khớp [lượt đo FP32](#phobert-fp32-local-20261125). Tính lại từ [ma trận nhầm lẫn](../apps/ai-service/model/rubric_phobert_quantized/rubric_classifier_meta.json) được 59/70, macro-F1 0,8200. Ba tập train/val/test có 996/71/70 dòng, không trùng group_id hoặc chuỗi text nguyên văn giữa các tập.
+- Ghép 11 lỗi trong 05_error_cases.csv của PhoBERT với [test.csv](../research/activity-classification/datasets_v3/test.csv) theo sample_id. Đúng 27/27 mẫu quy chế, 22/26 mẫu còn lại ngoài OCR và 10/17 mẫu REAL_OCR. Trong nhóm REAL_OCR, đúng 9/11 ở Mục 12 và 1/6 ngoài Mục 12. Có 6/11 lỗi toàn tập với pred_prob trên 0,80.
+- [Lượt đo từ tệp gốc](#hybrid-groq-vietocr-20261125) đạt 8/17 với PhoBERT riêng. Chưa tách được ảnh hưởng của OCR và định dạng đầu vào. Chỉ phân tích kết quả lưu sẵn, chưa chạy lại suy luận, backend hay UI.
+
 <a id="hybrid-groq-vietocr-20261125"></a>
 
 ## 2026-11-25 — Kiểm thử Giai đoạn 3 Hybrid Groq LLM, Tường lửa PII 3 lớp & VietOCR Offline

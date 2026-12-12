@@ -85,6 +85,10 @@ export class EvidenceService {
             take: 1,
             orderBy: { createdAt: 'desc' },
           },
+          ocrResults: {
+            take: 1,
+            orderBy: { createdAt: 'desc' },
+          },
           aiSuggestions: {
             take: 1,
             orderBy: { createdAt: 'desc' },
@@ -150,7 +154,7 @@ export class EvidenceService {
     return {
       items: await Promise.all(items.map(async (item) => {
         const signed = await this.withSignedFiles(item);
-        return aiMode === 'ASSIST' ? { ...signed, aiMode } : { ...signed, aiMode, aiSuggestions: [], aiProcessingJobs: [] };
+        return aiMode === 'ASSIST' ? { ...signed, aiMode } : { ...signed, aiMode, ocrResults: [], aiSuggestions: [], aiProcessingJobs: [] };
       })),
       total,
       page,
@@ -651,7 +655,7 @@ export class EvidenceService {
           description: dto.description?.trim() || null,
           declaredRole: dto.declaredRole || 'THAM_GIA_CHINH',
           evidenceType: dto.evidenceType,
-          participationDate: dto.participationDate ? new Date(dto.participationDate) : new Date(),
+          participationDate: dto.participationDate ? new Date(dto.participationDate) : null,
           status: publishedVersion || dto.draft ? EvidenceStatus.DRAFT : EvidenceStatus.NEEDS_HUMAN_REVIEW,
           files: dto.fileUrls && dto.fileUrls.length > 0
             ? {
@@ -796,7 +800,10 @@ export class EvidenceService {
     let file: any;
     try {
       file = await this.workflow.studentEdit(studentId, evidence.termId, async (tx) => {
-        const currentEvidence = await tx.evidence.findUnique({ where: { id } });
+        const currentEvidence = await tx.evidence.findUnique({
+          where: { id },
+          include: { criterionAssessment: { include: { criterion: true } } },
+        });
         if (!currentEvidence) throw new NotFoundException('Không tìm thấy hồ sơ minh chứng');
         if (currentEvidence.studentId !== studentId) throw new ForbiddenException('Không có quyền thao tác');
         if (currentEvidence.status !== EvidenceStatus.DRAFT) throw new BadRequestException('Chỉ có thể thêm tệp khi hồ sơ còn là bản nháp');
@@ -804,8 +811,95 @@ export class EvidenceService {
         const created = await tx.evidenceFile.create({
           data: { evidenceId: id, fileUrl: storageUrl, fileType: dto.fileType, fileName: dto.fileName, fileSize: buffer.length },
         });
-        // TEMP TEST MODE (AI_ALLOW_DRAFT_PROCESSING=true): tự kích hoạt AI ngay khi tải file lên hồ sơ nháp
-        if (process.env.AI_ALLOW_DRAFT_PROCESSING === 'true' && getAiMode() !== 'OFF') {
+
+        // Lưu kết quả phân tích AI sơ bộ (từ Batch Upload) vào hồ sơ nháp để đồng bộ giữa Popup AI và trang Chi tiết minh chứng
+        if (dto.initialInspection && typeof dto.initialInspection === 'object') {
+          const insp = dto.initialInspection as Record<string, any>;
+          const ocr = insp.ocrExtraction || null;
+          const pred = insp.rubricPrediction || insp.criterionAssessment?.mlPrediction || null;
+          const criterionId = currentEvidence.criterionAssessment?.criterionId || null;
+          const rubricVersionId = currentEvidence.criterionAssessment?.criterion?.rubricVersionId || null;
+          const now = new Date();
+
+          if (ocr) {
+            const rawConf = typeof ocr.recognitionConfidence === 'number' ? ocr.recognitionConfidence : null;
+            const normConf = rawConf != null ? (rawConf > 1 ? rawConf / 100 : rawConf) : null;
+            await tx.ocrResult.create({
+              data: {
+                evidenceId: id,
+                evidenceFileId: created.id,
+                extractedText: String(ocr.rawText || ''),
+                studentNameExtracted: ocr.studentNameExtracted || null,
+                studentCodeExtracted: ocr.studentCodeExtracted || null,
+                activityNameExtracted: ocr.activityNameExtracted || null,
+                organizerExtracted: ocr.organizerExtracted || null,
+                dateExtracted: ocr.issuedDateExtracted || insp.exifData?.captureDate || null,
+                certificateCode: ocr.certificateNumber || null,
+                confidenceScore: normConf,
+                extractedFieldsJson: {
+                  topCandidates: Array.isArray(pred?.topCandidates) ? pred.topCandidates : [],
+                  qualityCheck: insp.qualityCheck || null,
+                  documentMarks: insp.documentMarks || null,
+                  nameMatchRatio: ocr.nameMatchRatio ?? null,
+                  processingTimeMs: ocr.processingTimeMs ?? null,
+                  aiConfidenceScore: insp.aiConfidenceScore ?? null,
+                  tier: insp.tier || null,
+                },
+              },
+            });
+          }
+
+          await tx.verificationResult.deleteMany({ where: { evidenceId: id } });
+          await tx.verificationResult.create({
+            data: {
+              evidenceId: id,
+              verificationLevel: 1,
+              status: insp.tier === 'RED' ? 'SUSPICIOUS' : 'PLAUSIBLE',
+              activityExistsVerified: Boolean(ocr?.activityNameExtracted || currentEvidence.declaredActivityName),
+              studentParticipationVerified: Boolean(ocr?.codeMatched || Number(ocr?.nameMatchRatio || 0) >= 75),
+              sourceDescription: 'Phân tích AI & OCR khi tải lên (hồ sơ nháp — chờ nộp phiếu để Cán bộ Khoa xác minh chính thức).',
+            },
+          });
+
+          await tx.aiSuggestion.deleteMany({ where: { evidenceId: id } });
+          const predConf = typeof pred?.confidence === 'number' ? (pred.confidence > 1 ? pred.confidence / 100 : pred.confidence) : null;
+          await tx.aiSuggestion.create({
+            data: {
+              evidenceId: id,
+              criterionId,
+              suggestedScore: null,
+              confidenceScore: predConf,
+              reasoning: pred?.predictedLabelName
+                ? `PhoBERT dự đoán: ${pred.predictedLabelName}${predConf != null ? ` (${Math.round(predConf * 100)}%)` : ''}. ${insp.recommendation || ''}`.trim()
+                : String(insp.recommendation || 'Đã phân tích AI & OCR khi tải lên.'),
+            },
+          });
+
+          const precheckJob = await tx.aiProcessingJob.create({
+            data: {
+              evidenceId: id,
+              status: 'COMPLETED',
+              attempts: 1,
+              startedAt: now,
+              completedAt: now,
+            },
+          });
+          await tx.aiPipelineRun.create({
+            data: {
+              jobId: precheckJob.id,
+              evidenceId: id,
+              attempt: 1,
+              status: 'COMPLETED',
+              inputVersion: currentEvidence.version,
+              inputHash: String(insp.forensicCheck?.sha256 || `precheck-${created.id}`),
+              rubricVersionId,
+              modelName: String(pred?.modelName || 'phobert_fp32_onnx'),
+              modelVersion: String(pred?.modelVersion || '1.0'),
+              startedAt: now,
+              completedAt: now,
+            },
+          });
+        } else if (process.env.AI_ALLOW_DRAFT_PROCESSING === 'true' && getAiMode() !== 'OFF') {
           const pending = await tx.aiProcessingJob.count({ where: { evidenceId: id, status: { in: ['QUEUED', 'PROCESSING'] } } });
           if (!pending) await tx.aiProcessingJob.create({ data: { evidenceId: id } });
         }
@@ -909,22 +1003,42 @@ export class EvidenceService {
 
     const { storageUrls } = await this.workflow.studentEdit(user.id, initialEvidence.termId, async (tx) => {
       // Đọc lại hồ sơ và danh sách tệp BÊN TRONG TRANSACTION sau khi đã lấy khóa Term
-      const evidence = await tx.evidence.findUnique({
-        where: { id },
-        include: { files: true, aiProcessingJobs: { select: { id: true } } },
-      });
+      const [evidence, submission] = await Promise.all([
+        tx.evidence.findUnique({
+          where: { id },
+          include: {
+            files: true,
+            reviews: { select: { id: true } },
+            supplementRequests: { select: { id: true } },
+            appeals: { select: { id: true } },
+          },
+        }),
+        tx.assessmentSubmission.findFirst({
+          where: { studentId: user.id, termId: initialEvidence.termId },
+          orderBy: { updatedAt: 'desc' },
+          select: { status: true },
+        }),
+      ]);
       if (!evidence) throw new NotFoundException('Không tìm thấy hồ sơ');
       if (evidence.studentId !== user.id) {
         throw new ForbiddenException('Không có quyền thao tác');
       }
 
-      if (evidence.status !== EvidenceStatus.DRAFT || evidence.aiProcessingJobs.length > 0) {
-        throw new BadRequestException('Chỉ hồ sơ nháp chưa từng nộp mới được xóa; hồ sơ đã có lịch sử xử lý cần được lưu để tra cứu.');
+      const hasHumanHistory =
+        evidence.reviews.length > 0 ||
+        evidence.supplementRequests.length > 0 ||
+        evidence.appeals.length > 0 ||
+        evidence.status === EvidenceStatus.APPROVED ||
+        evidence.status === EvidenceStatus.REJECTED;
+      const isUnsubmittedSheet = !submission || submission.status === 'DRAFT';
+
+      if (hasHumanHistory || (!isUnsubmittedSheet && evidence.status !== EvidenceStatus.DRAFT)) {
+        throw new BadRequestException('Chỉ hồ sơ nháp chưa qua thẩm định của Khoa mới được xóa; hồ sơ đã có lịch sử duyệt cần được lưu để tra cứu.');
       }
 
       const storageFiles = evidence.files
         .map((f) => f.fileUrl)
-        .filter((url) => url.startsWith('evidence/'));
+        .filter((url) => url.startsWith('evidence/') || url.startsWith('local-evidence/'));
 
       const runs = await tx.aiPipelineRun.findMany({ where: { evidenceId: id }, select: { id: true } });
       if (runs.length > 0) {

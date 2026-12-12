@@ -1290,7 +1290,7 @@ export const UserManagement: React.FC = () => {
                         <td className="py-3.5 px-4">
                           {u.class ? (
                             <span className="font-mono font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200/60 text-[11px]">
-                              {u.class.code}
+                              {u.class.name || u.class.code}
                             </span>
                           ) : (
                             <span className="text-slate-400">—</span>

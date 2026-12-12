@@ -95,35 +95,35 @@ export const StatCard: React.FC<StatCardProps> = ({
 
   const content = (
     <div
-      className={`relative p-4 sm:p-5 rounded-xl border border-t-[3.5px] transition-all duration-200 shadow-2xs hover:shadow-md ${
+      className={`relative p-3 sm:p-3.5 rounded-xl border border-t-[3px] transition-all duration-200 shadow-2xs hover:shadow-md ${
         highlight
           ? 'bg-gradient-to-br from-blue-50 via-white to-blue-100/30 border-blue-300 border-t-[#1D6FC2]'
           : `${v.cardBg} ${v.borderColor} ${v.borderTop}`
       } ${to || onClick ? 'cursor-pointer hover:-translate-y-0.5' : ''}`}
     >
       <div className="flex items-start justify-between gap-2">
-        <span className="text-[11px] font-bold text-slate-600 truncate tracking-wider uppercase font-heading">
+        <span className="text-[11px] font-bold text-slate-600 leading-tight tracking-wide uppercase font-heading">
           {label}
         </span>
         <div className="flex items-center gap-1.5 shrink-0">
           {badge}
           {Icon && (
             <div
-              className={`flex h-9 w-9 items-center justify-center rounded-lg border transition-colors shadow-2xs ${
+              className={`flex h-7 w-7 items-center justify-center rounded-lg border transition-colors shadow-2xs ${
                 highlight
                   ? 'bg-[#1D6FC2] text-white border-[#1D6FC2]'
                   : `${v.iconBg}`
               }`}
             >
-              <Icon className="w-4.5 h-4.5" />
+              <Icon className="w-4 h-4" />
             </div>
           )}
         </div>
       </div>
 
-      <div className="mt-2.5 flex items-baseline gap-2">
+      <div className="mt-1.5 flex items-baseline gap-1.5">
         <span
-          className={`text-3xl font-extrabold font-heading tracking-tight tabular-nums ${
+          className={`text-2xl font-extrabold font-heading tracking-tight tabular-nums ${
             highlight ? 'text-[#1D6FC2]' : v.valueColor
           }`}
         >
@@ -131,7 +131,7 @@ export const StatCard: React.FC<StatCardProps> = ({
         </span>
         {trend && (
           <span
-            className={`text-xs font-semibold ${
+            className={`text-[11px] font-semibold ${
               trend.type === 'positive'
                 ? 'text-emerald-700'
                 : trend.type === 'negative'
@@ -147,7 +147,7 @@ export const StatCard: React.FC<StatCardProps> = ({
       </div>
 
       {subtitle && (
-        <div className="mt-1.5 text-xs text-slate-500 font-medium truncate flex items-center gap-1">
+        <div className="mt-1 text-[11px] text-slate-500 font-medium truncate flex items-center gap-1">
           {subtitle}
         </div>
       )}

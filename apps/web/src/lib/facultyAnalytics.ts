@@ -13,7 +13,7 @@ export const facultyStates = [
 export type FacultyState = typeof facultyStates[number]['key'];
 export type StateCounts = Record<FacultyState, number>;
 export type FacultyClassProgress = {
-  id: string; code: string; total: number; counts: StateCounts;
+  id: string; code: string; name: string; total: number; counts: StateCounts;
   notSubmitted: number; processing: number; ready: number;
   sent: number; published: number; handedOver: number;
   recorded: number; remaining: number; rate: number;
@@ -96,13 +96,13 @@ export function aggregateFacultyClasses(rows: EvaluationRow[]): FacultyClassProg
     const published = counts.PUBLISHED;
     const handedOver = sent + published;
     const remaining = total - handedOver - counts.NOT_SUBMITTED_RECORDED;
-    return { id, code: items[0].class?.code || 'Chưa phân lớp', total, counts,
+    return { id, code: items[0].class?.code || 'Chưa phân lớp', name: items[0].class?.name || items[0].class?.code || 'Chưa phân lớp', total, counts,
       notSubmitted: counts.NOT_SUBMITTED,
       processing: counts.REVIEWING + counts.STUDENT_RETURNED + counts.FACULTY_RETURNED,
       ready: counts.READY,
       sent, published, handedOver,
       recorded: counts.NOT_SUBMITTED_RECORDED, remaining, rate: percentage(handedOver, total) };
-  }).sort((a, b) => b.remaining / b.total - a.remaining / a.total || b.remaining - a.remaining || a.code.localeCompare(b.code, 'vi'));
+  }).sort((a, b) => b.remaining / b.total - a.remaining / a.total || b.remaining - a.remaining || a.name.localeCompare(b.name, 'vi'));
 }
 
 export function aggregateClassWorkflow(

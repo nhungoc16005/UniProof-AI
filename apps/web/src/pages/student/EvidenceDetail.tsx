@@ -225,10 +225,17 @@ export const EvidenceDetail: React.FC = () => {
 
       {/* 2. Tiến trình xử lý minh chứng */}
       <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
-        <div className="text-xs font-bold text-slate-800 uppercase tracking-wider mb-2">
-          Tiến trình xử lý minh chứng
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <div className="text-xs font-bold text-slate-800 uppercase tracking-wider">
+            Tiến trình xử lý minh chứng
+          </div>
+          {evidence.status === 'DRAFT' && Boolean(ocr || ai) && (
+            <span className="rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-[11px] font-semibold text-sky-700">
+              Đã quét AI & OCR · Chờ nộp phiếu để Cán bộ Khoa duyệt
+            </span>
+          )}
         </div>
-        <Stepper currentStatus={evidence.status} />
+        <Stepper currentStatus={evidence.status} hasAiPrecheck={Boolean(ocr || ai)} />
       </div>
 
       {(aiJob || ai) && (
@@ -406,7 +413,7 @@ export const EvidenceDetail: React.FC = () => {
                 </div>
                 <div>
                   <span className="text-slate-400 block font-medium">Hoạt động trích xuất</span>
-                  <span className="text-slate-900 font-semibold">{ocr.activityNameExtracted || evidence.declaredActivityName}</span>
+                  <span className="text-slate-900 font-semibold">{ocr.activityNameExtracted || 'Chưa nhận diện được'}</span>
                 </div>
                 <div>
                   <span className="text-slate-400 block font-medium">Đơn vị tổ chức</span>
@@ -414,9 +421,55 @@ export const EvidenceDetail: React.FC = () => {
                 </div>
                 <div>
                   <span className="text-slate-400 block font-medium">Ngày ghi trên chứng nhận</span>
-                  <span className="text-slate-900 font-semibold">{ocr.dateExtracted || '—'}</span>
+                  <span className="text-slate-900 font-semibold">{ocr.dateExtracted || 'Chưa đọc được'}</span>
                 </div>
+                {ocr.extractedFieldsJson?.documentMarks && (
+                  <div>
+                    <span className="text-slate-400 block font-medium">Dấu đỏ / Chữ ký</span>
+                    <span className="text-slate-900 font-semibold">
+                      Dấu: {ocr.extractedFieldsJson.documentMarks.sealStatus === 'PRESENT' ? 'Có' : 'Chưa rõ'} · Chữ ký: {ocr.extractedFieldsJson.documentMarks.signatureStatus === 'PRESENT' ? 'Có' : 'Chưa rõ'}
+                    </span>
+                  </div>
+                )}
               </div>
+
+              {Array.isArray(ocr.extractedFieldsJson?.topCandidates) && ocr.extractedFieldsJson.topCandidates.length > 0 && (
+                <div className="pt-2 border-t border-slate-100 space-y-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">
+                    Phần trăm dự đoán tiêu chí (PhoBERT)
+                  </span>
+                  <div className="space-y-1.5">
+                    {ocr.extractedFieldsJson.topCandidates.slice(0, 3).map((cand: any, idx: number) => {
+                      const pct = Math.round((cand.probability || 0) * 100);
+                      return (
+                        <div key={`${cand.label}-${idx}`} className="rounded-lg border border-slate-100 bg-slate-50/70 px-2.5 py-1.5">
+                          <div className="flex items-center justify-between text-xs mb-1">
+                            <span className="font-semibold text-slate-800 truncate">{cand.labelName}</span>
+                            <span className="font-bold text-sky-700">{pct}%</span>
+                          </div>
+                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+                            <div
+                              className={`h-full rounded-full ${idx === 0 ? 'bg-sky-600' : 'bg-slate-400'}`}
+                              style={{ width: `${Math.max(3, pct)}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {ocr.extractedText?.trim() && (
+                <details className="pt-1">
+                  <summary className="cursor-pointer text-xs font-semibold text-sky-700 hover:underline">
+                    Xem văn bản OCR đọc được từ ảnh
+                  </summary>
+                  <pre className="mt-2 max-h-48 overflow-y-auto whitespace-pre-wrap rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-[11px] leading-relaxed text-slate-700">
+                    {ocr.extractedText}
+                  </pre>
+                </details>
+              )}
             </div>
           )}
 

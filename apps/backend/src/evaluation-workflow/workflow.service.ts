@@ -209,7 +209,26 @@ export class WorkflowService {
       const group = filtered.filter(r => r.facultyId === id);
       return { id, name: group[0]?.faculty?.name, total: group.length, sent: group.filter(r => ['SENT', 'PUBLISHED'].includes(r.state)).length, published: group.filter(r => r.state === 'PUBLISHED').length, pendingAppeals: group.reduce((n,r) => n + r.pendingAppeals, 0) };
     });
-    return { term, items: unpaged ? filtered : filtered.slice((page - 1) * pageSize, page * pageSize), summary, facultyProgress, filters: { classes, faculties }, total: filtered.length, page, pageSize, updatedAt: new Date().toISOString() };
+    const classProgress = [...new Set(filtered.map(r => r.classId))].map(id => {
+      const group = filtered.filter(r => r.classId === id);
+      return {
+        id,
+        code: group[0]?.class?.code,
+        name: group[0]?.class?.name,
+        facultyId: group[0]?.facultyId,
+        facultyName: group[0]?.faculty?.name,
+        total: group.length,
+        notSubmitted: group.filter(r => r.state === 'NOT_SUBMITTED').length,
+        reviewing: group.filter(r => ['REVIEWING', 'STUDENT_RETURNED', 'FACULTY_RETURNED'].includes(r.state)).length,
+        ready: group.filter(r => r.state === 'READY').length,
+        sent: group.filter(r => ['SENT', 'PUBLISHED'].includes(r.state)).length,
+        published: group.filter(r => r.state === 'PUBLISHED').length,
+        recordedNotSubmitted: group.filter(r => r.state === 'NOT_SUBMITTED_RECORDED').length,
+        pendingAppeals: group.reduce((n, r) => n + r.pendingAppeals, 0),
+        pendingEvidence: group.reduce((n, r) => n + r.pendingEvidence, 0),
+      };
+    });
+    return { term, items: unpaged ? filtered : filtered.slice((page - 1) * pageSize, page * pageSize), summary, facultyProgress, classProgress, filters: { classes, faculties }, total: filtered.length, page, pageSize, updatedAt: new Date().toISOString() };
   }
 
   async checkAppealDeadlineBlockers(

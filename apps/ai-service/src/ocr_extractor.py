@@ -684,24 +684,71 @@ class OcrExtractorService:
 
     @staticmethod
     def _extract_activity_name(text: str) -> Optional[str]:
+        if not text:
+            return None
+        lines = [re.sub(r"\s+", " ", ln).strip() for ln in text.splitlines() if ln.strip()]
+
+        # 1. Nhãn tường minh ("Tên hoạt động: ...", "Tên đề tài: ...")
         field_match = re.search(
-            r"(?:tên\s*(?:hoạt động|sự kiện|chương trình)|hoạt động|sự kiện|"
-            r"ten\s*(?:hoat dong|su kien|chuong trinh)|hoat dong|su kien)"
-            r"\s*[:\-]\s*([^\n.;]{5,120})",
+            r"(?:tên\s*(?:hoạt động|sự kiện|chương trình|đề tài)|hoạt động|sự kiện|"
+            r"ten\s*(?:hoat dong|su kien|chuong trinh|de tai)|hoat dong|su kien)"
+            r"\s*[:\-]\s*([^\n.;]{5,140})",
             text,
             re.IGNORECASE,
         )
         if field_match:
-            return field_match.group(1).strip()
+            return field_match.group(1).strip(" \"'“”")
 
+        # 2. Mẫu "ĐÃ THAM GIA / ĐÃ HOÀN THÀNH" diikuti tên hoạt động ở cùng dòng hoặc dòng kế tiếp
+        for idx, line in enumerate(lines):
+            inline_after = re.search(
+                r"(?:đã\s+tham\s+gia|đã\s+hoàn\s+thành|tích\s+cực\s+tham\s+gia|tham\s+gia(?:\s+hỗ\s+trợ)?)\s+([^\n.;]{6,140})",
+                line,
+                re.IGNORECASE,
+            )
+            if inline_after:
+                candidate = inline_after.group(1).strip(" \"'“”:.-")
+                # Nếu sau "Đã tham gia" chỉ là danh từ chung (vd "Chương trình") còn tên thật nằm ở dòng dưới -> nối thêm dòng dưới
+                if re.match(
+                    r"^(?:chương\s*trình|cuộc\s*thi|hoạt\s*động|chiến\s*dịch|hội\s*thi|ngày\s*hội|hội\s*nghị|hội\s*thảo|hội\s*thao|giải\s*thưởng)$",
+                    candidate,
+                    re.IGNORECASE,
+                ) and idx + 1 < len(lines):
+                    next_line = lines[idx + 1].strip(" \"'“”:.-")
+                    if len(next_line) >= 4 and not re.search(r"^(?:ngày|lớp|mssv|đơn vị)\b", next_line, re.IGNORECASE):
+                        return f"{candidate} {next_line}"[:140]
+                if len(candidate) >= 6 and not re.match(r"^(?:và|trong|tại|ngày|năm)\b", candidate, re.IGNORECASE):
+                    return candidate[:140]
+            if re.search(r"^(?:đã\s+tham\s+gia|đã\s+hoàn\s+thành|tham\s+gia|volunteer\s+in|participated\s+in)\b[:\s-]*$", line, re.IGNORECASE):
+                if idx + 1 < len(lines):
+                    next_line = lines[idx + 1].strip(" \"'“”:.-")
+                    if len(next_line) >= 5 and not re.search(r"^(?:ngày|năm học|lớp|mssv|đơn vị)\b", next_line, re.IGNORECASE):
+                        return next_line[:140]
+
+        # 3. Từ khóa sự kiện / học thuật / phong trào phổ biến trên GCN
         activity_match = re.search(
             r"\b(?:chương trình|chuong trinh|cuộc thi|cuoc thi|hội thi|hoi thi|"
-            r"ngày hội|ngay hoi|chiến dịch|chien dich|giải thưởng|giai thuong)"
-            r"\s+[^\n.;]{4,120}",
+            r"hội nghị|hoi nghi|hội thảo|hoi thao|hội thao|hoi thao|"
+            r"ngày hội|ngay hoi|chiến dịch|chien dich|giải thưởng|giai thuong|"
+            r"giải chạy|giai chay|tọa đàm|toa dam|talkshow|workshop|"
+            r"phong trào|phong trao|lớp tập huấn|lop tap huan|diễn đàn|dien dan)"
+            r"\s+[^\n.;]{4,130}",
             text,
             re.IGNORECASE,
         )
-        return activity_match.group(0).strip() if activity_match else None
+        if activity_match:
+            return activity_match.group(0).strip(" \"'“”")
+
+        # 4. Fallback tiếng Anh (ví dụ World Cleanup Day 2026, Star Awards 2026)
+        en_match = re.search(
+            r"(?:volunteer\s+in|participated\s+in|in\s+the)\s+([^\n.;]{5,120})",
+            text,
+            re.IGNORECASE,
+        )
+        if en_match:
+            return en_match.group(1).strip(" \"'“”?!")
+
+        return None
 
     @staticmethod
     def _extract_organizer(text: str) -> Optional[str]:
@@ -716,23 +763,35 @@ class OcrExtractorService:
     def _extract_date(text: str) -> Optional[str]:
         from datetime import date
 
+        if not text:
+            return None
         decomposed = unicodedata.normalize("NFD", text.casefold())
         normalized = "".join(
             character
             for character in decomposed
             if unicodedata.category(character) != "Mn"
         ).replace("đ", "d")
-        match = re.search(
-            r"(?:ngay\s*)?(\d{1,2})\s*(?:[/.-]|thang\s*)(\d{1,2})\s*(?:[/.-]|nam\s*)(\d{4})",
+
+        def valid_iso(y: int, m: int, d: int) -> Optional[str]:
+            if not (2018 <= y <= 2030):
+                return None
+            try:
+                return date(y, m, d).isoformat()
+            except ValueError:
+                return None
+
+        # 1. Ưu tiên mẫu tiếng Việt "ngày DD tháng MM năm YYYY" (chấp nhận OCR dính/sai dấu phẩy)
+        for match in re.finditer(
+            r"(?:ngay\s*|\b)(\d{1,2})\s*(?:[/.-]|thang)\s*(\d{1,2})\s*(?:[/.,-]|\s*,?\s*nam)\s*(\d{4})\b",
             normalized,
             re.IGNORECASE,
-        )
-        if match:
+        ):
             day, month, year = (int(value) for value in match.groups())
-            try:
-                return date(year, month, day).isoformat()
-            except ValueError:
-                pass
+            iso = valid_iso(year, month, day)
+            if iso:
+                return iso
+
+        # 2. Mẫu tiếng Anh "DD Month YYYY"
         month_map = {
             "jan": 1, "january": 1, "feb": 2, "february": 2, "mar": 3, "march": 3,
             "apr": 4, "april": 4, "may": 5, "jun": 6, "june": 6, "jul": 7, "july": 7,
@@ -748,10 +807,22 @@ class OcrExtractorService:
             day = int(en_match.group(1))
             month = month_map.get(en_match.group(2).lower(), 0)
             year = int(en_match.group(3))
-            try:
-                return date(year, month, day).isoformat()
-            except ValueError:
-                pass
+            iso = valid_iso(year, month, day)
+            if iso:
+                return iso
+
+        # 3. Mẫu chỉ có tháng/năm ("tháng 3 năm 2026", "tháng 03/2026")
+        month_only = re.search(
+            r"thang\s*(\d{1,2})\s*(?:[/.-]|nam)\s*(\d{4})",
+            normalized,
+            re.IGNORECASE,
+        )
+        if month_only:
+            month, year = int(month_only.group(1)), int(month_only.group(2))
+            iso = valid_iso(year, month, 1)
+            if iso:
+                return iso
+
         return None
 
     @staticmethod

@@ -518,8 +518,8 @@ export const apiClient = {
     return res.data.data;
   },
 
-  async uploadEvidenceDraftFile(evidenceId: string, fileData: string, fileName: string, fileType: string): Promise<EvidenceFile> {
-    const res = await http.post(`/evidence/${evidenceId}/files/upload`, { fileData, fileName, fileType }, { timeout: 60_000 });
+  async uploadEvidenceDraftFile(evidenceId: string, fileData: string, fileName: string, fileType: string, initialInspection?: any): Promise<EvidenceFile> {
+    const res = await http.post(`/evidence/${evidenceId}/files/upload`, { fileData, fileName, fileType, ...(initialInspection ? { initialInspection } : {}) }, { timeout: 60_000 });
     return res.data.data;
   },
 

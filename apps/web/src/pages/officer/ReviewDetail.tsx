@@ -264,7 +264,7 @@ export const ReviewDetail: React.FC = () => {
           <h1 className="text-lg font-bold text-slate-900">{evidence.declaredActivityName}</h1>
           <p className="text-xs text-slate-500 mt-0.5">
             Sinh viên: <strong className="text-slate-900">{evidence.student?.fullName || 'Chưa cập nhật'}</strong> ({evidence.student?.studentCode || 'N/A'})
-            {evidence.student?.class?.code ? ` · Lớp ${evidence.student.class.code}` : ''}
+            {evidence.student?.class?.name || evidence.student?.class?.code ? ` · Lớp ${evidence.student?.class?.name || evidence.student?.class?.code}` : ''}
           </p>
         </div>
 

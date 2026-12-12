@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import * as XLSX from 'xlsx';
 import { useAuth } from '../context/AuthContext';
-import { ClipboardList, SearchX, CheckCircle2, XCircle, AlertTriangle, Loader2 } from 'lucide-react';
+import { ClipboardList, SearchX, CheckCircle2, XCircle, AlertTriangle, Loader2, ArrowLeft, Layers, Users, ChevronRight } from 'lucide-react';
 import { TableSkeleton } from './ui/Skeleton';
 import { apiClient } from '../lib/apiClient';
 import { BatchFinalizeResult } from '../types';
@@ -13,13 +13,14 @@ export const evaluationStateLabels: Record<string, string> = {
   READY: 'Hoàn tất chấm', SENT: 'Đã gửi CTSV', PUBLISHED: 'Đã công bố tạm',
   FACULTY_RETURNED: 'CTSV trả lại', NOT_SUBMITTED_RECORDED: 'Đã ghi nhận không nộp',
 };
-export type EvaluationRow = { studentId: string; student?: { fullName: string; studentCode: string }; classId: string; class?: { id: string; code: string }; facultyId: string; faculty?: { id: string; name: string }; state: string; ready: boolean; blockers: string[]; finalizedCriteria: number; totalCriteria: number; pendingAppeals: number; pendingEvidence: number; returnReason?: string; notSubmittedReason?: string; exclusionReason?: string; revision: number; officialScore?: number | null; classification?: string; publicationRevision?: number | null };
-export type EvaluationData = { items: EvaluationRow[]; summary: Record<string, number>; updatedAt: string; total: number; page: number; pageSize: number; facultyProgress: { id: string; name: string; total: number; sent: number; published: number; pendingAppeals: number }[]; filters: { classes: { id: string; code: string }[]; faculties: { id: string; name: string }[] }; term: { id: string; name: string; status: string; workflowEnabled: boolean; evidenceBasisWorkflowEnabled?: boolean; submissionDeadline: string; appealDeadline: string; reviewDeadline?: string } };
+export type EvaluationRow = { studentId: string; student?: { fullName: string; studentCode: string }; classId: string; class?: { id: string; code: string; name?: string }; facultyId: string; faculty?: { id: string; name: string }; state: string; ready: boolean; blockers: string[]; finalizedCriteria: number; totalCriteria: number; pendingAppeals: number; pendingEvidence: number; returnReason?: string; notSubmittedReason?: string; exclusionReason?: string; revision: number; officialScore?: number | null; classification?: string; publicationRevision?: number | null };
+export type ClassProgressRow = { id: string; code?: string; name?: string; facultyId: string; facultyName?: string; total: number; notSubmitted: number; reviewing: number; ready: number; sent: number; published: number; recordedNotSubmitted: number; pendingAppeals: number; pendingEvidence: number };
+export type EvaluationData = { items: EvaluationRow[]; summary: Record<string, number>; updatedAt: string; total: number; page: number; pageSize: number; facultyProgress: { id: string; name: string; total: number; sent: number; published: number; pendingAppeals: number }[]; classProgress?: ClassProgressRow[]; filters: { classes: { id: string; code: string; name?: string }[]; faculties: { id: string; name: string }[] }; term: { id: string; name: string; status: string; workflowEnabled: boolean; evidenceBasisWorkflowEnabled?: boolean; submissionDeadline: string; appealDeadline: string; reviewDeadline?: string } };
 export type PublicationConditions = { canPublish: boolean; canClose: boolean; publishBlockers: string[]; closeBlockers: string[] };
 export const errorMessage = (err: any) => err.response?.data?.error?.message || err.response?.data?.message || err.message || 'Không thực hiện được thao tác';
 export function saveEvaluationExcel(items: EvaluationRow[], termId: string) {
   const book = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(book, XLSX.utils.json_to_sheet(items.map(r => ({ 'MSSV': r.student?.studentCode, 'Họ tên': r.student?.fullName, 'Lớp': r.class?.code, 'Khoa': r.faculty?.name, 'Trạng thái': evaluationStateLabels[r.state], 'Tiêu chí hoàn tất': `${r.finalizedCriteria}/${r.totalCriteria}`, 'Minh chứng chờ': r.pendingEvidence, 'Phúc khảo chờ': r.pendingAppeals, ...(r.officialScore !== undefined ? { 'Điểm đã công bố': r.officialScore ?? '', 'Xếp loại': r.classification, 'Phiên bản công bố': r.publicationRevision ?? '' } : {}) }))), 'Ren-luyen');
+  XLSX.utils.book_append_sheet(book, XLSX.utils.json_to_sheet(items.map(r => ({ 'MSSV': r.student?.studentCode, 'Họ tên': r.student?.fullName, 'Lớp': r.class?.name || r.class?.code, 'Khoa': r.faculty?.name, 'Trạng thái': evaluationStateLabels[r.state], 'Tiêu chí hoàn tất': `${r.finalizedCriteria}/${r.totalCriteria}`, 'Minh chứng chờ': r.pendingEvidence, 'Phúc khảo chờ': r.pendingAppeals, ...(r.officialScore !== undefined ? { 'Điểm đã công bố': r.officialScore ?? '', 'Xếp loại': r.classification, 'Phiên bản công bố': r.publicationRevision ?? '' } : {}) }))), 'Ren-luyen');
   XLSX.writeFile(book, `Ren-luyen-${termId}.xlsx`);
 }
 
@@ -38,6 +39,7 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
   const [showPublish, setShowPublish] = useState(false);
   const [reason, setReason] = useState('');
   const [refresh, setRefresh] = useState(0);
+  const [adminViewMode, setAdminViewMode] = useState<'classes' | 'students'>('classes');
 
   const [showBatchFinalize, setShowBatchFinalize] = useState(false);
   const [isBatchFinalizing, setIsBatchFinalizing] = useState(false);
@@ -158,7 +160,7 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
               className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs sm:text-sm text-[#0F172A] font-medium focus:bg-white focus:outline-none focus:border-[#1D6FC2] cursor-pointer transition-colors"
             >
               <option value="">Tất cả lớp</option>
-              {options.classes.map(c => <option key={c.id} value={c.id}>{c.code}</option>)}
+              {options.classes.map(c => <option key={c.id} value={c.id}>{c.name || c.code}</option>)}
             </select>
           </div>
 
@@ -213,9 +215,39 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
     {data && data.term.id === termId && <>
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748B]">
         <span>
-          <strong className="text-[#0F172A]">{data.term.name}</strong> · <strong className="text-[#0F172A]">{data.total}</strong> sinh viên phù hợp · Cập nhật {new Date(data.updatedAt).toLocaleString('vi-VN')}
+          <strong className="text-[#0F172A]">{data.term.name}</strong> · <strong className="text-[#0F172A]">{data.total}</strong> sinh viên phù hợp
+          {data.classProgress ? <> · <strong className="text-[#0F172A]">{data.classProgress.length}</strong> lớp</> : null}
+          {' '}· Cập nhật {new Date(data.updatedAt).toLocaleString('vi-VN')}
           {closed ? ' · Chỉ xem' : ''}
         </span>
+        {admin && !compact && !classId && !query.trim() && (
+          <div className="inline-flex rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-0.5">
+            <button
+              type="button"
+              onClick={() => setAdminViewMode('classes')}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-all ${
+                adminViewMode === 'classes'
+                  ? 'bg-white text-[#1D6FC2] shadow-2xs border border-[#E2E8F0]'
+                  : 'text-[#64748B] hover:text-[#0F172A]'
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5" />
+              Theo Lớp ({data.classProgress?.length ?? 0})
+            </button>
+            <button
+              type="button"
+              onClick={() => setAdminViewMode('students')}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-all ${
+                adminViewMode === 'students'
+                  ? 'bg-white text-[#1D6FC2] shadow-2xs border border-[#E2E8F0]'
+                  : 'text-[#64748B] hover:text-[#0F172A]'
+              }`}
+            >
+              <Users className="w-3.5 h-3.5" />
+              Tất cả sinh viên ({data.total})
+            </button>
+          </div>
+        )}
       </div>
       {!data.term.workflowEnabled && <p className="rounded-[12px] bg-[#F4F4F6] p-3 text-xs sm:text-sm text-[#6B6B6B]">Kỳ lịch sử: tra cứu kết quả theo bộ tiêu chí của kỳ; không áp dụng bàn giao mới.</p>}
       <div aria-label="Lọc nhanh trạng thái" className="flex flex-wrap gap-2">
@@ -286,9 +318,103 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
 
 
     </>}
-    <section aria-label="Danh sách đánh giá" aria-busy={loading} className="min-h-[180px]">
+    <section aria-label="Danh sách đánh giá" aria-busy={loading} className="min-h-[180px] space-y-3">
+      {admin && !compact && classId && data && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[12px] border border-[#BFDBFE] bg-[#EFF6FF]/60 px-4 py-2.5 text-xs">
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setFilter('classId', '')}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#BFDBFE] bg-white px-2.5 py-1.5 font-semibold text-[#1D6FC2] hover:bg-[#EFF6FF] transition-colors"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              Quay lại danh sách Lớp
+            </button>
+            <span className="font-bold text-[#0F172A] text-sm">
+              Lớp {options.classes.find(c => c.id === classId)?.name || options.classes.find(c => c.id === classId)?.code || 'đang chọn'}
+            </span>
+            <span className="text-[#475569]">· {data.total} sinh viên</span>
+          </div>
+        </div>
+      )}
+
       {loading ? <div role="status" aria-label="Đang tải danh sách đánh giá" className="rounded-[12px] border border-[#E8E8EC] bg-[#FFFFFF] p-4"><p className="text-xs sm:text-sm text-[#6B6B6B] mb-3">Đang tải danh sách đánh giá…</p><TableSkeleton rows={5} cols={5} /></div>
       : loadError ? <div role="alert" className="rounded-[12px] border border-[#FECACA] bg-[#FEF2F2] p-5 text-xs sm:text-sm text-[#991B1B]"><h2 className="font-bold font-heading text-sm sm:text-base">Không tải được danh sách đánh giá</h2><p className="mt-1">{loadError}</p><button type="button" onClick={() => setRefresh(value => value + 1)} className="mt-3 rounded-[6px] border border-[#FCA5A5] bg-[#FFFFFF] px-3.5 py-1.5 font-semibold text-xs text-[#991B1B] hover:bg-[#FEE2E2] transition-colors">Thử lại</button></div>
+      : admin && !compact && !classId && !query.trim() && adminViewMode === 'classes' && data?.classProgress && data.classProgress.length > 0 ? (
+        <div className="overflow-x-auto rounded-[12px] border border-[#E2E8F0] bg-white shadow-2xs">
+          <table className="w-full text-left text-xs sm:text-sm">
+            <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[11px] font-bold uppercase tracking-wider text-[#475569]">
+              <tr>
+                <th className="p-3.5">Lớp</th>
+                <th className="p-3.5">Khoa</th>
+                <th className="p-3.5 text-center">Sĩ số</th>
+                <th className="p-3.5 min-w-[180px]">Tiến độ gửi CTSV</th>
+                <th className="p-3.5">Phân bố hồ sơ</th>
+                <th className="p-3.5 text-right">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#E2E8F0]">
+              {data.classProgress.map(cls => {
+                const pct = cls.total > 0 ? Math.round((cls.sent / cls.total) * 100) : 0;
+                const classLabel = cls.name || cls.code || cls.id;
+                return (
+                  <tr
+                    key={cls.id}
+                    onClick={() => setFilter('classId', cls.id)}
+                    className="hover:bg-[#F8FAFC] transition-colors cursor-pointer group"
+                  >
+                    <td className="p-3.5">
+                      <span className="font-bold text-[#0F172A] group-hover:text-[#1D6FC2] transition-colors">
+                        {classLabel}
+                      </span>
+                    </td>
+                    <td className="p-3.5 text-[#475569] text-xs">
+                      {cls.facultyName || '—'}
+                    </td>
+                    <td className="p-3.5 text-center">
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-[#F1F5F9] text-[#0F172A] border border-[#E2E8F0] tabular-nums">
+                        {cls.total} SV
+                      </span>
+                    </td>
+                    <td className="p-3.5">
+                      <div className="flex items-center gap-2.5">
+                        <div className="flex-1 h-2 rounded-full bg-[#E2E8F0] overflow-hidden">
+                          <div
+                            style={{ width: `${pct}%` }}
+                            className={`h-full rounded-full transition-all duration-300 ${pct === 100 ? 'bg-emerald-500' : 'bg-[#1D6FC2]'}`}
+                          />
+                        </div>
+                        <span className="text-xs font-bold text-[#0F172A] tabular-nums w-16 text-right">
+                          {cls.sent}/{cls.total} ({pct}%)
+                        </span>
+                      </div>
+                    </td>
+                    <td className="p-3.5">
+                      <div className="flex flex-wrap gap-1.5 text-[11px]">
+                        {cls.notSubmitted > 0 && <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-medium">Chưa nộp: {cls.notSubmitted}</span>}
+                        {cls.reviewing > 0 && <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-medium">Đang chấm: {cls.reviewing}</span>}
+                        {cls.ready > 0 && <span className="px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 font-medium">Hoàn tất: {cls.ready}</span>}
+                        {cls.sent - cls.published > 0 && <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 font-medium">Chờ công bố: {cls.sent - cls.published}</span>}
+                        {cls.published > 0 && <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium">Công bố: {cls.published}</span>}
+                        {cls.pendingAppeals > 0 && <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 font-semibold">{cls.pendingAppeals} phúc khảo</span>}
+                      </div>
+                    </td>
+                    <td className="p-3.5 text-right">
+                      <button
+                        type="button"
+                        onClick={e => { e.stopPropagation(); setFilter('classId', cls.id); }}
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-[#1D6FC2] group-hover:border-[#1D6FC2] group-hover:bg-[#EFF6FF] transition-colors"
+                      >
+                        Xem sinh viên <ChevronRight className="w-3.5 h-3.5" />
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )
       : data && data.items.length > 0 ? <>
       <div className="overflow-x-auto rounded-[12px] border border-[#E2E8F0] bg-white shadow-2xs">
         <table className="w-full text-left text-xs sm:text-sm">
@@ -333,7 +459,7 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
                 </td>
                 <td className="p-3.5">
                   <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-[#F1F5F9] text-[#475569] border border-[#E2E8F0]">
-                    {r.class?.code}
+                    {r.class?.name || r.class?.code}
                   </span>
                 </td>
                 <td className="p-3.5">

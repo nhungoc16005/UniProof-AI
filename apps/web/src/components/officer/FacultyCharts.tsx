@@ -73,14 +73,15 @@ function FacultyClassRow({ cls, termId }: { cls: FacultyClassProgress; termId: s
   const [hoveredGroup, setHoveredGroup] = useState<typeof classGroups[number] | null>(null);
   const activeGroups = classGroups.filter(g => cls[g.key] > 0);
   const isComplete = cls.handedOver === cls.total && cls.total > 0;
+  const classLabel = cls.name || cls.code;
 
   return (
-    <li className="rounded-xl border border-[#E2E8F0] bg-white p-4 transition-all duration-200 hover:border-[#1D6FC2]/40 hover:shadow-xs space-y-2.5">
-      {/* 1. Header: Class code, student count and handoff progress */}
+    <li className="rounded-xl border border-[#E2E8F0] bg-white p-3 transition-all duration-200 hover:border-[#1D6FC2]/40 hover:shadow-xs space-y-2">
+      {/* 1. Header: Class name, student count and handoff progress */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex items-center gap-2">
           <Link className={'font-bold text-sm text-[#0F172A] hover:text-[#1D6FC2] hover:underline ' + focus} to={facultyListHref(termId, undefined, cls.id)}>
-            {cls.code}
+            {classLabel}
           </Link>
           <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#F1F5F9] text-[#475569] border border-[#E2E8F0]">
             {countFormat(cls.total)} SV
@@ -95,13 +96,13 @@ function FacultyClassRow({ cls, termId }: { cls: FacultyClassProgress; termId: s
             </span>
           ) : isComplete ? (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]">
-              <CheckCircle2 className="w-3.5 h-3.5" /> Đã bàn giao 100%
+              <CheckCircle2 className="w-3.5 h-3.5" /> 100%
             </span>
           ) : (
-            <span className="flex items-center gap-2 text-[#64748B]">
+            <span className="flex items-center gap-1.5 text-[#64748B]">
               <span>Bàn giao:</span>
               <strong className="text-[#0F172A] font-extrabold">{cls.handedOver}/{cls.total}</strong>
-              <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold tabular-nums ${cls.handedOver > 0 ? 'bg-[#EFF6FF] text-[#1D6FC2] border border-[#BFDBFE]' : 'bg-[#F8FAFC] text-[#64748B] border border-[#E2E8F0]'}`}>
+              <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold tabular-nums ${cls.handedOver > 0 ? 'bg-[#EFF6FF] text-[#1D6FC2] border border-[#BFDBFE]' : 'bg-[#F8FAFC] text-[#64748B] border border-[#E2E8F0]'}`}>
                 {pct(cls.handedOver, cls.total)}
               </span>
             </span>
@@ -109,11 +110,11 @@ function FacultyClassRow({ cls, termId }: { cls: FacultyClassProgress; termId: s
         </div>
       </div>
 
-      {/* 2. Sleek stacked progress bar (no ugly fat grey block, no text clutters inside) */}
+      {/* 2. Sleek stacked progress bar */}
       <div
-        className="relative flex h-3.5 w-full rounded-full bg-[#F1F5F9] p-0.5 border border-[#E2E8F0] shadow-2xs"
+        className="relative flex h-2.5 w-full rounded-full bg-[#F1F5F9] p-0.5 border border-[#E2E8F0]"
         role="img"
-        aria-label={`${cls.code}: ${classGroups.map(g => `${g.label} ${cls[g.key]}`).join(', ')}. Đã bàn giao ${pct(cls.handedOver, cls.total)}.`}
+        aria-label={`${classLabel}: ${classGroups.map(g => `${g.label} ${cls[g.key]}`).join(', ')}. Đã bàn giao ${pct(cls.handedOver, cls.total)}.`}
       >
         {activeGroups.map((group, idx) => {
           const isFirst = idx === 0;
@@ -189,7 +190,7 @@ export function FacultyClassChart({ classes, termId }: { classes: FacultyClassPr
     {!classes.length ? <p className="py-8 text-center text-sm text-[#6B6B6B]">Chưa có danh sách lớp trong kỳ này.</p> : table ? <div className="overflow-x-auto">
       <table className="w-full min-w-[680px] text-left text-xs"><caption className="sr-only">Số sinh viên và tiến độ bàn giao theo lớp</caption><thead><tr className="border-b bg-[#FAFAFA]">{['Lớp', 'Sĩ số', ...classGroups.map(g => g.label), 'Tỷ lệ bàn giao'].map(label => <th key={label} scope="col" className="px-2 py-3 font-medium">{label}</th>)}</tr></thead>
         <tbody>{visible.map(cls => <tr key={cls.id} className="border-b border-[#E8E8EC]">
-          <th scope="row" className="px-2 py-3"><Link className={'text-[#1D6FC2] ' + focus} to={facultyListHref(termId, undefined, cls.id)}>{cls.code}</Link></th><td className="px-2 py-3">{cls.total}</td>
+          <th scope="row" className="px-2 py-3"><Link className={'text-[#1D6FC2] ' + focus} to={facultyListHref(termId, undefined, cls.id)}>{cls.name || cls.code}</Link></th><td className="px-2 py-3">{cls.total}</td>
           {classGroups.map(group => <td key={group.key} className="px-2 py-3">{group.key === 'processing' ? <details><summary className={'cursor-pointer ' + focus}>{cls.processing}</summary><div className="space-y-2 py-2">{group.states.map(state => <Link key={state} className="block text-[#1D6FC2]" to={facultyListHref(termId, state, cls.id)}>{facultyStates.find(s => s.key === state)?.label}: {cls.counts[state]}</Link>)}</div></details> : <Link className={'text-[#1D6FC2] ' + focus} to={facultyListHref(termId, group.states[0], cls.id)}>{cls[group.key]}</Link>}</td>)}
           <td className="px-2 py-3">{pct(cls.handedOver, cls.total)}</td>
         </tr>)}</tbody>
@@ -206,7 +207,7 @@ export function FacultyClassChart({ classes, termId }: { classes: FacultyClassPr
         </ul>
       </div>
       <div className="flex justify-between text-[11px] text-[#64748B] font-medium px-1" aria-hidden="true"><span>0% bàn giao</span><span>50%</span><span>100%</span></div>
-      <ul className="space-y-3">{visible.map(cls => <FacultyClassRow key={cls.id} cls={cls} termId={termId} />)}</ul>
+      <ul className="grid grid-cols-1 md:grid-cols-2 gap-2.5">{visible.map(cls => <FacultyClassRow key={cls.id} cls={cls} termId={termId} />)}</ul>
     </>}
     {classes.length > 8 && <button type="button" aria-expanded={all} onClick={() => setAll(v => !v)} className={'rounded-md border border-[#E8E8EC] px-3 py-2 text-xs font-semibold text-[#1D6FC2] ' + focus}>{all ? 'Thu gọn (8 lớp)' : `Xem tất cả ${classes.length} lớp`}</button>}
   </figure>;

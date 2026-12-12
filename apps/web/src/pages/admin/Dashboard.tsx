@@ -33,6 +33,7 @@ import {
   Calendar,
   ExternalLink,
 } from 'lucide-react';
+import { AdminCharts } from '../../components/admin/AdminCharts';
 
 export const AdminDashboard: React.FC = () => {
   const { activeTerm } = useAuth();
@@ -42,6 +43,7 @@ export const AdminDashboard: React.FC = () => {
   const [workflowData, setWorkflowData] = useState<EvaluationData | null>(null);
   const [conditions, setConditions] = useState<PublicationConditions | null>(null);
   const [reportData, setReportData] = useState<any | null>(null);
+  const [trendsData, setTrendsData] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
@@ -60,12 +62,14 @@ export const AdminDashboard: React.FC = () => {
       apiClient.getEvaluationWorkflow(termId),
       apiClient.getPublicationConditions(termId).catch(() => null),
       apiClient.getResultReport(termId).catch(() => null),
+      apiClient.getReportTrends().catch(() => null),
     ])
-      .then(([wf, cond, rep]) => {
+      .then(([wf, cond, rep, tr]) => {
         if (cancelled) return;
         setWorkflowData(wf);
         setConditions(cond);
         setReportData(rep);
+        setTrendsData(tr);
       })
       .catch((err) => {
         if (cancelled) return;
@@ -174,9 +178,10 @@ export const AdminDashboard: React.FC = () => {
     sortedFaculties.slice(0, 4).forEach((f) => {
       const pending = f.total - f.sent;
       if (pending > 0 || f.pendingAppeals > 0) {
+        const facultyLabel = f.name.trim().toLowerCase().startsWith('khoa') ? f.name : `Khoa ${f.name}`;
         items.push({
           id: `faculty-${f.id}`,
-          title: `Khoa ${f.name}: Còn ${pending}/${f.total} phiếu chưa gửi CTSV`,
+          title: `${facultyLabel}: Còn ${pending}/${f.total} phiếu chưa gửi CTSV`,
           subtitle: f.pendingAppeals > 0 ? `Có ${f.pendingAppeals} phúc khảo đang mở` : 'Đang trong tiến trình chấm điểm',
           to: `/admin/results?termId=${termId}&facultyId=${f.id}`,
           icon: Building2,
@@ -313,31 +318,31 @@ export const AdminDashboard: React.FC = () => {
           </InsightPanel>
         </div>
 
-        {/* 2. GRID 6 KPI CHỦ CHỐT TOÀN TRƯỜNG */}
-        <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+        {/* 2. GRID 6 KPI CHỦ CHỐT TOÀN TRƯỜNG (1 hàng gọn trên màn lớn) */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2.5">
           <StatCard
-            label="Tổng sinh viên kỳ"
+            label="Tổng SV kỳ"
             value={totalStudents}
             subtitle="Danh sách snapshot"
             icon={Users}
             to={`/admin/results?termId=${termId}`}
           />
           <StatCard
-            label="Chưa nộp phiếu"
+            label="Chưa nộp"
             value={summary.notSubmitted || 0}
-            subtitle="Chưa gửi phiếu tự chấm"
+            subtitle="Chưa gửi tự chấm"
             icon={FileClock}
             to={`/admin/results?termId=${termId}&state=NOT_SUBMITTED`}
           />
           <StatCard
-            label="Khoa đang chấm"
+            label="Khoa chấm"
             value={summary.reviewing || 0}
             subtitle="Đang thẩm định"
             icon={Building2}
             to={`/admin/results?termId=${termId}&state=REVIEWING`}
           />
           <StatCard
-            label="Đã gửi CTSV"
+            label="Gửi CTSV"
             value={summary.sent || 0}
             subtitle="Sẵn sàng công bố"
             icon={Send}
@@ -345,16 +350,16 @@ export const AdminDashboard: React.FC = () => {
             to={`/admin/results?termId=${termId}&state=SENT`}
           />
           <StatCard
-            label="Đã công bố tạm"
+            label="Công bố tạm"
             value={summary.published || 0}
             subtitle="Phiên bản mới nhất"
             icon={FileCheck}
             to={`/admin/results?termId=${termId}&state=PUBLISHED`}
           />
           <StatCard
-            label="Phúc khảo chờ"
+            label="Phúc khảo"
             value={summary.pendingAppeals || 0}
-            subtitle="Cần Khoa giải quyết"
+            subtitle="Cần Khoa xử lý"
             icon={MessageSquareWarning}
             trend={summary.pendingAppeals ? { text: 'Cần xử lý', type: 'warning' } : undefined}
             to={`/admin/results?termId=${termId}&state=APPEALS`}
@@ -371,6 +376,17 @@ export const AdminDashboard: React.FC = () => {
           segments={workflowSegments}
         />
 
+        {/* 3B. SƠ ĐỒ THỐNG KÊ PHÂN TÍCH */}
+        <AdminCharts
+          termId={termId}
+          totalStudents={totalStudents}
+          summary={summary}
+          faculties={sortedFaculties}
+          classProgress={workflowData?.classProgress || []}
+          reportData={reportData}
+          trends={trendsData}
+        />
+
         {/* 4. HAI CỘT: TIẾN ĐỘ THEO KHOA & ACTION QUEUE ƯU TIÊN */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           {/* Cột trái (7 cols): Tiến độ theo Khoa (Sắp xếp tồn cao lên trước) */}
@@ -383,52 +399,55 @@ export const AdminDashboard: React.FC = () => {
               viewAllText="Xem bảng tiếp nhận"
             />
 
-            <div className="rounded-[12px] border border-[#E8E8EC] bg-[#FFFFFF] divide-y divide-[#E8E8EC] overflow-hidden">
+            <div className="rounded-[12px] border border-[#E8E8EC] bg-[#FFFFFF] p-3">
               {sortedFaculties.length === 0 ? (
-                <div className="p-6 text-center text-xs text-[#6B6B6B]">
+                <div className="p-4 text-center text-xs text-[#6B6B6B]">
                   Chưa có dữ liệu phân công Khoa cho kỳ này.
                 </div>
               ) : (
-                sortedFaculties.map((f) => {
-                  const sentCount = f.sent || 0;
-                  const total = f.total || 0;
-                  const pct = total > 0 ? Math.round((sentCount / total) * 100) : 0;
-                  const isCompleted = total > 0 && sentCount >= total;
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {sortedFaculties.map((f) => {
+                    const sentCount = f.sent || 0;
+                    const total = f.total || 0;
+                    const pct = total > 0 ? Math.round((sentCount / total) * 100) : 0;
+                    const isCompleted = total > 0 && sentCount >= total;
 
-                  return (
-                    <div key={f.id} className="p-3.5 hover:bg-[#FAFAFA] transition-colors">
-                      <div className="flex items-center justify-between text-xs sm:text-sm">
-                        <Link
-                          to={`/admin/results?termId=${termId}&facultyId=${f.id}`}
-                          className="font-semibold text-[#0A0A0A] hover:text-[#1D6FC2] flex items-center gap-1.5"
-                        >
-                          <Building2 className="w-3.5 h-3.5 text-[#6B6B6B]" />
-                          {f.name}
-                        </Link>
-                        <div className="flex items-center gap-3">
-                          {f.pendingAppeals > 0 && (
-                            <span className="text-[11px] font-semibold text-[#D97706] bg-[#FFFBEB] px-2 py-0.5 rounded-full border border-[#FDE68A]">
-                              {f.pendingAppeals} phúc khảo
+                    return (
+                      <div key={f.id} className="rounded-lg border border-[#E8E8EC] bg-[#FAFAFA]/60 p-2.5 hover:bg-white hover:border-[#1D6FC2]/40 transition-colors">
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <Link
+                            to={`/admin/results?termId=${termId}&facultyId=${f.id}`}
+                            className="font-semibold text-[#0A0A0A] hover:text-[#1D6FC2] flex items-center gap-1.5 min-w-0 truncate"
+                            title={f.name}
+                          >
+                            <Building2 className="w-3.5 h-3.5 text-[#6B6B6B] shrink-0" />
+                            <span className="truncate">{f.name}</span>
+                          </Link>
+                          <div className="flex items-center gap-2 shrink-0">
+                            {f.pendingAppeals > 0 && (
+                              <span className="text-[10px] font-semibold text-[#D97706] bg-[#FFFBEB] px-1.5 py-0.5 rounded-full border border-[#FDE68A]">
+                                {f.pendingAppeals} PK
+                              </span>
+                            )}
+                            <span className="font-bold text-[#0A0A0A] tabular-nums">
+                              {sentCount}/{total} <span className="text-[#6B6B6B] font-normal">({pct}%)</span>
                             </span>
-                          )}
-                          <span className="font-bold text-[#0A0A0A]">
-                            {sentCount}/{total} <span className="text-[#6B6B6B] font-normal">({pct}%)</span>
-                          </span>
+                          </div>
+                        </div>
+
+                        {/* Mini Progress Bar */}
+                        <div className="w-full h-1.5 rounded-full bg-[#E8E8EC] mt-2 overflow-hidden flex">
+                          <div
+                            style={{ width: `${pct}%` }}
+                            className={`h-full transition-all duration-300 ${
+                              isCompleted ? 'bg-[#10B981]' : 'bg-[#1D6FC2]'
+                            }`}
+                          />
                         </div>
                       </div>
-
-                      {/* Mini Progress Bar */}
-                      <div className="w-full h-1.5 rounded-full bg-[#F4F4F6] mt-2 overflow-hidden flex">
-                        <div
-                          style={{ width: `${pct}%` }}
-                          className={`h-full transition-all duration-300 ${
-                            isCompleted ? 'bg-[#10B981]' : 'bg-[#1D6FC2]'
-                          }`}
-                        />
-                      </div>
-                    </div>
-                  );
-                })
+                    );
+                  })}
+                </div>
               )}
             </div>
           </div>

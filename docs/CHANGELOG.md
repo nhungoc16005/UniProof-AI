@@ -2,6 +2,100 @@
 
 Mỗi công việc trong dự án thêm mục mới ở đầu với ngày, phạm vi, feature/bug/quyết định liên quan, thay đổi thực tế, kiểm tra đã chạy và giới hạn. Không ghi test dự kiến như đã Passed, không ghi credential hoặc dữ liệu sinh viên.
 
+## 2026-12-12 — Phân cấp theo Lớp ở Tiếp nhận & Công bố, thêm Sơ đồ thống kê Admin
+
+- **Phạm vi:** [workflow.service.ts](../apps/backend/src/evaluation-workflow/workflow.service.ts), [EvaluationBoard.tsx](../apps/web/src/components/EvaluationBoard.tsx), [AdminCharts.tsx](../apps/web/src/components/admin/AdminCharts.tsx), [admin/Dashboard.tsx](../apps/web/src/pages/admin/Dashboard.tsx).
+- **Thay đổi thực tế:**
+  - Bổ sung `classProgress` vào response của `WorkflowService.list` (số lượng theo từng trạng thái, `pendingAppeals`, `pendingEvidence`, `name`/`code` lớp và tên Khoa).
+  - Trang `/admin/results` (`EvaluationBoard` khi `admin=true`) mặc định hiển thị **danh sách theo Lớp** trước (tên lớp, Khoa, sĩ số, thanh tiến độ gửi CTSV, chip phân bố trạng thái); bấm vào lớp hoặc `Xem sinh viên` để đi sâu vào danh sách sinh viên kèm nút `← Quay lại danh sách Lớp`, vẫn giữ toggle `Tất cả sinh viên` và tìm kiếm nhanh theo MSSV.
+  - Thêm khối biểu đồ phân tích `AdminCharts` trên `/admin` Dashboard: Donut cơ cấu trạng thái toàn trường (tương tác hover + click lọc), biểu đồ cột ngang xếp chồng so sánh tiến độ 10 Khoa, biểu đồ phân bố xếp loại rèn luyện và biểu đồ xu hướng điểm trung bình qua các học kỳ (`getReportTrends`).
+  - Khôi phục `Login.tsx` về giao diện gốc ban đầu theo yêu cầu người dùng.
+- **Kiểm chứng:** `npm --prefix apps/backend run build` -> **PASS**; `BROWSERSLIST="defaults" npm --prefix apps/web run build` (`tsc && vite build`) -> **PASS** (`✓ built in 2.40s`).
+
+## 2026-12-12 — Sidebar sát mép trái toàn chiều cao & thu gọn kích thước thẻ KPI (StatCard)
+
+- **Phạm vi:** [AppLayout.tsx](../apps/web/src/layouts/AppLayout.tsx), [StatCard.tsx](../apps/web/src/components/shared/StatCard.tsx), [admin/Dashboard.tsx](../apps/web/src/pages/admin/Dashboard.tsx).
+- **Thay đổi thực tế:**
+  - Chuyển Sidebar desktop từ khung thẻ bo góc trôi nổi sang thanh dọc xanh dương sát mép trái, trải dài toàn chiều cao bên dưới header (`sticky top-14 h-[calc(100vh-3.5rem)] overflow-y-auto`), vẫn giữ nút thu gọn/mở rộng (`w-60` ↔ `w-[68px]`).
+  - Thu gọn kích thước thẻ `StatCard` (giảm padding `p-3 sm:p-3.5`, icon `h-7 w-7`, số `text-2xl`, nhãn gọn `leading-tight`) và chỉnh lưới 6 KPI trên Dashboard Admin thành `xl:grid-cols-6 gap-2.5` với nhãn ngắn gọn để nằm vừa 1 hàng, không bị cắt chữ.
+- **Kiểm chứng:** `BROWSERSLIST="defaults" npm --prefix apps/web run build` (`tsc && vite build`) -> **PASS** (`✓ built in 2.52s`).
+
+## 2026-12-12 — Sidebar thu gọn/mở rộng màu xanh, hiển thị Tên lớp thật & gọn hóa Dashboard Officer/Admin
+
+- **Phạm vi:** [AppLayout.tsx](../apps/web/src/layouts/AppLayout.tsx), [facultyAnalytics.ts](../apps/web/src/lib/facultyAnalytics.ts), [FacultyCharts.tsx](../apps/web/src/components/officer/FacultyCharts.tsx), [EvaluationsByClass.tsx](../apps/web/src/pages/officer/EvaluationsByClass.tsx), [EvaluationBoard.tsx](../apps/web/src/components/EvaluationBoard.tsx), [officer/Dashboard.tsx](../apps/web/src/pages/officer/Dashboard.tsx), [admin/Dashboard.tsx](../apps/web/src/pages/admin/Dashboard.tsx), [UserManagement.tsx](../apps/web/src/pages/admin/UserManagement.tsx), [ReviewDetail.tsx](../apps/web/src/pages/officer/ReviewDetail.tsx).
+- **Thay đổi thực tế:**
+  - Nâng cấp Sidebar desktop thành thanh điều hướng màu xanh dương EduPoint có nút thu gọn/mở rộng (`w-60` ↔ `w-[68px]`, lưu `localStorage`), mở rộng vùng hiển thị chính lên `max-w-[1600px]`.
+  - Đổi toàn bộ hiển thị Lớp trên Dashboard Khoa, Bảng tiến độ theo lớp, Tiếp nhận & công bố, Quản lý tài khoản và Chi tiết minh chứng từ mã số lớp (`1022201`) sang **tên lớp** (`22T_DT1`).
+  - Thu gọn danh sách tiến độ lớp (`FacultyCharts.tsx`) và tiến độ 10 Khoa (`admin/Dashboard.tsx`) sang lưới 2 cột compact; chỉnh lại grid 6 KPI của Admin (`grid-cols-2 sm:grid-cols-3`) và nhãn KPI Officer để không bị cắt `...`; sửa lỗi lặp `"Khoa Khoa ..."`.
+- **Kiểm chứng:** `BROWSERSLIST="defaults" npm --prefix apps/web run build` -> **PASS** (`tsc` 0 lỗi, `✓ built in ...`); `node --test scripts/faculty-analytics.test.cjs` -> **PASS**.
+
+## 2026-12-12 — Tinh gọn bảng điểm sinh viên, bỏ nhãn "Thử AI" và mở Popup Chi tiết AI & OCR đồng nhất
+
+- **Phạm vi:** [evidence.service.ts](../apps/backend/src/evidence/evidence.service.ts), [ScoreReport.tsx](../apps/web/src/pages/student/ScoreReport.tsx).
+- **Thay đổi thực tế:**
+  - Cột `Minh chứng & Căn cứ` trên bảng điểm chỉ giữ gọn badge yêu cầu và nút `Quản lý (N)` / `Thêm`, không bung danh sách card dài trên dòng bảng.
+  - Cột `Điểm gợi ý`: bỏ nhãn `Đề xuất —đ` và nút `Thử AI`; thay bằng hiển thị gọn `Tin cậy ...%` / `Gợi ý ...đ` kèm liên kết `Chi tiết AI` hoặc `Phân tích`.
+  - Bổ sung `ocrResults` vào `EvidenceService.findAll` và nâng cấp nút `Chi tiết AI` trên bảng điểm / Quản lý minh chứng để mở Popup 2 cột **Chi tiết phân tích AI & OCR** (ảnh, chất lượng/dấu/chữ ký, tiến trình 3 bước, thanh % Top-4 PhoBERT, dữ liệu & văn bản OCR); đổi nhãn `Thử AI` / `Chạy lại` thành `Phân tích` / `Phân tích lại`.
+- **Kiểm chứng:** `npm --prefix apps/backend run build` -> **PASS**; `BROWSERSLIST="defaults" npm --prefix apps/web run build` -> **PASS**.
+
+## 2026-12-12 — Đồng bộ kết quả phân tích AI & OCR giữa Batch Upload và trang Chi tiết minh chứng
+
+- **Phạm vi:** [evidence.dto.ts](../apps/backend/src/evidence/dto/evidence.dto.ts), [evidence.service.ts](../apps/backend/src/evidence/evidence.service.ts), [ocr_extractor.py](../apps/ai-service/src/ocr_extractor.py), [apiClient.ts](../apps/web/src/lib/apiClient.ts), [BatchEvidenceUploadModal.tsx](../apps/web/src/components/student/BatchEvidenceUploadModal.tsx), [Stepper.tsx](../apps/web/src/components/ui/Stepper.tsx), [EvidenceDetail.tsx](../apps/web/src/pages/student/EvidenceDetail.tsx).
+- **Nguyên nhân lệch trước đó:**
+  - `EvidenceService.create` tự điền `new Date()` khi `participationDate` rỗng (trong khi Popup Batch AI báo `Chưa đọc được`).
+  - Kết quả `inspectUploadedEvidence` ở Batch Upload chưa được lưu kèm vào DB khi tạo hồ sơ nháp nên sang `EvidenceDetail.tsx` bị hiện `Chưa xác minh` / `Stepper` dừng ở bước 1.
+  - `_extract_activity_name` dừng ở từ chung `"Chương trình"` khi tên thật nằm ở dòng kế tiếp.
+- **Thay đổi thực tế:** Lưu `participationDate: null` khi chưa xác định ngày; truyền `initialInspection` qua `uploadDraftFile` để lưu đồng bộ `OcrResult`, `AiSuggestion`, `VerificationResult` và `AiPipelineRun` cho hồ sơ nháp; cập nhật `Stepper` & `EvidenceDetail` hiển thị tiến trình đã quét AI/OCR, Top-3 PhoBERT, dấu/chữ ký và văn bản OCR khớp với Popup Batch AI; nối dòng kế tiếp khi sau `"Đã tham gia"` chỉ là danh từ chung.
+- **Kiểm chứng:** `npm --prefix apps/backend run build` -> **PASS**; `BROWSERSLIST="defaults" npm --prefix apps/web run build` -> **PASS**; test `_extract_activity_name` 2 dòng -> trả về `Chương trình Trung thu đoàn viên - Nhịp cầu gắn kết năm 2025`.
+
+## 2026-12-12 — Sửa lỗi không xóa được minh chứng khi phiếu chưa nộp
+
+- **Phạm vi:** [evidence.service.ts](../apps/backend/src/evidence/evidence.service.ts), [ScoreReport.tsx](../apps/web/src/pages/student/ScoreReport.tsx).
+- **Nguyên nhân:** `deleteEvidence` trước đó chặn xóa mọi hồ sơ có `aiProcessingJobs.length > 0`, trong khi cờ `AI_ALLOW_DRAFT_PROCESSING=true` tự tạo job nền ngay khi tải tệp nháp làm sinh viên không xóa được hồ sơ dù chưa nộp phiếu; ngoài ra lỗi xóa ở `ScoreReport.tsx` chỉ gán `setLoadError` bên dưới modal nên không thấy thông báo.
+- **Thay đổi thực tế:** Cho phép sinh viên xóa minh chứng khi phiếu chưa nộp (`!submission || submission.status === 'DRAFT'`) miễn là hồ sơ chưa có lịch sử thẩm định của Khoa (`reviews`, `supplementRequests`, `appeals`, `APPROVED`/`REJECTED`), đồng thời dọn cả tệp `local-evidence/`; tắt `AI_ALLOW_DRAFT_PROCESSING` ở `.env` local và bổ sung `toast` thông báo trực tiếp trên modal.
+- **Kiểm chứng:** `npm --prefix apps/backend run build` -> **PASS**; `BROWSERSLIST="defaults" npm --prefix apps/web run build` -> **PASS**.
+
+## 2026-12-12 — Thu gọn danh sách minh chứng, sửa inline và xem chi tiết AI trong Quản lý minh chứng
+
+- **Phạm vi:** [ScoreReport.tsx](../apps/web/src/pages/student/ScoreReport.tsx) (cải tiến UX modal quản lý minh chứng, không đổi API/nghiệp vụ).
+- **Thay đổi thực tế:** Thu gọn mỗi minh chứng thành hàng ngang kèm thumbnail `56×56px` (bấm để phóng to ảnh); chuyển form `Sửa` thành inline ngay trong chính card đang chọn; bổ sung badge chỉ số AI và nút `Chi tiết AI` (xổ gọn thông tin AI đã lưu hoặc kết quả vừa chạy).
+- **Kiểm chứng:** `BROWSERSLIST="defaults" npm --prefix apps/web run build` -> **PASS** (`tsc` 0 lỗi, `vite build` `✓ built in ...`).
+
+## 2026-12-12 — Thu gọn modal Quản lý minh chứng về chế độ Xem & Sửa, nối trực tiếp sang Tải lên bằng AI
+
+- **Phạm vi:** [ScoreReport.tsx](../apps/web/src/pages/student/ScoreReport.tsx) (cải tiến UX modal quản lý minh chứng theo tiêu chí, không đổi API/nghiệp vụ).
+- **Thay đổi thực tế:** Bỏ form thêm thủ công mặc định khỏi modal Quản lý minh chứng (chỉ hiện form khi bấm `Sửa` trên 1 minh chứng cụ thể); đổi nút `Thêm minh chứng` thành `Tải thêm bằng AI` để mở thẳng `BatchEvidenceUploadModal`.
+- **Kiểm chứng:** `BROWSERSLIST="defaults" npm --prefix apps/web run build` -> **PASS** (`tsc` 0 lỗi, `vite build` `✓ built in ...`).
+
+## 2026-12-12 — Tiền xử lý CLAHE, khử dấu đỏ và đọc lại dòng yếu cho OCR
+
+- **Phạm vi:** [vietnamese_ocr_engine.py](../apps/ai-service/src/vietnamese_ocr_engine.py).
+- **Thay đổi thực tế:**
+  - Tăng tương phản cục bộ (`CLAHE` trên kênh L của không gian LAB) trước khi RapidOCR phát hiện vùng chữ và phóng to ảnh nhỏ (`< 950px`).
+  - Với các dòng VietOCR có độ tin cậy `< 72%`, tự động cắt lại với vùng đệm rộng hơn + làm mờ mực đỏ con dấu (`_suppress_red_stamp_crop`) rồi đọc lại nếu độ tin cậy cải thiện.
+  - Chuẩn hóa Unicode NFC và loại bỏ dấu `?` / `~` / `|` lạc dính đầu chữ (`_clean_ocr_text_line`).
+- **Kiểm chứng:** Chạy `recognize_pil_image` + `OcrExtractorService` trên 5 ảnh thật trong `docs/Minh chứng Lọc/` -> tất cả đọc ổn định (`conf` 71.0%–87.1%, hết lỗi `?Sinh viên khoẻ` trên `Hội thao sv khoẻ.jpg`); khởi động lại AI Service trên cổng `8000`.
+
+## 2026-12-12 — Nâng cấp hiển thị Văn bản OCR trong Popup Chi tiết AI & OCR
+
+- **Phạm vi:** [BatchEvidenceUploadModal.tsx](../apps/web/src/components/student/BatchEvidenceUploadModal.tsx) (cải tiến UI xem văn bản OCR, không đổi API/nghiệp vụ).
+- **Thay đổi thực tế:** Thay hộp `<pre>` thô bằng danh sách từng dòng có đánh số (`max-h-56`), bổ sung nút **Sao chép** toàn bộ văn bản và nút **Dùng làm tên** khi rê chuột vào từng dòng OCR để gán nhanh làm Tên hoạt động.
+- **Kiểm chứng:** `BROWSERSLIST="defaults" npm --prefix apps/web run build` -> **PASS** (`tsc` 0 lỗi, `vite build` `✓ built in ...`).
+
+## 2026-12-12 — Tinh gọn layout card trong modal Tải lên hàng loạt AI
+
+- **Phạm vi:** [BatchEvidenceUploadModal.tsx](../apps/web/src/components/student/BatchEvidenceUploadModal.tsx) (cải tiến bố cục UI, không đổi API/nghiệp vụ).
+- **Thay đổi thực tế:** Gom STT, tên tệp, badge tin cậy AI, nút `Chi tiết AI & OCR` và nút Xóa lên thanh header riêng của mỗi card; đồng bộ chiều cao `h-9` cho toàn bộ input/select trên lưới 12 cột và đưa nhãn nguồn ngày (`OCR`/`EXIF`/`Tay`) lên cạnh label để các hàng thẳng nhau.
+- **Kiểm chứng:** `BROWSERSLIST="defaults" npm --prefix apps/web run build` -> **PASS** (`tsc` 0 lỗi, `vite build` `✓ built in ...`).
+
+## 2026-12-12 — Nâng cấp OCR tự xoay ảnh, bóc tên/ngày từ ảnh và Popup Chi tiết AI & OCR
+
+- **Phạm vi:** [vietnamese_ocr_engine.py](../apps/ai-service/src/vietnamese_ocr_engine.py), [ocr_extractor.py](../apps/ai-service/src/ocr_extractor.py), [BatchEvidenceUploadModal.tsx](../apps/web/src/components/student/BatchEvidenceUploadModal.tsx).
+- **Thay đổi thực tế:**
+  - **AI Service:** Tự phát hiện ảnh xoay ngang (`90°`/`270°`) qua tỷ lệ bounding box chữ để xoay lại trước khi nhận diện; mở rộng `_extract_activity_name` (hỗ trợ dòng sau `"Đã tham gia"`, `hội nghị/hội thảo/hội thao/workshop/talkshow`, tiếng Anh) và `_extract_date` (chấp nhận OCR dính chữ, mẫu chỉ có tháng/năm, lọc năm hợp lệ 2018–2030).
+  - **Frontend (`BatchEvidenceUploadModal.tsx`):** Không tự lấy tên tệp làm `Tên hoạt động` khi mới chọn file (thay bằng nút gợi ý tùy chọn `"Dùng tên tệp"`); hiện nguồn ngày (`Đọc từ giấy (OCR)` / `Đọc từ EXIF ảnh` / `Chưa đọc được ngày`); thêm nút **Chi tiết AI & OCR** mở popup hiển thị tiến trình 3 bước, chất lượng ảnh/dấu đỏ/chữ ký, Top-4 tiêu chí PhoBERT kèm `%` (bấm chọn mục trực tiếp), các trường bóc tách và toàn bộ `rawText` OCR đọc được.
+- **Kiểm chứng:** `BROWSERSLIST="defaults" npm --prefix apps/web run build` -> **PASS** (`tsc` 0 lỗi, `vite build` thành công); test Python `_extract_activity_name` & `_extract_date` trên 3 mẫu văn bản -> **PASS**.
+
 ## 2026-12-12 — Sửa lỗi TypeScript làm đỏ check Web Frontend CI
 
 - **Phạm vi:** [BatchEvidenceUploadModal.tsx](../apps/web/src/components/student/BatchEvidenceUploadModal.tsx), [tsconfig.json](../apps/web/tsconfig.json).

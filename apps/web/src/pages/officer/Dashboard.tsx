@@ -276,7 +276,7 @@ export const OfficerDashboard: React.FC = () => {
                     to={facultyListHref(termId)}
                   />
                   <StatCard
-                    label="Chưa nộp tự đánh giá"
+                    label="Chưa nộp phiếu"
                     value={summary.notSubmitted}
                     subtitle={percentage(summary.notSubmitted, total).toLocaleString('vi-VN') + '% sinh viên'}
                     icon={FileText}

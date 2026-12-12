@@ -6,8 +6,9 @@ import { useAuth } from '../../context/AuthContext';
 import { apiClient } from '../../lib/apiClient';
 import { getCriterionEvidencePolicy, type EvidenceRequirementPolicy } from '../../lib/criterionEvidencePolicy';
 import { Criterion, Evidence, EvidenceAiTestResult, RubricCategory, RubricPayload } from '../../types';
-import { Check, FilePlus2, FlaskConical, Printer, Save, Search, Trash2, X, BookOpen, Sparkles } from 'lucide-react';
+import { BarChart3, Check, Eye, FilePlus2, FileText, Printer, Save, ScanText, Search, Trash2, X, BookOpen, Sparkles, ZoomIn } from 'lucide-react';
 import { BatchEvidenceUploadModal } from '../../components/student/BatchEvidenceUploadModal';
+import { toast } from '../../components/ui/Toast';
 
 export { getCriterionEvidencePolicy, type EvidenceRequirementPolicy };
 
@@ -118,6 +119,8 @@ export const ScoreReport: React.FC = () => {
   const [showRegsModal, setShowRegsModal] = useState(false);
   const [regulations, setRegulations] = useState<any[]>([]);
   const [evidenceCriterion, setEvidenceCriterion] = useState<Criterion | null>(null);
+  const [expandedAiEvidenceId, setExpandedAiEvidenceId] = useState<string | null>(null);
+  const [previewEvidenceImage, setPreviewEvidenceImage] = useState<{ url: string; name: string } | null>(null);
   const [editingEvidence, setEditingEvidence] = useState<Evidence | null>(null);
   const [evidenceForm, setEvidenceForm] = useState({ declaredActivityName: '', description: '', declaredRole: 'PARTICIPANT', evidenceType: 'GIAY_XAC_NHAN', participationDate: new Date().toISOString().slice(0, 10) });
   const [evidenceFormFiles, setEvidenceFormFiles] = useState<File[]>([]);
@@ -390,14 +393,31 @@ export const ScoreReport: React.FC = () => {
   const removeEvidence = async (evidence: Evidence) => {
     if (!canWrite) return;
     if (!window.confirm(`Xóa hồ sơ “${evidence.declaredActivityName || 'Minh chứng'}”?`)) return;
-    try { await apiClient.deleteEvidenceDraft(evidence.id); clearAiTestResult(evidence.id); await load(true); setNotice('Đã xóa hồ sơ minh chứng.'); }
-    catch (error: any) { setLoadError(error.response?.data?.message || 'Không xóa được hồ sơ minh chứng.'); }
+    try {
+      await apiClient.deleteEvidenceDraft(evidence.id);
+      clearAiTestResult(evidence.id);
+      await load(true);
+      setNotice('Đã xóa hồ sơ minh chứng.');
+      toast.success('Đã xóa hồ sơ minh chứng.');
+    } catch (error: any) {
+      const msg = error.response?.data?.message || 'Không xóa được hồ sơ minh chứng.';
+      setLoadError(msg);
+      toast.error(msg);
+    }
   };
 
   const removeEvidenceFile = async (evidence: Evidence, fileId: string) => {
     if (!canWrite) return;
-    try { await apiClient.deleteEvidenceDraftFile(evidence.id, fileId); clearAiTestResult(evidence.id); await load(true); }
-    catch (error: any) { setLoadError(error.response?.data?.message || 'Không xóa được tệp minh chứng.'); }
+    try {
+      await apiClient.deleteEvidenceDraftFile(evidence.id, fileId);
+      clearAiTestResult(evidence.id);
+      await load(true);
+      toast.success('Đã xóa tệp minh chứng.');
+    } catch (error: any) {
+      const msg = error.response?.data?.message || 'Không xóa được tệp minh chứng.';
+      setLoadError(msg);
+      toast.error(msg);
+    }
   };
 
   const testEvidenceAi = async (evidence: Evidence) => {
@@ -539,89 +559,101 @@ export const ScoreReport: React.FC = () => {
                       <td className="border-r border-slate-100 px-3 py-3"><strong className="font-semibold text-slate-900">{criterion.name}</strong>{criterion.description && <p className="mt-1 whitespace-pre-line break-words text-[11px] leading-4 text-slate-500 sm:text-xs line-clamp-3" title={criterion.description}>{criterion.description}</p>}</td>
                       <td className="border-r border-slate-100 px-2 py-3 text-center font-semibold text-slate-700">{criterion.maxScore}</td>
                       <td className="border-r border-slate-100 px-2 py-3 text-center"><input aria-label={`Điểm tự đánh giá tiêu chí ${criterion.code}`} type="number" min="0" max={criterion.maxScore} step="0.5" value={draftScores[criterion.id] ?? ''} disabled={!canWrite} onChange={(event) => { dirtyScores.current = true; setDraftScores((current) => ({ ...current, [criterion.id]: event.target.value })); }} className="w-full min-w-0 rounded-lg border border-slate-200 bg-slate-50 px-1.5 py-1.5 text-center font-semibold focus:bg-white focus:border-[#1D6FC2] focus:outline-none disabled:bg-slate-100" />{(draftScores[criterion.id] ?? '').trim() !== '' && scoreValue(criterion) === null && <span className="mt-1 block text-[10px] text-rose-600">Vượt điểm tối đa</span>}</td>
-                      <td className="border-r border-slate-100 px-2 py-3">
+                      <td className="border-r border-slate-100 px-2.5 py-3">
                         {evidencePolicy.required ? (
                           <div className="space-y-1.5">
-                            <div className="flex flex-wrap items-center justify-between gap-1">
-                              <span className="inline-block rounded-md border border-blue-200 bg-blue-100 px-1.5 py-0.5 text-[10px] font-semibold text-blue-800">{evidencePolicy.badgeLabel}</span>
-                              <button
-                                type="button"
-                                disabled={!canWrite && criterionEvidences.length === 0}
-                                onClick={() => openEvidenceManager(criterion)}
-                                className="inline-flex items-center gap-1 rounded border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-800 hover:bg-blue-100 disabled:opacity-50"
-                              >
-                                <FilePlus2 className="h-3 w-3" />
-                                {criterionEvidences.length > 0 ? `Quản lý (${criterionEvidences.length})` : 'Thêm'}
-                              </button>
-                            </div>
+                            <span className="inline-block rounded-md border border-blue-200 bg-blue-100 px-1.5 py-0.5 text-[10px] font-semibold text-blue-800">{evidencePolicy.badgeLabel}</span>
+                            <button
+                              type="button"
+                              disabled={!canWrite && criterionEvidences.length === 0}
+                              onClick={() => openEvidenceManager(criterion)}
+                              className="inline-flex w-full items-center justify-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2 py-1.5 text-[11px] font-semibold text-blue-800 hover:bg-blue-100 disabled:opacity-50"
+                            >
+                              <FilePlus2 className="h-3.5 w-3.5" />
+                              {criterionEvidences.length > 0 ? `Quản lý (${criterionEvidences.length})` : 'Thêm'}
+                            </button>
                             {needsEvidenceReminder && <p className="rounded border border-amber-200 bg-amber-50 px-1.5 py-1 text-[9px] leading-3 text-amber-800">Cần nộp minh chứng hoặc có xác nhận hoạt động</p>}
                           </div>
                         ) : (
                           <div className="space-y-1">
-                            <div className="flex flex-wrap items-center justify-between gap-1">
-                              <span className={`inline-block rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${evidencePolicy.kind === 'AUTO_SYNC' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-slate-300 bg-slate-100 text-slate-700'}`}>{evidencePolicy.badgeLabel}</span>
-                              {criterionEvidences.length > 0 && (
-                                <button type="button" onClick={() => openEvidenceManager(criterion)} className="inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 hover:bg-slate-100">
-                                  <FilePlus2 className="h-3 w-3" />
-                                  ({criterionEvidences.length})
-                                </button>
-                              )}
-                            </div>
+                            <span className={`inline-block rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${evidencePolicy.kind === 'AUTO_SYNC' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-slate-300 bg-slate-100 text-slate-700'}`}>{evidencePolicy.badgeLabel}</span>
                             <p className="text-[9px] leading-3 text-slate-500">{evidencePolicy.hint}</p>
+                            {criterionEvidences.length > 0 && (
+                              <button type="button" onClick={() => openEvidenceManager(criterion)} className="inline-flex w-full items-center justify-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[10px] font-semibold text-slate-700 hover:bg-slate-100">
+                                <FilePlus2 className="h-3 w-3" />
+                                Quản lý ({criterionEvidences.length})
+                              </button>
+                            )}
                           </div>
                         )}
-                        {criterionEvidences.length > 0 && (
-                          <ul className="mt-1.5 space-y-1">
-                            {criterionEvidences.map((evidence) => (
-                              <li key={evidence.id}>
-                                <button
-                                  type="button"
-                                  onClick={() => openEvidenceManager(criterion)}
-                                  className="w-full rounded-md border border-slate-200 bg-slate-50/70 px-2 py-1.5 text-left transition-colors hover:border-blue-300 hover:bg-blue-50/40"
-                                >
-                                  <span className="line-clamp-2 block break-words text-[10px] font-semibold leading-3.5 text-slate-800" title={evidence.declaredActivityName || 'Hồ sơ minh chứng'}>
-                                    {evidence.declaredActivityName || 'Hồ sơ minh chứng'}
-                                  </span>
-                                  <span className="mt-1 flex flex-wrap items-center gap-1">
-                                    <span className={`inline-block rounded border px-1 py-0.5 text-[9px] font-semibold leading-none ${evidenceBadgeTone(evidence.status)}`}>
-                                      {evidenceStatusLabels[evidence.status] || evidence.status}
-                                    </span>
-                                    {Boolean(evidence.files?.length) && (
-                                      <span className="text-[9px] text-slate-500">{evidence.files?.length} tệp</span>
-                                    )}
-                                  </span>
-                                </button>
-                              </li>
-                            ))}
-                          </ul>
-                        )}
                       </td>
-                      <td className="border border-slate-300 px-1.5 py-2 text-[10px] leading-4">
+                      <td className="border-r border-slate-100 px-2 py-3 text-[11px] leading-4">
                         {assessment?.suggestedScore != null ? (
                           <div>
                             <strong className="text-blue-800 font-bold text-xs">{assessment.suggestedScore} / {criterion.maxScore} đ</strong>
-                            <span className="block text-[9px] text-slate-500 mt-0.5">Theo căn cứ đã xác minh</span>
+                            <span className="block text-[10px] text-slate-500 mt-0.5">Theo căn cứ đã xác minh</span>
                           </div>
                         ) : criterionEvidences.length ? (
-                          criterionEvidences.map((evidence) => {
-                            const suggestion = evidence.aiSuggestions?.find((item) => item.criterionId === criterion.id || item.criterion?.id === criterion.id) || evidence.aiSuggestions?.[0];
-                            const job = evidence.aiProcessingJobs?.[0];
-                            const testResult = aiTestResults[evidence.id];
-                            const testSuggestion = testResult?.suggestions.find((item) => item.criterionId === criterion.id);
-                            const ocr = testResult?.analysis.ocrExtraction;
-                            const documentChecks = testResult?.analysis.documentChecks ?? storedDocumentChecks(evidence);
-                            const codeStatus = ocr?.codeMatched ? 'khớp' : ocr?.codeMismatch ? 'không khớp · ĐỎ' : ocr?.studentCodeExtracted ? 'chưa đối chiếu' : 'không trích xuất được';
-                            const tierLabel = testResult?.analysis.tier === 'RED' ? 'ĐỎ' : testResult?.analysis.tier === 'GREEN' ? 'XANH' : testResult?.analysis.tier ? 'VÀNG' : '—';
-                            return (
-                              <div key={evidence.id} className="mb-2 break-words border-b border-slate-100 pb-1 last:border-0">
-                                <strong className="text-violet-800">{suggestion ? `Đề xuất ${suggestion.suggestedScore ?? '—'}đ` : job?.status === 'PROCESSING' || job?.status === 'QUEUED' ? 'Đang phân tích' : job?.status === 'UNAVAILABLE' || job?.status === 'FAILED' ? 'AI chưa khả dụng · cán bộ sẽ xử lý' : evidence.status === 'PROCESSING' ? 'Đang phân tích' : 'Chờ đối chiếu'}</strong>
-                                {suggestion?.reasoning && <p className="mt-1 line-clamp-3 text-slate-600">{suggestion.reasoning}</p>}
-                                {!testResult && documentChecks?.length ? <p className="mt-1 text-slate-600">Phân tích nhanh: {shortDocumentSummary(documentChecks)}.</p> : null}
-                                {evidence.status === 'DRAFT' && <button type="button" disabled={!canWrite || !evidence.files?.length || aiTestingEvidenceId !== null} onClick={() => void testEvidenceAi(evidence)} className="mt-1 inline-flex items-center gap-1 rounded border border-violet-200 bg-violet-50 px-1.5 py-1 font-semibold text-violet-800 disabled:opacity-50"><FlaskConical className="h-3 w-3" />{aiTestingEvidenceId === evidence.id ? 'Đang thử…' : 'Thử AI'}</button>}
-                                {testResult && <div className="mt-1 rounded bg-violet-50 p-1.5 text-slate-700"><strong className="text-violet-900">Kết quả chạy thử · không lưu · {tierLabel}</strong>{testSuggestion && <p>Điểm gợi ý: {testSuggestion.suggestedScore ?? '—'}/{criterion.maxScore} · tin cậy {testSuggestion.confidenceScore == null ? '—' : `${Math.round(testSuggestion.confidenceScore * 100)}%`}</p>}<p>OCR: {ocr?.available ? `đã chạy · khớp tên ${Math.round(ocr.nameMatchRatio ?? 0)}% · MSSV ${codeStatus}` : ocr?.errorDetails || 'không khả dụng'}</p><p>Chất lượng tệp: {testResult.analysis.qualityCheck?.qualityScore ?? '—'}/100 (ngưỡng {testResult.analysis.qualityCheck?.qualityThreshold ?? 70}) · {testResult.analysis.qualityCheck?.passed ? 'đạt' : 'cần xem lại'} · kiểm tra chỉnh sửa: {testResult.analysis.forensicCheck ? (testResult.analysis.forensicCheck.isTampered ? 'có tín hiệu ELA' : 'không thấy tín hiệu ELA') : 'chưa chạy do chất lượng tệp'}</p><p className="mt-1 line-clamp-3">{testSuggestion?.reasoning || testResult.analysis.recommendation}</p>{ocr?.rawText && <details className="mt-1"><summary className="cursor-pointer font-semibold">Xem nội dung OCR</summary><p className="mt-1 whitespace-pre-wrap break-words">{ocr.rawText.slice(0, 1000)}</p></details>}</div>}
-                              </div>
-                            );
-                          })
+                          <div className="space-y-1.5">
+                            {criterionEvidences.map((evidence, evIdx) => {
+                              const suggestion = evidence.aiSuggestions?.find((item) => item.criterionId === criterion.id || item.criterion?.id === criterion.id) || evidence.aiSuggestions?.[0];
+                              const storedOcr = (evidence as any).ocrResults?.[0];
+                              const job = evidence.aiProcessingJobs?.[0];
+                              const testResult = aiTestResults[evidence.id];
+                              const testSuggestion = testResult?.suggestions.find((item) => item.criterionId === criterion.id);
+                              const hasAiData = Boolean(testResult || suggestion || storedOcr);
+                              const confPct = testSuggestion?.confidenceScore != null
+                                ? Math.round(testSuggestion.confidenceScore * 100)
+                                : suggestion?.confidenceScore != null
+                                ? Math.round(suggestion.confidenceScore * 100)
+                                : testResult?.analysis.aiConfidenceScore != null
+                                ? Math.round(testResult.analysis.aiConfidenceScore)
+                                : null;
+                              const scoreVal = testSuggestion?.suggestedScore ?? suggestion?.suggestedScore ?? null;
+                              const isBusy = aiTestingEvidenceId === evidence.id || job?.status === 'PROCESSING' || job?.status === 'QUEUED' || evidence.status === 'PROCESSING';
+
+                              return (
+                                <div key={evidence.id} className="rounded-md border border-slate-100 bg-slate-50/70 px-2 py-1.5">
+                                  <div className="flex items-center justify-between gap-1">
+                                    <span className="font-semibold text-slate-700 truncate">
+                                      {criterionEvidences.length > 1 ? `#${evIdx + 1} · ` : ''}
+                                      {scoreVal != null
+                                        ? `Gợi ý ${scoreVal}đ`
+                                        : confPct != null
+                                        ? `Tin cậy ${confPct}%`
+                                        : isBusy
+                                        ? 'Đang phân tích…'
+                                        : 'Chưa phân tích'}
+                                    </span>
+                                  </div>
+                                  <div className="mt-1">
+                                    {hasAiData ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => setExpandedAiEvidenceId(evidence.id)}
+                                        className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#1D6FC2] hover:underline"
+                                      >
+                                        <Eye className="h-3 w-3" />
+                                        Chi tiết AI
+                                      </button>
+                                    ) : evidence.status === 'DRAFT' && Boolean(evidence.files?.length) ? (
+                                      <button
+                                        type="button"
+                                        disabled={!canWrite || aiTestingEvidenceId !== null}
+                                        onClick={() => {
+                                          void testEvidenceAi(evidence).then(() => setExpandedAiEvidenceId(evidence.id));
+                                        }}
+                                        className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#1D6FC2] hover:underline disabled:opacity-50"
+                                      >
+                                        <Sparkles className="h-3 w-3" />
+                                        {aiTestingEvidenceId === evidence.id ? 'Đang phân tích…' : 'Phân tích'}
+                                      </button>
+                                    ) : null}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
                         ) : (
                           <span className="text-slate-400">Chưa có căn cứ</span>
                         )}
@@ -661,79 +693,515 @@ export const ScoreReport: React.FC = () => {
               <p className="italic text-[10px]">(Ký và đóng dấu)</p>
             </div>
           </div>
-          {evidenceCriterion && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-3 sm:p-6 print:hidden" role="dialog" aria-modal="true" aria-labelledby="evidence-modal-title" onMouseDown={(event) => { if (event.target === event.currentTarget) setEvidenceCriterion(null); }}>
-            <section className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white shadow-2xl">
-              <header className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-slate-200 bg-white p-4 sm:p-5"><div><p className="text-xs font-semibold uppercase tracking-wide text-blue-700">Tiêu chí {evidenceCriterion.code} · tối đa {evidenceCriterion.maxScore} điểm</p><h2 id="evidence-modal-title" className="mt-1 text-lg font-bold text-slate-900">Quản lý minh chứng</h2><p className="mt-1 text-sm text-slate-600">{evidenceCriterion.name}</p>{evidenceCriterion.description && <p className="mt-2 rounded-lg bg-slate-50 p-2 text-xs leading-5 text-slate-700"><strong>Điều kiện hợp lệ theo rubric:</strong> {evidenceCriterion.description}</p>}</div><button type="button" aria-label="Đóng popup" onClick={() => { setEvidenceCriterion(null); setEditingEvidence(null); }} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"><X className="h-5 w-5" /></button></header>
-              <div className="space-y-5 p-4 sm:p-5">
-                {(!canWrite || access.error) && <StudentAssessmentNotice access={access} termId={effectiveTermId} />}
-                <p className="rounded-lg border border-blue-100 bg-blue-50/70 p-3 text-xs leading-5 text-blue-900">Tải lên ảnh chụp hoặc PDF rõ nét của giấy chứng nhận/xác nhận (tối đa 8 MB mỗi tệp). Cán bộ Khoa sẽ đối chiếu và chốt điểm chính thức sau khi bạn nộp phiếu.</p>
-                <div className="space-y-2"><div className="flex items-center justify-between gap-2"><h3 className="text-sm font-bold text-slate-800">Danh sách minh chứng ({evidenceFor(evidenceCriterion).length})</h3><button type="button" disabled={!canWrite} onClick={() => { setEditingEvidence(null); setEvidenceForm({ declaredActivityName: '', description: '', declaredRole: 'PARTICIPANT', evidenceType: 'GIAY_XAC_NHAN', participationDate: new Date().toISOString().slice(0, 10) }); setEvidenceFormFiles([]); }} className="inline-flex items-center gap-1 rounded-lg bg-blue-700 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"><FilePlus2 className="h-4 w-4" />Thêm minh chứng</button></div>
-                  {evidenceFor(evidenceCriterion).length ? evidenceFor(evidenceCriterion).map((evidence, index) => {
-                    const testResult = aiTestResults[evidence.id];
-                    const testSuggestion = testResult?.suggestions.find((item) => item.criterionId === evidenceCriterion.id);
-                    const ocr = testResult?.analysis.ocrExtraction;
-                    const documentChecks = testResult?.analysis.documentChecks ?? storedDocumentChecks(evidence);
-                    const codeStatus = ocr?.codeMatched ? 'khớp' : ocr?.codeMismatch ? 'không khớp · ĐỎ' : ocr?.studentCodeExtracted ? 'chưa đối chiếu' : 'không trích xuất được';
-                    return <article key={evidence.id} className="rounded-xl border border-slate-200 p-3"><div className="flex flex-wrap items-start justify-between gap-2"><div><h4 className="font-semibold text-slate-900">Minh chứng {index + 1}: {evidence.declaredActivityName || 'Chưa đặt tên'}</h4><p className="mt-1 text-xs text-slate-500">{evidenceStatusLabels[evidence.status] || evidence.status} · {evidence.evidenceType} · {evidence.participationDate ? new Date(evidence.participationDate).toLocaleDateString('vi-VN') : 'Chưa có ngày'}</p>{evidence.description && <p className="mt-2 whitespace-pre-line text-sm text-slate-700">{evidence.description}</p>}</div><div className="flex flex-wrap gap-1"><button type="button" disabled={!canWrite || evidence.status === 'APPROVED'} onClick={() => editEvidence(evidence)} className="rounded-md border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-700 disabled:opacity-40">Sửa</button><button type="button" disabled={!canWrite || evidence.status === 'APPROVED'} onClick={() => void removeEvidence(evidence)} className="rounded-md border border-rose-200 px-2.5 py-1.5 text-xs font-semibold text-rose-700 disabled:opacity-40"><Trash2 className="h-3.5 w-3.5" /></button>{evidence.status === 'DRAFT' && <button type="button" disabled={!canWrite || !evidence.files?.length || aiTestingEvidenceId !== null} onClick={() => void testEvidenceAi(evidence)} className="inline-flex items-center gap-1 rounded-md border border-violet-200 bg-violet-50 px-2.5 py-1.5 text-xs font-semibold text-violet-800 disabled:opacity-40"><FlaskConical className="h-3.5 w-3.5" />{aiTestingEvidenceId === evidence.id ? 'Đang thử…' : 'Thử AI'}</button>}</div></div>
-                    {evidence.files?.length > 0 && <ul className="mt-2 space-y-2">{evidence.files.map((file) => {
-                      const isSigned = file.signedUrlAvailable !== false && !file.fileUrl.startsWith('evidence/');
-                      const isImage = Boolean(file.fileType?.startsWith('image/') || /\.(png|jpe?g|webp|gif|svg)(\?|$)/i.test(file.fileName || ''));
-                      return <li key={file.id} className="space-y-1.5 rounded-lg bg-slate-50 px-2.5 py-2 text-xs">
-                        <div className="flex min-w-0 items-center justify-between gap-2">
-                          <div className="flex min-w-0 items-center gap-1.5">
-                            {isSigned ? (
-                              <a href={file.fileUrl} target="_blank" rel="noreferrer" className="min-w-0 truncate font-medium text-blue-700 hover:underline">{file.fileName || 'Tệp minh chứng'}</a>
-                            ) : (
-                              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                                <span className="truncate font-medium text-slate-700" title={file.fileUrl}>{file.fileName || 'Tệp minh chứng'}</span>
-                                <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">Đã lưu, chưa có liên kết xem</span>
-                                <button type="button" onClick={() => void load(true)} className="shrink-0 text-[10px] font-semibold text-blue-700 hover:underline">Tải lại</button>
-                              </div>
-                            )}
-                          </div>
-                          <div className="flex shrink-0 items-center gap-2">
-                            <span className="text-slate-500">{file.fileSize ? `${(file.fileSize / 1024 / 1024).toFixed(2)} MB` : file.fileType}</span>
-                            {canWrite && evidence.status !== 'APPROVED' && <button type="button" onClick={() => void removeEvidenceFile(evidence, file.id)} className="shrink-0 text-rose-700" aria-label="Xóa tệp"><X className="h-4 w-4" /></button>}
-                          </div>
-                        </div>
-                        {isSigned && isImage && (
-                          <a href={file.fileUrl} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-md border border-slate-200 bg-white">
-                            <img src={file.fileUrl} alt={file.fileName || 'Ảnh minh chứng'} className="max-h-56 w-full object-contain" loading="lazy" />
-                          </a>
-                        )}
-                      </li>;
-                    })}</ul>}
-                    {testResult && <div role="status" className="mt-3 rounded-lg border border-violet-200 bg-violet-50 p-3 text-xs leading-5 text-slate-800">
-                      <strong className="text-violet-900">Kết quả AI thử nghiệm · không lưu</strong>
-                      <p>Độ tin cậy OCR/phân tích: {testResult.analysis.aiConfidenceScore ?? '—'}/100 · {testResult.analysis.tier || 'Chưa phân loại'} · {testResult.analysis.pipelineMode || 'AI pipeline'}</p>
-                      <p>Điều kiện rubric tìm thấy: {testResult.analysis.criterionAssessment?.matchScore == null ? 'chưa xác định' : `${testResult.analysis.criterionAssessment.matchScore}%`} · trạng thái {criterionMatchLabels[testResult.analysis.criterionAssessment?.status || ''] || 'chưa đánh giá'} · ngưỡng gợi ý 0 điểm {testResult.analysis.criterionAssessment?.threshold ?? 60}%</p>
-                      {testSuggestion && <p>AI gợi ý {testSuggestion.suggestedScore == null ? 'chờ xác minh' : `${testSuggestion.suggestedScore}/${evidenceCriterion.maxScore} điểm`} · tin cậy xử lý {testSuggestion.confidenceScore == null ? '—' : `${Math.round(testSuggestion.confidenceScore * 100)}%`}</p>}
-                      <p>OCR: {ocr?.available ? `đã chạy · khớp tên ${Math.round(ocr.nameMatchRatio ?? 0)}% · MSSV ${codeStatus}` : ocr?.errorDetails || 'không khả dụng'}</p>
-                      <p>Chất lượng tệp: {testResult.analysis.qualityCheck?.qualityScore ?? '—'}/100 (ngưỡng {testResult.analysis.qualityCheck?.qualityThreshold ?? 70}) · {testResult.analysis.qualityCheck?.passed ? 'đạt' : 'cần xem lại'} · ELA: {testResult.analysis.forensicCheck ? (testResult.analysis.forensicCheck.isTampered ? 'có tín hiệu bất thường' : 'không thấy tín hiệu') : 'chưa chạy do chất lượng tệp'}</p>
-                      <p>Độ nét (Laplacian): {testResult.analysis.qualityCheck?.blurScore ?? '—'} · độ sáng: {testResult.analysis.qualityCheck?.brightness ?? '—'}{testResult.analysis.qualityCheck?.skewAngle != null ? ` · góc nghiêng ${testResult.analysis.qualityCheck.skewAngle}°` : ''}</p>
-                      {documentChecks?.length ? <section className="rounded border border-violet-100 bg-white p-2"><strong>Checklist phân tích A–Z</strong><ul className="mt-1 space-y-1">{documentChecks.map((check) => <li key={check.key}><strong>{check.label}: {documentCheckStatusLabels[check.status] || check.status}.</strong> {check.details}</li>)}</ul></section> : null}
-                      {testResult.analysis.documentMarks && <p>Chữ ký: {testResult.analysis.documentMarks.signatureEvidence} Dấu: {testResult.analysis.documentMarks.sealEvidence}</p>}
-                      {testResult.analysis.webVerification?.articleUrl && <p>Nguồn công khai: <a className="text-blue-700 underline" href={testResult.analysis.webVerification.articleUrl} target="_blank" rel="noreferrer">{testResult.analysis.webVerification.articleTitle || testResult.analysis.webVerification.articleUrl}</a></p>}
-                      {testResult.analysis.forensicCheck && <details><summary className="cursor-pointer font-semibold">Xem dấu vân tay kỹ thuật</summary><p className="mt-1 break-all">SHA-256: {testResult.analysis.forensicCheck.sha256 || '—'}</p><p className="break-all">pHash: {testResult.analysis.forensicCheck.pHash || '—'} · ELA: {testResult.analysis.forensicCheck.elaAnomalyScore ?? '—'}</p><p>Hash hiện chưa được đối chiếu với kho hồ sơ để kết luận trùng lặp.</p></details>}
-                      {!!testResult.analysis.criterionAssessment?.matchedRequirements?.length && <p>Đã thấy: {testResult.analysis.criterionAssessment.matchedRequirements.join('; ')}</p>}
-                      {!!testResult.analysis.criterionAssessment?.missingRequirements?.length && <p>Chưa thấy: {testResult.analysis.criterionAssessment.missingRequirements.join('; ')}</p>}
-                      <p>{testResult.analysis.criterionAssessment?.reason || testSuggestion?.reasoning || testResult.analysis.recommendation}</p>
-                      {ocr?.rawText && <details><summary className="cursor-pointer font-semibold">Xem nội dung OCR</summary><p className="mt-1 whitespace-pre-wrap break-words">{ocr.rawText.slice(0, 2000)}</p></details>}
-                    </div>}
-                  </article>; }) : <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-500">Chưa có minh chứng cho tiêu chí này.</p>}
+          {evidenceCriterion && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-3 sm:p-6 print:hidden" role="dialog" aria-modal="true" aria-labelledby="evidence-modal-title" onMouseDown={(event) => { if (event.target === event.currentTarget) { setEvidenceCriterion(null); setEditingEvidence(null); setExpandedAiEvidenceId(null); } }}>
+            <section className="max-h-[90vh] w-full max-w-3xl flex flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+              <header className="flex items-start justify-between gap-4 border-b border-slate-200 bg-slate-50/70 px-4 py-3.5 sm:px-5">
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-blue-700">Tiêu chí {evidenceCriterion.code} · tối đa {evidenceCriterion.maxScore} điểm</p>
+                  <h2 id="evidence-modal-title" className="mt-0.5 text-base font-bold text-slate-900">Quản lý minh chứng</h2>
+                  <p className="mt-0.5 text-xs text-slate-600 line-clamp-2" title={evidenceCriterion.description || evidenceCriterion.name}>{evidenceCriterion.name}</p>
                 </div>
-                <form className="space-y-3 rounded-xl border border-blue-200 bg-blue-50/40 p-3 sm:p-4" onSubmit={(event) => { event.preventDefault(); void saveEvidenceDraft(); }}><fieldset disabled={!canWrite || evidenceBusy} className="space-y-3">
-                  <div className="flex items-center justify-between"><h3 className="text-sm font-bold text-slate-900">{editingEvidence ? 'Chỉnh sửa hồ sơ' : 'Thêm hồ sơ minh chứng'}</h3>{editingEvidence && <button type="button" onClick={() => { setEditingEvidence(null); setEvidenceFormFiles([]); }} className="text-xs font-semibold text-slate-600">Hủy sửa</button>}</div>
-                  <div className="grid gap-3 sm:grid-cols-2"><label className="text-xs font-semibold text-slate-700">Tên hoạt động / thành tích<input required value={evidenceForm.declaredActivityName} onChange={(event) => setEvidenceForm((current) => ({ ...current, declaredActivityName: event.target.value }))} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" placeholder="Ví dụ: Ngày Chủ nhật xanh" /></label><label className="text-xs font-semibold text-slate-700">Ngày tham gia<input type="date" value={evidenceForm.participationDate} onChange={(event) => setEvidenceForm((current) => ({ ...current, participationDate: event.target.value }))} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" /></label><label className="text-xs font-semibold text-slate-700">Vai trò<select value={evidenceForm.declaredRole} onChange={(event) => setEvidenceForm((current) => ({ ...current, declaredRole: event.target.value }))} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"><option value="PARTICIPANT">Người tham gia</option><option value="ORGANIZER">Ban tổ chức / tình nguyện viên</option><option value="CHEERLEADER">Cổ vũ</option></select></label><label className="text-xs font-semibold text-slate-700">Loại minh chứng<select value={evidenceForm.evidenceType} onChange={(event) => setEvidenceForm((current) => ({ ...current, evidenceType: event.target.value }))} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"><option value="GIAY_KHEN">Giấy khen / Giấy chứng nhận</option><option value="GIAY_XAC_NHAN">Giấy xác nhận có đóng dấu</option><option value="GIAY_HIEN_MAU">Giấy chứng nhận hiến máu</option><option value="VE_CHECKIN">Vé điện tử / check-in QR</option><option value="ANH_SU_KIEN">Ảnh chụp tham gia sự kiện</option><option value="OTHER">Minh chứng khác</option></select></label></div>
-                  <label className="block text-xs font-semibold text-slate-700">Mô tả / căn cứ<textarea rows={3} value={evidenceForm.description} onChange={(event) => setEvidenceForm((current) => ({ ...current, description: event.target.value }))} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" placeholder="Mô tả nội dung, đơn vị xác nhận hoặc thông tin cần đối chiếu" /></label>
-                  <label className="block text-xs font-semibold text-slate-700">Tệp minh chứng (có thể chọn nhiều tệp)<input type="file" multiple accept="image/*,application/pdf" capture="environment" onChange={(event) => setEvidenceFormFiles(Array.from(event.target.files || []))} className="mt-1 block w-full rounded-lg border border-slate-300 bg-white p-2 text-xs file:mr-2 file:rounded file:border-0 file:bg-blue-50 file:px-3 file:py-2 file:font-semibold file:text-blue-700" /><span className="mt-1 block font-normal text-slate-500">Ảnh/PDF, tối đa 8 MB mỗi tệp; trên điện thoại có thể chụp ảnh trực tiếp.</span></label>
-                  {evidenceFormFiles.length > 0 && <p className="text-xs text-blue-800">Tệp mới: {evidenceFormFiles.map((file) => file.name).join(', ')}</p>}
-                  <button type="submit" disabled={evidenceBusy} className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{evidenceBusy ? 'Đang lưu…' : 'Lưu hồ sơ nháp'}</button>
-                </fieldset></form>
-                <p className="text-xs leading-5 text-slate-500">Hồ sơ nháp được lưu thật vào hệ thống. Khi bấm Nộp phiếu, các hồ sơ có tệp sẽ chuyển sang xử lý AI và hàng đợi cán bộ.</p>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button type="button" disabled={!canWrite} onClick={() => { setEvidenceCriterion(null); setEditingEvidence(null); setExpandedAiEvidenceId(null); setShowBatchModal(true); }} className="inline-flex items-center gap-1.5 rounded-lg bg-[#1D6FC2] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#175A9E] disabled:opacity-50"><FilePlus2 className="h-3.5 w-3.5" />Tải thêm bằng AI</button>
+                  <button type="button" aria-label="Đóng popup" onClick={() => { setEvidenceCriterion(null); setEditingEvidence(null); setExpandedAiEvidenceId(null); }} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-200/70"><X className="h-5 w-5" /></button>
+                </div>
+              </header>
+              <div className="flex-1 overflow-y-auto space-y-2.5 p-4 sm:p-5">
+                {(!canWrite || access.error) && <StudentAssessmentNotice access={access} termId={effectiveTermId} />}
+                <div className="flex items-center justify-between text-xs text-slate-500 pb-1">
+                  <span>Danh sách minh chứng ({evidenceFor(evidenceCriterion).length})</span>
+                  <span>Bấm vào ảnh để phóng to · Bấm Sửa để chỉnh trực tiếp</span>
+                </div>
+                {evidenceFor(evidenceCriterion).length ? evidenceFor(evidenceCriterion).map((evidence, index) => {
+                  const testResult = aiTestResults[evidence.id];
+                  const testSuggestion = testResult?.suggestions.find((item) => item.criterionId === evidenceCriterion.id);
+                  const storedSuggestion = evidence.aiSuggestions?.find((item) => item.criterionId === evidenceCriterion.id || item.criterion?.id === evidenceCriterion.id) || evidence.aiSuggestions?.[0];
+                  const ocr = testResult?.analysis.ocrExtraction;
+                  const storedOcr = (evidence as any).ocrResults?.[0];
+                  const hasAiInfo = Boolean(testResult || storedSuggestion || storedOcr);
+                  const isExpandedAi = expandedAiEvidenceId === evidence.id;
+                  const isEditingThis = editingEvidence?.id === evidence.id;
+                  const documentChecks = testResult?.analysis.documentChecks ?? storedDocumentChecks(evidence);
+                  const codeStatus = ocr?.codeMatched ? 'khớp' : ocr?.codeMismatch ? 'không khớp · ĐỎ' : ocr?.studentCodeExtracted ? 'chưa đối chiếu' : 'không trích xuất được';
+                  const firstFile = evidence.files?.[0];
+                  const firstIsSigned = firstFile && firstFile.signedUrlAvailable !== false && !firstFile.fileUrl.startsWith('evidence/');
+                  const firstIsImage = Boolean(firstFile && (firstFile.fileType?.startsWith('image/') || /\.(png|jpe?g|webp|gif|svg)(\?|$)/i.test(firstFile.fileName || '')));
+                  const aiConfPct = testSuggestion?.confidenceScore != null
+                    ? Math.round(testSuggestion.confidenceScore * 100)
+                    : storedSuggestion?.confidenceScore != null
+                    ? Math.round(storedSuggestion.confidenceScore * 100)
+                    : testResult?.analysis.aiConfidenceScore != null
+                    ? Math.round(testResult.analysis.aiConfidenceScore)
+                    : null;
+
+                  return (
+                    <article key={evidence.id} className={`rounded-xl border transition ${isEditingThis ? 'border-blue-300 bg-blue-50/20' : 'border-slate-200 bg-white'} p-3`}>
+                      <div className="flex items-start gap-3">
+                        {/* Thumbnail gọn 56x56 */}
+                        <div className="shrink-0">
+                          {firstFile && firstIsSigned && firstIsImage ? (
+                            <button
+                              type="button"
+                              onClick={() => setPreviewEvidenceImage({ url: firstFile.fileUrl, name: firstFile.fileName || evidence.declaredActivityName || 'Minh chứng' })}
+                              title="Bấm để phóng to ảnh"
+                              className="group relative h-14 w-14 overflow-hidden rounded-lg border border-slate-200 bg-slate-100 cursor-zoom-in"
+                            >
+                              <img src={firstFile.fileUrl} alt={firstFile.fileName || 'Ảnh minh chứng'} className="h-full w-full object-cover" loading="lazy" />
+                              <span className="absolute inset-0 flex items-center justify-center bg-slate-950/35 opacity-0 transition-opacity group-hover:opacity-100">
+                                <ZoomIn className="h-4 w-4 text-white" />
+                              </span>
+                            </button>
+                          ) : (
+                            <div className="flex h-14 w-14 flex-col items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-[10px] font-semibold text-slate-500">
+                              <span>{evidence.files?.length ? `${evidence.files.length} tệp` : '0 tệp'}</span>
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Thông tin gọn */}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div className="min-w-0 flex-1">
+                              <h4 className="truncate text-sm font-semibold text-slate-900" title={evidence.declaredActivityName || 'Chưa đặt tên'}>
+                                #{index + 1} · {evidence.declaredActivityName || 'Chưa đặt tên'}
+                              </h4>
+                              <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+                                <span className={`inline-block rounded border px-1.5 py-0.5 text-[10px] font-semibold leading-none ${evidenceBadgeTone(evidence.status)}`}>
+                                  {evidenceStatusLabels[evidence.status] || evidence.status}
+                                </span>
+                                <span>· {evidence.evidenceType}</span>
+                                <span>· {evidence.participationDate ? new Date(evidence.participationDate).toLocaleDateString('vi-VN') : 'Chưa có ngày'}</span>
+                                {aiConfPct != null && (
+                                  <span className="rounded bg-violet-50 border border-violet-200 px-1.5 py-0.5 text-[10px] font-semibold text-violet-700 leading-none">
+                                    AI {aiConfPct}%
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+
+                            {/* Nút thao tác gọn */}
+                            <div className="flex flex-wrap items-center gap-1 shrink-0">
+                              {hasAiInfo && (
+                                <button
+                                  type="button"
+                                  onClick={() => setExpandedAiEvidenceId(evidence.id)}
+                                  className="inline-flex items-center gap-1 rounded-md border border-violet-200 bg-violet-50 px-2 py-1 text-[11px] font-semibold text-violet-800 hover:bg-violet-100 transition"
+                                >
+                                  <Eye className="h-3 w-3" />
+                                  Chi tiết AI
+                                </button>
+                              )}
+                              {evidence.status === 'DRAFT' && (
+                                <button
+                                  type="button"
+                                  disabled={!canWrite || !evidence.files?.length || aiTestingEvidenceId !== null}
+                                  onClick={() => { void testEvidenceAi(evidence).then(() => setExpandedAiEvidenceId(evidence.id)); }}
+                                  className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                                >
+                                  <Sparkles className="h-3 w-3 text-[#1D6FC2]" />
+                                  {aiTestingEvidenceId === evidence.id ? 'Đang phân tích…' : hasAiInfo ? 'Phân tích lại' : 'Phân tích'}
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                disabled={!canWrite || evidence.status === 'APPROVED'}
+                                onClick={() => {
+                                  if (isEditingThis) {
+                                    setEditingEvidence(null);
+                                    setEvidenceFormFiles([]);
+                                  } else {
+                                    editEvidence(evidence);
+                                  }
+                                }}
+                                className={`rounded-md border px-2 py-1 text-[11px] font-semibold disabled:opacity-40 ${
+                                  isEditingThis ? 'border-blue-300 bg-blue-100 text-blue-900' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                                }`}
+                              >
+                                {isEditingThis ? 'Đóng sửa' : 'Sửa'}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={!canWrite || evidence.status === 'APPROVED'}
+                                onClick={() => void removeEvidence(evidence)}
+                                className="rounded-md border border-rose-200 bg-white p-1 text-rose-700 hover:bg-rose-50 disabled:opacity-40"
+                                title="Xóa minh chứng"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </div>
+
+                          {/* Danh sách tệp đính kèm dạng pill nhỏ */}
+                          {evidence.files?.length > 0 && (
+                            <div className="mt-2 flex flex-wrap gap-1.5">
+                              {evidence.files.map((file) => {
+                                const isSigned = file.signedUrlAvailable !== false && !file.fileUrl.startsWith('evidence/');
+                                const isImage = Boolean(file.fileType?.startsWith('image/') || /\.(png|jpe?g|webp|gif|svg)(\?|$)/i.test(file.fileName || ''));
+                                return (
+                                  <div key={file.id} className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px]">
+                                    {isSigned ? (
+                                      isImage ? (
+                                        <button
+                                          type="button"
+                                          onClick={() => setPreviewEvidenceImage({ url: file.fileUrl, name: file.fileName || 'Ảnh minh chứng' })}
+                                          className="max-w-[180px] truncate font-medium text-blue-700 hover:underline"
+                                        >
+                                          {file.fileName || 'Tệp minh chứng'}
+                                        </button>
+                                      ) : (
+                                        <a href={file.fileUrl} target="_blank" rel="noreferrer" className="max-w-[180px] truncate font-medium text-blue-700 hover:underline">
+                                          {file.fileName || 'Tệp minh chứng'}
+                                        </a>
+                                      )
+                                    ) : (
+                                      <span className="max-w-[180px] truncate text-slate-600">{file.fileName || 'Tệp minh chứng'}</span>
+                                    )}
+                                    {file.fileSize ? <span className="text-[10px] text-slate-400">{(file.fileSize / 1024 / 1024).toFixed(1)}MB</span> : null}
+                                    {canWrite && evidence.status !== 'APPROVED' && (
+                                      <button type="button" onClick={() => void removeEvidenceFile(evidence, file.id)} className="text-rose-600 hover:text-rose-800" aria-label="Xóa tệp">
+                                        <X className="h-3 w-3" />
+                                      </button>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Form sửa inline ngay trong card đang chọn */}
+                      {isEditingThis && (
+                        <form className="mt-3 space-y-2.5 rounded-lg border border-blue-200 bg-white p-3" onSubmit={(event) => { event.preventDefault(); void saveEvidenceDraft(); }}>
+                          <fieldset disabled={!canWrite || evidenceBusy} className="space-y-2.5">
+                            <div className="grid gap-2.5 sm:grid-cols-2">
+                              <label className="text-[11px] font-semibold text-slate-700">
+                                Tên hoạt động / thành tích
+                                <input required value={evidenceForm.declaredActivityName} onChange={(event) => setEvidenceForm((current) => ({ ...current, declaredActivityName: event.target.value }))} className="mt-1 h-8 w-full rounded-md border border-slate-300 bg-white px-2.5 text-xs" />
+                              </label>
+                              <label className="text-[11px] font-semibold text-slate-700">
+                                Ngày tham gia
+                                <input type="date" value={evidenceForm.participationDate} onChange={(event) => setEvidenceForm((current) => ({ ...current, participationDate: event.target.value }))} className="mt-1 h-8 w-full rounded-md border border-slate-300 bg-white px-2.5 text-xs" />
+                              </label>
+                              <label className="text-[11px] font-semibold text-slate-700">
+                                Vai trò
+                                <select value={evidenceForm.declaredRole} onChange={(event) => setEvidenceForm((current) => ({ ...current, declaredRole: event.target.value }))} className="mt-1 h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs">
+                                  <option value="PARTICIPANT">Người tham gia</option>
+                                  <option value="ORGANIZER">Ban tổ chức / TNV</option>
+                                  <option value="CHEERLEADER">Cổ vũ</option>
+                                </select>
+                              </label>
+                              <label className="text-[11px] font-semibold text-slate-700">
+                                Loại minh chứng
+                                <select value={evidenceForm.evidenceType} onChange={(event) => setEvidenceForm((current) => ({ ...current, evidenceType: event.target.value }))} className="mt-1 h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs">
+                                  <option value="GIAY_KHEN">Giấy khen / Giấy chứng nhận</option>
+                                  <option value="GIAY_XAC_NHAN">Giấy xác nhận có đóng dấu</option>
+                                  <option value="GIAY_HIEN_MAU">Giấy chứng nhận hiến máu</option>
+                                  <option value="VE_CHECKIN">Vé điện tử / check-in QR</option>
+                                  <option value="ANH_SU_KIEN">Ảnh chụp tham gia sự kiện</option>
+                                  <option value="OTHER">Minh chứng khác</option>
+                                </select>
+                              </label>
+                            </div>
+                            <label className="block text-[11px] font-semibold text-slate-700">
+                              Mô tả / căn cứ
+                              <textarea rows={2} value={evidenceForm.description} onChange={(event) => setEvidenceForm((current) => ({ ...current, description: event.target.value }))} className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs" placeholder="Mô tả thêm nếu cần..." />
+                            </label>
+                            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                              <label className="text-[11px] font-semibold text-slate-600">
+                                <span className="mr-2">Bổ sung tệp:</span>
+                                <input type="file" multiple accept="image/*,application/pdf" onChange={(event) => setEvidenceFormFiles(Array.from(event.target.files || []))} className="text-[11px]" />
+                              </label>
+                              <div className="flex items-center gap-2">
+                                <button type="button" onClick={() => { setEditingEvidence(null); setEvidenceFormFiles([]); }} className="rounded-md border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50">Hủy</button>
+                                <button type="submit" disabled={evidenceBusy} className="rounded-md bg-[#1D6FC2] px-3 py-1 text-xs font-semibold text-white hover:bg-[#175A9E] disabled:opacity-50">{evidenceBusy ? 'Đang lưu…' : 'Lưu thay đổi'}</button>
+                              </div>
+                            </div>
+                          </fieldset>
+                        </form>
+                      )}
+                    </article>
+                  );
+                }) : <p className="rounded-lg bg-slate-50 p-4 text-center text-sm text-slate-500">Chưa có minh chứng cho tiêu chí này.</p>}
               </div>
             </section>
           </div>}
+
+          {previewEvidenceImage && (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Phóng to ảnh minh chứng"
+              onClick={() => setPreviewEvidenceImage(null)}
+              className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur-xs print:hidden"
+            >
+              <div onClick={(e) => e.stopPropagation()} className="relative flex max-h-[90vh] max-w-[90vw] flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl">
+                <div className="flex items-center justify-between gap-4 border-b border-slate-800 px-4 py-2.5 text-white">
+                  <p className="truncate text-sm font-semibold">{previewEvidenceImage.name}</p>
+                  <button type="button" onClick={() => setPreviewEvidenceImage(null)} className="rounded-lg p-1 text-slate-300 hover:bg-slate-800 hover:text-white" aria-label="Đóng">
+                    <X className="h-5 w-5" />
+                  </button>
+                </div>
+                <div className="flex items-center justify-center overflow-auto bg-slate-950 p-3">
+                  <img src={previewEvidenceImage.url} alt={previewEvidenceImage.name} className="max-h-[78vh] max-w-[85vw] rounded-lg object-contain" />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {expandedAiEvidenceId && (() => {
+            const targetEv = evidences.find((ev) => ev.id === expandedAiEvidenceId);
+            if (!targetEv) return null;
+            const liveTest = aiTestResults[targetEv.id];
+            const liveAnalysis = (liveTest?.analysis || null) as any;
+            const storedOcr = (targetEv as any).ocrResults?.[0];
+            const storedFields = storedOcr?.extractedFieldsJson || {};
+            const storedSug = targetEv.aiSuggestions?.[0];
+            const livePred = liveAnalysis?.rubricPrediction || liveAnalysis?.criterionAssessment?.mlPrediction;
+            const topCandidates: Array<{ label: string; labelName: string; probability: number }> =
+              livePred?.topCandidates || (Array.isArray(storedFields.topCandidates) ? storedFields.topCandidates : []);
+            const qualityCheck = liveAnalysis?.qualityCheck || storedFields.qualityCheck || null;
+            const documentMarks = liveAnalysis?.documentMarks || storedFields.documentMarks || null;
+            const pipelineScore = liveAnalysis?.aiConfidenceScore ?? storedFields.aiConfidenceScore ?? null;
+            const ocrConfPct = liveAnalysis?.ocrExtraction?.recognitionConfidence != null
+              ? Math.round(liveAnalysis.ocrExtraction.recognitionConfidence)
+              : storedOcr?.confidenceScore != null
+              ? Math.round(storedOcr.confidenceScore <= 1 ? storedOcr.confidenceScore * 100 : storedOcr.confidenceScore)
+              : null;
+            const ocrMs = liveAnalysis?.ocrExtraction?.processingTimeMs ?? storedFields.processingTimeMs ?? null;
+            const phobertConfPct = livePred?.confidence != null
+              ? Math.round(livePred.confidence * 100)
+              : storedSug?.confidenceScore != null
+              ? Math.round(storedSug.confidenceScore * 100)
+              : null;
+            const rawText = liveAnalysis?.ocrExtraction?.rawText ?? storedOcr?.extractedText ?? '';
+            const actExtracted = liveAnalysis?.ocrExtraction?.activityNameExtracted ?? storedOcr?.activityNameExtracted ?? null;
+            const dateExtracted = liveAnalysis?.ocrExtraction?.issuedDateExtracted ?? storedOcr?.dateExtracted ?? null;
+            const orgExtracted = liveAnalysis?.ocrExtraction?.organizerExtracted ?? storedOcr?.organizerExtracted ?? null;
+            const stuNameExtracted = liveAnalysis?.ocrExtraction?.studentNameExtracted ?? storedOcr?.studentNameExtracted ?? null;
+            const stuCodeExtracted = liveAnalysis?.ocrExtraction?.studentCodeExtracted ?? storedOcr?.studentCodeExtracted ?? null;
+            const firstFile = targetEv.files?.[0];
+            const firstIsSigned = firstFile && firstFile.signedUrlAvailable !== false && !firstFile.fileUrl.startsWith('evidence/');
+            const firstIsImage = Boolean(firstFile && (firstFile.fileType?.startsWith('image/') || /\.(png|jpe?g|webp|gif|svg)(\?|$)/i.test(firstFile.fileName || '')));
+
+            return (
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label="Chi tiết phân tích AI & OCR"
+                onClick={() => setExpandedAiEvidenceId(null)}
+                className="fixed inset-0 z-[58] flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-xs print:hidden"
+              >
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+                >
+                  <div className="flex items-center justify-between gap-4 border-b border-slate-200 bg-slate-50 px-5 py-3.5">
+                    <div className="min-w-0">
+                      <h3 className="flex items-center gap-2 text-sm sm:text-base font-bold text-slate-900">
+                        <ScanText className="h-4 w-4 text-[#1D6FC2]" />
+                        Chi tiết phân tích AI & OCR
+                      </h3>
+                      <p className="truncate text-xs text-slate-500">{targetEv.declaredActivityName || firstFile?.fileName || 'Hồ sơ minh chứng'}</p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {targetEv.status === 'DRAFT' && Boolean(targetEv.files?.length) && (
+                        <button
+                          type="button"
+                          disabled={!canWrite || aiTestingEvidenceId !== null}
+                          onClick={() => void testEvidenceAi(targetEv)}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-3 py-1.5 text-xs font-semibold text-[#1D6FC2] hover:bg-blue-50 disabled:opacity-40"
+                        >
+                          <Sparkles className="h-3.5 w-3.5" />
+                          {aiTestingEvidenceId === targetEv.id ? 'Đang phân tích…' : 'Phân tích lại'}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setExpandedAiEvidenceId(null)}
+                        className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-200 hover:text-slate-700"
+                        aria-label="Đóng chi tiết AI"
+                      >
+                        <X className="h-5 w-5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid flex-1 grid-cols-1 gap-5 overflow-y-auto p-5 lg:grid-cols-12">
+                    {/* Cột trái: Ảnh minh chứng & Tóm tắt kỹ thuật */}
+                    <div className="lg:col-span-5 flex flex-col gap-3">
+                      <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-950/5 p-2 flex items-center justify-center min-h-[240px]">
+                        {firstFile && firstIsSigned && firstIsImage ? (
+                          <img src={firstFile.fileUrl} alt={firstFile.fileName || 'Minh chứng'} className="max-h-[55vh] w-full rounded-lg object-contain" />
+                        ) : (
+                          <div className="text-center text-xs text-slate-500 py-10">
+                            <FileText className="mx-auto h-10 w-10 mb-2 text-slate-400" />
+                            {firstFile?.fileName || 'Tệp minh chứng'}
+                          </div>
+                        )}
+                      </div>
+                      <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs space-y-1.5">
+                        {pipelineScore != null && (
+                          <div className="flex items-center justify-between">
+                            <span className="text-slate-500">Điểm tổng hợp pipeline</span>
+                            <strong className="text-slate-900">{Math.round(pipelineScore)} / 100</strong>
+                          </div>
+                        )}
+                        {qualityCheck && (
+                          <div className="flex items-center justify-between">
+                            <span className="text-slate-500">Chất lượng ảnh</span>
+                            <span className={`font-semibold ${qualityCheck.passed ? 'text-emerald-700' : 'text-amber-700'}`}>
+                              {qualityCheck.passed ? 'Đạt' : 'Cần chú ý'}
+                              {qualityCheck.blurScore != null ? ` (Nét: ${Math.round(qualityCheck.blurScore)})` : ''}
+                            </span>
+                          </div>
+                        )}
+                        {documentMarks && (
+                          <div className="flex items-center justify-between">
+                            <span className="text-slate-500">Dấu đỏ / Chữ ký</span>
+                            <span className="font-medium text-slate-800">
+                              Dấu: {documentMarks.sealStatus === 'PRESENT' ? 'Có' : 'Chưa rõ'} · Chữ ký: {documentMarks.signatureStatus === 'PRESENT' ? 'Có' : 'Chưa rõ'}
+                            </span>
+                          </div>
+                        )}
+                        {storedSug?.reasoning && (
+                          <p className="pt-1 border-t border-slate-200/80 text-[11px] text-slate-600 leading-relaxed">
+                            {storedSug.reasoning}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Cột phải: Tiến trình 3 bước, Top-3 PhoBERT & Dữ liệu OCR */}
+                    <div className="lg:col-span-7 space-y-4">
+                      <div className="rounded-xl border border-slate-200 bg-white p-3.5">
+                        <p className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2.5">
+                          Tiến trình xử lý AI
+                        </p>
+                        <div className="grid grid-cols-3 gap-2 text-[11px]">
+                          <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-2 text-emerald-800">
+                            <span className="font-bold block">1. Đọc & Kiểm tra ảnh</span>
+                            <span>{qualityCheck?.passed ? 'Ảnh rõ nét' : 'Đã quét tệp'}</span>
+                          </div>
+                          <div className={`rounded-lg border px-2.5 py-2 ${ocrConfPct != null || rawText ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-slate-50 text-slate-600'}`}>
+                            <span className="font-bold block">2. OCR trích xuất chữ</span>
+                            <span>
+                              {ocrConfPct != null ? `Độ tin cậy ${ocrConfPct}%` : rawText ? 'Đã đọc xong' : 'Chưa có dữ liệu'}
+                              {ocrMs ? ` · ${(ocrMs / 1000).toFixed(1)}s` : ''}
+                            </span>
+                          </div>
+                          <div className={`rounded-lg border px-2.5 py-2 ${phobertConfPct != null ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-slate-50 text-slate-600'}`}>
+                            <span className="font-bold block">3. PhoBERT phân loại</span>
+                            <span>{phobertConfPct != null ? `Tin cậy ${phobertConfPct}%` : 'Chưa phân loại'}</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {topCandidates.length > 0 && (
+                        <div className="rounded-xl border border-slate-200 bg-white p-3.5">
+                          <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500 mb-2.5">
+                            <BarChart3 className="h-3.5 w-3.5 text-[#1D6FC2]" />
+                            Phần trăm dự đoán tiêu chí (PhoBERT)
+                          </p>
+                          <div className="space-y-2">
+                            {topCandidates.slice(0, 4).map((cand, idx) => {
+                              const pct = Math.round((cand.probability || 0) * 100);
+                              return (
+                                <div key={`${cand.label}-${idx}`} className="rounded-lg border border-slate-100 bg-slate-50/70 p-2">
+                                  <div className="flex items-center justify-between gap-2 text-xs mb-1">
+                                    <span className="font-semibold text-slate-800 truncate">{cand.labelName}</span>
+                                    <span className="font-bold text-[#1D6FC2] shrink-0">{pct}%</span>
+                                  </div>
+                                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+                                    <div
+                                      className={`h-full rounded-full ${idx === 0 ? 'bg-[#1D6FC2]' : 'bg-slate-400'}`}
+                                      style={{ width: `${Math.max(3, pct)}%` }}
+                                    />
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2.5">
+                        <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                          Dữ liệu OCR đọc được từ ảnh
+                        </p>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                          <div className="rounded-lg bg-slate-50 p-2">
+                            <span className="block text-[10px] text-slate-500">Tên hoạt động bóc tách</span>
+                            <strong className="text-slate-900">{actExtracted || 'Chưa nhận diện được'}</strong>
+                          </div>
+                          <div className="rounded-lg bg-slate-50 p-2">
+                            <span className="block text-[10px] text-slate-500">Ngày cấp / sự kiện bóc tách</span>
+                            <strong className="text-slate-900">{dateExtracted || 'Chưa đọc được'}</strong>
+                          </div>
+                          <div className="rounded-lg bg-slate-50 p-2">
+                            <span className="block text-[10px] text-slate-500">Đơn vị tổ chức</span>
+                            <strong className="text-slate-900">{orgExtracted || '—'}</strong>
+                          </div>
+                          <div className="rounded-lg bg-slate-50 p-2">
+                            <span className="block text-[10px] text-slate-500">Tên SV / MSSV đọc được</span>
+                            <strong className="text-slate-900">
+                              {stuNameExtracted || '—'}
+                              {stuCodeExtracted ? ` (${stuCodeExtracted})` : ''}
+                            </strong>
+                          </div>
+                        </div>
+
+                        <div>
+                          <div className="flex items-center justify-between gap-2 mb-1.5">
+                            <span className="text-[11px] font-semibold text-slate-600">
+                              Văn bản OCR đọc được từ ảnh
+                            </span>
+                            {rawText.trim() && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  void navigator.clipboard?.writeText(rawText.trim());
+                                  toast.success('Đã sao chép văn bản OCR.');
+                                }}
+                                className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-semibold text-slate-600 hover:bg-slate-100"
+                              >
+                                Sao chép
+                              </button>
+                            )}
+                          </div>
+                          {(() => {
+                            const rawLines = rawText
+                              .split(/\r?\n/)
+                              .map((ln: string) => ln.trim())
+                              .filter(Boolean);
+                            if (!rawLines.length) {
+                              return (
+                                <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-500">
+                                  Chưa có văn bản OCR được lưu (bấm Phân tích lại nếu muốn đọc lại tệp này).
+                                </div>
+                              );
+                            }
+                            return (
+                              <ul className="max-h-52 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50/70">
+                                {rawLines.map((line: string, lineIdx: number) => (
+                                  <li key={`${lineIdx}-${line.slice(0, 16)}`} className="flex items-start gap-2 px-2.5 py-1.5 text-xs text-slate-800">
+                                    <span className="mt-0.5 w-4 shrink-0 text-[10px] font-medium text-slate-400 select-none">
+                                      {lineIdx + 1}
+                                    </span>
+                                    <span className="break-words leading-relaxed">{line}</span>
+                                  </li>
+                                ))}
+                              </ul>
+                            );
+                          })()}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
           {!filteredCategories.length && <div className="rounded-xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-500">Không tìm thấy tiêu chí phù hợp.</div>}
         </>
       )}

@@ -17,6 +17,8 @@ import {
   Sparkles,
   Award,
   Layers,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { apiClient } from '../lib/apiClient';
@@ -59,6 +61,24 @@ export const AppLayout: React.FC = () => {
   const [showNotifMenu, setShowNotifMenu] = useState(false);
   const [showUserDropdown, setShowUserDropdown] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem('edupoint_sidebar_collapsed') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const toggleSidebarCollapsed = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('edupoint_sidebar_collapsed', next ? '1' : '0');
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
+  };
   const selectedTermId = new URLSearchParams(location.search).get('termId') || activeTerm?.id;
   const handleTermChange = (newTermId: string) => {
     const t = terms.find((item) => item.id === newTermId);
@@ -208,12 +228,34 @@ export const AppLayout: React.FC = () => {
     }));
   };
 
-  const renderNavItem = (item: NavigationItem, onNavigate?: () => void) => {
+  const renderNavItem = (item: NavigationItem, onNavigate?: () => void, collapsed = false, darkSidebar = false) => {
     const hasTabs = Boolean(item.tabs && item.tabs.length > 0);
     const isSectionActive = isNavItemActive(item.path);
     const isOpen = openAccordions[item.path] ?? isSectionActive;
 
     const NavIcon = navIconMap[item.path];
+
+    if (collapsed) {
+      return (
+        <Link
+          key={item.path}
+          to={sectionHref(item.path)}
+          onClick={onNavigate}
+          title={item.label}
+          className={`flex items-center justify-center p-2.5 rounded-xl transition-all duration-150 ${
+            darkSidebar
+              ? isSectionActive
+                ? 'bg-white text-[#1D6FC2] shadow-sm'
+                : 'text-blue-100 hover:bg-white/15 hover:text-white'
+              : isSectionActive
+                ? 'bg-[#E8F2FC] text-[#1D6FC2]'
+                : 'text-[#475569] hover:bg-slate-100'
+          }`}
+        >
+          {NavIcon && <NavIcon className="h-5 w-5 shrink-0" />}
+        </Link>
+      );
+    }
 
     if (!hasTabs) {
       return (
@@ -222,17 +264,29 @@ export const AppLayout: React.FC = () => {
           to={sectionHref(item.path)}
           onClick={onNavigate}
           className={`flex items-center justify-between px-3 py-2.5 rounded-xl text-[13px] transition-all duration-150 ${
-            isSectionActive
-              ? 'bg-[#E8F2FC] text-[#1D6FC2] font-semibold shadow-2xs ring-1 ring-[#C7DFF6]'
-              : 'text-[#475569] hover:text-[#0F172A] hover:bg-white font-medium'
+            darkSidebar
+              ? isSectionActive
+                ? 'bg-white text-[#1D6FC2] font-bold shadow-sm'
+                : 'text-blue-50/90 hover:text-white hover:bg-white/12 font-medium'
+              : isSectionActive
+                ? 'bg-[#E8F2FC] text-[#1D6FC2] font-semibold shadow-2xs ring-1 ring-[#C7DFF6]'
+                : 'text-[#475569] hover:text-[#0F172A] hover:bg-white font-medium'
           }`}
         >
           <span className="flex items-center gap-2.5 min-w-0">
-            {NavIcon && <NavIcon className={`h-4 w-4 shrink-0 ${isSectionActive ? 'text-[#1D6FC2]' : 'text-slate-400'}`} />}
+            {NavIcon && (
+              <NavIcon
+                className={`h-4 w-4 shrink-0 ${
+                  darkSidebar
+                    ? isSectionActive ? 'text-[#1D6FC2]' : 'text-blue-200'
+                    : isSectionActive ? 'text-[#1D6FC2]' : 'text-slate-400'
+                }`}
+              />
+            )}
             <span className="truncate">{item.label}</span>
           </span>
           {item.path === '/officer/appeals' && Boolean(workCounts?.appeals) && (
-            <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-700">
+            <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${darkSidebar ? 'bg-rose-500 text-white' : 'bg-rose-100 text-rose-700'}`}>
               {workCounts?.appeals}
             </span>
           )}
@@ -244,9 +298,13 @@ export const AppLayout: React.FC = () => {
       <div key={item.path} className="space-y-1">
         <div
           className={`group flex items-center justify-between px-3 py-2.5 rounded-xl text-[13px] transition-all duration-150 cursor-pointer select-none ${
-            isSectionActive
-              ? 'text-[#1D6FC2] font-semibold bg-[#E8F2FC] ring-1 ring-[#C7DFF6]'
-              : 'text-[#475569] hover:text-[#0F172A] hover:bg-white font-medium'
+            darkSidebar
+              ? isSectionActive
+                ? 'bg-white text-[#1D6FC2] font-bold shadow-sm'
+                : 'text-blue-50/90 hover:text-white hover:bg-white/12 font-medium'
+              : isSectionActive
+                ? 'text-[#1D6FC2] font-semibold bg-[#E8F2FC] ring-1 ring-[#C7DFF6]'
+                : 'text-[#475569] hover:text-[#0F172A] hover:bg-white font-medium'
           }`}
           onClick={(e) => toggleAccordion(item.path, e)}
         >
@@ -257,15 +315,27 @@ export const AppLayout: React.FC = () => {
               setOpenAccordions((prev) => ({ ...prev, [item.path]: true }));
               onNavigate?.();
             }}
-            className="flex items-center gap-2.5 flex-1 min-w-0 hover:text-[#1D6FC2]"
+            className="flex items-center gap-2.5 flex-1 min-w-0"
           >
-            {NavIcon && <NavIcon className={`h-4 w-4 shrink-0 ${isSectionActive ? 'text-[#1D6FC2]' : 'text-slate-400'}`} />}
+            {NavIcon && (
+              <NavIcon
+                className={`h-4 w-4 shrink-0 ${
+                  darkSidebar
+                    ? isSectionActive ? 'text-[#1D6FC2]' : 'text-blue-200'
+                    : isSectionActive ? 'text-[#1D6FC2]' : 'text-slate-400'
+                }`}
+              />
+            )}
             <span className="truncate">{item.label}</span>
           </Link>
           <button
             type="button"
             onClick={(e) => toggleAccordion(item.path, e)}
-            className="p-0.5 rounded text-slate-400 group-hover:text-slate-600 hover:bg-slate-200/50 transition shrink-0"
+            className={`p-0.5 rounded transition shrink-0 ${
+              darkSidebar
+                ? isSectionActive ? 'text-[#1D6FC2] hover:bg-blue-50' : 'text-blue-200 hover:text-white hover:bg-white/15'
+                : 'text-slate-400 group-hover:text-slate-600 hover:bg-slate-200/50'
+            }`}
             aria-label={isOpen ? 'Thu gọn' : 'Mở rộng'}
           >
             <ChevronDown
@@ -275,7 +345,7 @@ export const AppLayout: React.FC = () => {
         </div>
 
         {isOpen && (
-          <div className="ml-4 pl-3 border-l border-slate-200/90 space-y-0.5 py-0.5">
+          <div className={`ml-4 pl-3 space-y-0.5 py-0.5 ${darkSidebar ? 'border-l border-white/25' : 'border-l border-slate-200/90'}`}>
             {item.tabs!.map((tab) => {
               const isTabActive =
                 location.pathname === tab.path ||
@@ -293,15 +363,19 @@ export const AppLayout: React.FC = () => {
                   key={tab.path}
                   to={sectionHref(tab.path)}
                   onClick={onNavigate}
-                  className={`flex items-center justify-between px-2.5 py-2 rounded-lg text-xs transition-colors ${
-                    isTabActive
-                      ? 'bg-white text-[#1D6FC2] font-semibold shadow-2xs border border-slate-200/80'
-                      : 'text-[#64748B] hover:text-[#0F172A] hover:bg-white/90 font-medium'
+                  className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition-colors ${
+                    darkSidebar
+                      ? isTabActive
+                        ? 'bg-white/20 text-white font-semibold border border-white/25'
+                        : 'text-blue-100/85 hover:text-white hover:bg-white/10 font-medium'
+                      : isTabActive
+                        ? 'bg-white text-[#1D6FC2] font-semibold shadow-2xs border border-slate-200/80'
+                        : 'text-[#64748B] hover:text-[#0F172A] hover:bg-white/90 font-medium'
                   }`}
                 >
                   <span className="truncate">{tab.label}</span>
                   {typeof count === 'number' && count > 0 && (
-                    <span className="rounded-full bg-blue-100 text-[#1D6FC2] px-1.5 py-0.5 text-[10px] font-bold">
+                    <span className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${darkSidebar ? 'bg-white text-[#1D6FC2]' : 'bg-blue-100 text-[#1D6FC2]'}`}>
                       {count}
                     </span>
                   )}
@@ -491,24 +565,48 @@ export const AppLayout: React.FC = () => {
         </div>
       </header>
 
-      {/* 2. BODY LAYOUT: CATEGORIZED SIDEBAR + MAIN CONTENT */}
-      <div className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 print:p-0 print:max-w-none flex gap-6 lg:gap-8">
+      {/* 2. BODY LAYOUT: FULL-HEIGHT SIDEBAR RAIL + MAIN CONTENT */}
+      <div className="flex-1 w-full flex print:block">
         
-        {/* Desktop Sidebar: Genesis Style */}
-        <aside className="hidden lg:block w-56 shrink-0 print:hidden">
-          <nav className="sticky top-20 space-y-5">
-            
-            {navGroups.map((group, gIdx) => (
-              <div key={gIdx} className="space-y-1">
-                <div className="px-3 py-1 text-[11px] font-bold font-heading text-[#9C9C9C] uppercase tracking-wider">
-                  {group.title}
+        {/* Desktop Sidebar: Flush Full-Height Blue Collapsible Rail */}
+        <aside
+          className={`hidden lg:flex flex-col shrink-0 print:hidden transition-all duration-200 bg-gradient-to-b from-[#1D6FC2] to-[#134D8B] text-white border-r border-[#175A9E]/50 shadow-sm ${
+            sidebarCollapsed ? 'w-[68px]' : 'w-60'
+          }`}
+        >
+          <div className="sticky top-14 h-[calc(100vh-3.5rem)] overflow-y-auto p-3 space-y-4">
+            <div className={`flex items-center ${sidebarCollapsed ? 'justify-center' : 'justify-between px-1'}`}>
+              {!sidebarCollapsed && (
+                <span className="text-[11px] font-bold uppercase tracking-wider text-blue-100/90">
+                  Điều hướng
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={toggleSidebarCollapsed}
+                title={sidebarCollapsed ? 'Mở rộng thanh điều hướng' : 'Thu gọn thanh điều hướng'}
+                aria-label={sidebarCollapsed ? 'Mở rộng thanh điều hướng' : 'Thu gọn thanh điều hướng'}
+                className="rounded-lg p-1.5 text-blue-100 hover:bg-white/15 hover:text-white transition"
+              >
+                {sidebarCollapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
+              </button>
+            </div>
+
+            <nav className="space-y-4">
+              {navGroups.map((group, gIdx) => (
+                <div key={gIdx} className="space-y-1">
+                  {!sidebarCollapsed && (
+                    <div className="px-2.5 py-0.5 text-[10px] font-bold font-heading text-blue-200/80 uppercase tracking-wider">
+                      {group.title}
+                    </div>
+                  )}
+                  <div className="space-y-1">
+                    {group.items.map((item) => renderNavItem(item, undefined, sidebarCollapsed, true))}
+                  </div>
                 </div>
-                <div className="space-y-0.5">
-                  {group.items.map((item) => renderNavItem(item))}
-                </div>
-              </div>
-            ))}
-          </nav>
+              ))}
+            </nav>
+          </div>
         </aside>
 
         {/* Mobile Navigation Drawer */}
@@ -580,29 +678,31 @@ export const AppLayout: React.FC = () => {
         )}
 
         {/* Main Content Area */}
-        <main className="flex-1 min-w-0 pt-1">
-          {/* Elegant Breadcrumb Navigation */}
-          {breadcrumbs.length > 0 && (
-            <nav aria-label="Đường dẫn trang" className="mb-4 flex items-center gap-1.5 text-xs text-[#6B6B6B] print:hidden">
-              {breadcrumbs.map((crumb, idx) => {
-                const isLast = idx === breadcrumbs.length - 1;
-                return (
-                  <React.Fragment key={idx}>
-                    {idx > 0 && <span className="text-[#9C9C9C]">/</span>}
-                    {crumb.path && !isLast ? (
-                      <Link to={crumb.path} className="hover:text-[#1D6FC2] transition">
-                        {crumb.label}
-                      </Link>
-                    ) : (
-                      <span className="text-[#0A0A0A] font-semibold">{crumb.label}</span>
-                    )}
-                  </React.Fragment>
-                );
-              })}
-            </nav>
-          )}
+        <main className="flex-1 min-w-0 px-4 sm:px-6 lg:px-8 py-5 print:p-0">
+          <div className="max-w-[1440px] mx-auto print:max-w-none">
+            {/* Elegant Breadcrumb Navigation */}
+            {breadcrumbs.length > 0 && (
+              <nav aria-label="Đường dẫn trang" className="mb-4 flex items-center gap-1.5 text-xs text-[#6B6B6B] print:hidden">
+                {breadcrumbs.map((crumb, idx) => {
+                  const isLast = idx === breadcrumbs.length - 1;
+                  return (
+                    <React.Fragment key={idx}>
+                      {idx > 0 && <span className="text-[#9C9C9C]">/</span>}
+                      {crumb.path && !isLast ? (
+                        <Link to={crumb.path} className="hover:text-[#1D6FC2] transition">
+                          {crumb.label}
+                        </Link>
+                      ) : (
+                        <span className="text-[#0A0A0A] font-semibold">{crumb.label}</span>
+                      )}
+                    </React.Fragment>
+                  );
+                })}
+              </nav>
+            )}
 
-          <Outlet context={notificationFeed} />
+            <Outlet context={notificationFeed} />
+          </div>
         </main>
       </div>
 

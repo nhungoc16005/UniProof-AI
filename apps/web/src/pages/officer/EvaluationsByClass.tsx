@@ -140,7 +140,7 @@ export const EvaluationsByClass: React.FC = () => {
   const visibleClasses = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase('vi');
     return classes.filter((cls) => {
-      if (normalized && !cls.code.toLocaleLowerCase('vi').includes(normalized)) return false;
+      if (normalized && !`${cls.name || ''} ${cls.code}`.toLocaleLowerCase('vi').includes(normalized)) return false;
       if (filter === 'action') return cls.status === 'NEEDS_ACTION';
       if (filter === 'returned') return cls.facultyReturned > 0;
       if (filter === 'evidence') return cls.humanReviewEvidences > 0;
@@ -394,7 +394,7 @@ export const EvaluationsByClass: React.FC = () => {
                                 onClick={() => openClass(cls.id)}
                                 className="font-bold text-sm text-[#0F172A] group-hover:text-[#1D6FC2] hover:underline text-left"
                               >
-                                {cls.code}
+                                {cls.name || cls.code}
                               </button>
                             </th>
 
@@ -718,7 +718,7 @@ function ClassPanel({
       className="fixed inset-0 z-50 flex justify-end bg-slate-900/40 backdrop-blur-2xs transition-opacity duration-200"
       role="dialog"
       aria-modal="true"
-      aria-label={`Chi tiết lớp ${cls.code}`}
+      aria-label={`Chi tiết lớp ${cls.name || cls.code}`}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -735,7 +735,7 @@ function ClassPanel({
                 Chi tiết tiến độ lớp
               </span>
               <h2 className="mt-0.5 text-2xl font-bold font-heading text-[#0F172A] tracking-tight">
-                {cls.code}
+                {cls.name || cls.code}
               </h2>
               <p className="mt-1 text-xs text-[#64748B]">
                 Sĩ số: <strong className="text-[#0F172A]">{cls.total} sinh viên</strong> trong danh sách kỳ này

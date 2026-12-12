@@ -1,10 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  BarChart3,
   Camera,
   CheckCircle2,
+  Eye,
   FileText,
   Loader2,
+  ScanText,
   Sparkles,
   Trash2,
   UploadCloud,
@@ -12,7 +15,7 @@ import {
   ZoomIn,
 } from 'lucide-react';
 import { apiClient } from '../../lib/apiClient';
-import { Criterion } from '../../types';
+import { Criterion, EvidenceInspectionResult } from '../../types';
 import { toast } from '../ui/Toast';
 
 interface BatchEvidenceUploadModalProps {
@@ -34,10 +37,12 @@ interface BatchItem {
   participationDate: string;
   declaredRole: string;
   criterionId: string;
+  dateSource: 'OCR' | 'EXIF' | 'MANUAL' | 'NONE';
   aiStatus: 'IDLE' | 'ANALYZING' | 'DONE' | 'FAILED';
   aiConfidence: number | null;
   aiNote: string;
   aiNameMatchRatio: number | null;
+  inspection: EvidenceInspectionResult | null;
 }
 
 const MAX_FILES = 15;
@@ -91,10 +96,15 @@ export const BatchEvidenceUploadModal: React.FC<BatchEvidenceUploadModalProps> =
   const [savingAll, setSavingAll] = useState(false);
   const [analyzeProgress, setAnalyzeProgress] = useState({ current: 0, total: 0 });
   const [previewImage, setPreviewImage] = useState<{ url: string; name: string; title: string } | null>(null);
+  const [detailItemId, setDetailItemId] = useState<string | null>(null);
 
   const defaultCriterionId = useMemo(
     () => criteria.find((c) => c.code === '12')?.id || criteria[0]?.id || '',
     [criteria],
+  );
+  const detailItem = useMemo(
+    () => (detailItemId ? items.find((it) => it.localId === detailItemId) || null : null),
+    [detailItemId, items],
   );
 
   if (!open) return null;
@@ -122,14 +132,16 @@ export const BatchEvidenceUploadModal: React.FC<BatchEvidenceUploadModalProps> =
           fileData,
           previewUrl: isImage ? fileData : '',
           evidenceType: 'GIAY_KHEN',
-          declaredActivityName: cleanFileNameToTitle(file.name),
+          declaredActivityName: '',
           participationDate: '',
           declaredRole: 'PARTICIPANT',
           criterionId: defaultCriterionId,
+          dateSource: 'NONE',
           aiStatus: 'IDLE',
           aiConfidence: null,
           aiNote: '',
           aiNameMatchRatio: null,
+          inspection: null,
         });
       } catch {
         toast.error(`Không đọc được tệp "${file.name}".`);
@@ -186,20 +198,29 @@ export const BatchEvidenceUploadModal: React.FC<BatchEvidenceUploadModalProps> =
         const matchedCriterion = predictedCode
           ? criteria.find((c) => String(c.code) === String(predictedCode))
           : undefined;
-        const extractedDate =
-          normalizeDateForInput(ocr?.issuedDateExtracted) ||
-          normalizeDateForInput(res.exifData?.captureDate);
+        const ocrDate = normalizeDateForInput(ocr?.issuedDateExtracted);
+        const exifDate = normalizeDateForInput(res.exifData?.captureDate);
+        const extractedDate = ocrDate || exifDate;
+        const nextDateSource: BatchItem['dateSource'] = ocrDate
+          ? 'OCR'
+          : exifDate
+          ? 'EXIF'
+          : target.participationDate
+          ? target.dateSource
+          : 'NONE';
 
         updateItem(target.localId, {
           aiStatus: 'DONE',
           declaredActivityName: ocr?.activityNameExtracted?.trim() || target.declaredActivityName,
           participationDate: extractedDate || target.participationDate,
+          dateSource: nextDateSource,
           criterionId: matchedCriterion?.id || target.criterionId,
           aiConfidence: pred?.confidence != null ? Math.round(pred.confidence * 100) : null,
           aiNameMatchRatio: ocr?.available ? Math.round(ocr.nameMatchRatio ?? 0) : null,
           aiNote: pred?.predictedLabelName
             ? `AI đề xuất: ${pred.predictedLabelName}`
             : res.recommendation || 'Đã đọc xong tệp.',
+          inspection: res,
         });
         successCount++;
       } catch (err: any) {
@@ -250,6 +271,7 @@ export const BatchEvidenceUploadModal: React.FC<BatchEvidenceUploadModalProps> =
           item.fileData,
           item.file.name,
           item.file.type || 'application/octet-stream',
+          item.inspection || undefined,
         );
         savedCount++;
       } catch (err: any) {
@@ -386,14 +408,70 @@ export const BatchEvidenceUploadModal: React.FC<BatchEvidenceUploadModalProps> =
                 return (
                   <div
                     key={item.localId}
-                    className={`rounded-xl border p-4 transition ${
+                    className={`overflow-hidden rounded-xl border transition ${
                       isEventPhoto ? 'border-amber-200 bg-amber-50/30' : 'border-slate-200 bg-white'
                     }`}
                   >
-                    <div className="flex flex-col lg:flex-row gap-4 items-start">
+                    {/* Card Top Bar */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/75 px-3.5 py-2">
+                      <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-md bg-slate-200/80 px-1.5 text-[11px] font-bold text-slate-700">
+                          #{idx + 1}
+                        </span>
+                        <span className="max-w-[220px] truncate text-xs font-medium text-slate-700" title={item.file.name}>
+                          {item.file.name}
+                        </span>
+                        {item.aiStatus === 'ANALYZING' && (
+                          <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[11px] font-medium text-[#1D6FC2]">
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                            Đang đọc ảnh → OCR → PhoBERT...
+                          </span>
+                        )}
+                        {item.aiStatus === 'DONE' && (
+                          <>
+                            {renderConfidenceBadge(item.aiConfidence)}
+                            {item.aiNameMatchRatio != null && (
+                              <span className="inline-flex items-center gap-1 text-[11px] text-slate-600">
+                                <CheckCircle2 className="h-3 w-3 text-emerald-600" />
+                                Khớp tên {item.aiNameMatchRatio}%
+                              </span>
+                            )}
+                          </>
+                        )}
+                        {item.aiStatus === 'FAILED' && (
+                          <span className="inline-flex items-center gap-1 text-[11px] text-amber-700">
+                            <AlertTriangle className="h-3.5 w-3.5" /> {item.aiNote}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {item.aiStatus === 'DONE' && item.inspection && (
+                          <button
+                            type="button"
+                            onClick={() => setDetailItemId(item.localId)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-semibold text-[#1D6FC2] hover:bg-blue-100 transition"
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                            Chi tiết AI & OCR
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={analyzingAll || savingAll}
+                          onClick={() => removeItem(item.localId)}
+                          className="rounded-lg p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40"
+                          title="Bỏ tệp này"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Card Body */}
+                    <div className="flex flex-col sm:flex-row items-start gap-3.5 p-3.5">
                       {/* Thumbnail */}
-                      <div className="flex items-center gap-3 shrink-0">
-                        <span className="text-xs font-bold text-slate-400 w-4">#{idx + 1}</span>
+                      <div className="shrink-0">
                         {item.previewUrl ? (
                           <button
                             type="button"
@@ -405,7 +483,7 @@ export const BatchEvidenceUploadModal: React.FC<BatchEvidenceUploadModalProps> =
                               })
                             }
                             title="Bấm để phóng to ảnh"
-                            className="group relative h-20 w-20 overflow-hidden rounded-lg border border-slate-200 bg-slate-100 cursor-zoom-in focus:outline-none focus:ring-2 focus:ring-[#1D6FC2]"
+                            className="group relative h-[88px] w-[88px] overflow-hidden rounded-lg border border-slate-200 bg-slate-100 cursor-zoom-in focus:outline-none focus:ring-2 focus:ring-[#1D6FC2]"
                           >
                             <img
                               src={item.previewUrl}
@@ -417,7 +495,7 @@ export const BatchEvidenceUploadModal: React.FC<BatchEvidenceUploadModalProps> =
                             </span>
                           </button>
                         ) : (
-                          <div className="h-20 w-20 rounded-lg border border-slate-200 bg-slate-100 flex flex-col items-center justify-center text-slate-500 p-1">
+                          <div className="h-[88px] w-[88px] rounded-lg border border-slate-200 bg-slate-100 flex flex-col items-center justify-center text-slate-500 p-1">
                             <FileText className="h-6 w-6 mb-1" />
                             <span className="text-[10px] truncate max-w-full">PDF</span>
                           </div>
@@ -425,72 +503,107 @@ export const BatchEvidenceUploadModal: React.FC<BatchEvidenceUploadModalProps> =
                       </div>
 
                       {/* Editable Fields */}
-                      <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 w-full">
-                        <div>
-                          <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                            Loại minh chứng
-                          </label>
-                          <select
-                            value={item.evidenceType}
-                            onChange={(e) => updateItem(item.localId, { evidenceType: e.target.value })}
-                            className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:border-[#1D6FC2] focus:outline-none"
-                          >
-                            {EVIDENCE_TYPE_OPTIONS.map((opt) => (
-                              <option key={opt.value} value={opt.value}>
-                                {opt.label}
-                              </option>
-                            ))}
-                          </select>
+                      <div className="flex-1 w-full space-y-2.5">
+                        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+                          <div className="sm:col-span-3">
+                            <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                              Loại minh chứng
+                            </label>
+                            <select
+                              value={item.evidenceType}
+                              onChange={(e) => updateItem(item.localId, { evidenceType: e.target.value })}
+                              className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-800 focus:border-[#1D6FC2] focus:outline-none"
+                            >
+                              {EVIDENCE_TYPE_OPTIONS.map((opt) => (
+                                <option key={opt.value} value={opt.value}>
+                                  {opt.label}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div className="sm:col-span-4">
+                            <div className="flex items-center justify-between gap-1 mb-1">
+                              <label className="text-[11px] font-semibold text-slate-600">
+                                Tên hoạt động / sự kiện <span className="text-rose-500">*</span>
+                              </label>
+                              {!item.declaredActivityName.trim() && (
+                                <button
+                                  type="button"
+                                  onClick={() => updateItem(item.localId, { declaredActivityName: cleanFileNameToTitle(item.file.name) })}
+                                  className="text-[10px] font-medium text-[#1D6FC2] hover:underline truncate max-w-[120px]"
+                                  title={`Dùng tên tệp: ${cleanFileNameToTitle(item.file.name)}`}
+                                >
+                                  + Dùng tên tệp
+                                </button>
+                              )}
+                            </div>
+                            <input
+                              type="text"
+                              value={item.declaredActivityName}
+                              onChange={(e) => updateItem(item.localId, { declaredActivityName: e.target.value })}
+                              placeholder={item.aiStatus === 'DONE' ? 'Chưa bóc được tên, hãy nhập...' : 'Chờ AI đọc từ ảnh hoặc tự nhập...'}
+                              className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-900 focus:border-[#1D6FC2] focus:outline-none"
+                            />
+                          </div>
+
+                          <div className="sm:col-span-3">
+                            <div className="flex items-center justify-between gap-1 mb-1">
+                              <label className="text-[11px] font-semibold text-slate-600">
+                                Ngày tham gia / cấp
+                              </label>
+                              {item.aiStatus === 'DONE' && (
+                                <span
+                                  className={`rounded px-1.5 py-0.5 text-[9px] font-semibold leading-none ${
+                                    item.dateSource === 'OCR'
+                                      ? 'bg-emerald-50 text-emerald-700'
+                                      : item.dateSource === 'EXIF'
+                                      ? 'bg-blue-50 text-blue-700'
+                                      : 'bg-slate-100 text-slate-500'
+                                  }`}
+                                >
+                                  {item.dateSource === 'OCR'
+                                    ? 'OCR'
+                                    : item.dateSource === 'EXIF'
+                                    ? 'EXIF'
+                                    : item.dateSource === 'MANUAL'
+                                    ? 'Tay'
+                                    : 'Chưa có'}
+                                </span>
+                              )}
+                            </div>
+                            <input
+                              type="date"
+                              value={item.participationDate}
+                              onChange={(e) => updateItem(item.localId, { participationDate: e.target.value, dateSource: e.target.value ? 'MANUAL' : 'NONE' })}
+                              className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-900 focus:border-[#1D6FC2] focus:outline-none"
+                            />
+                          </div>
+
+                          <div className="sm:col-span-2">
+                            <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                              Vai trò
+                            </label>
+                            <select
+                              value={item.declaredRole}
+                              onChange={(e) => updateItem(item.localId, { declaredRole: e.target.value })}
+                              className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs font-medium text-slate-800 focus:border-[#1D6FC2] focus:outline-none"
+                            >
+                              <option value="PARTICIPANT">Người tham gia</option>
+                              <option value="ORGANIZER">Ban tổ chức / TNV</option>
+                              <option value="CHEERLEADER">Cổ vũ</option>
+                            </select>
+                          </div>
                         </div>
 
                         <div>
-                          <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                            Tên hoạt động / sự kiện <span className="text-rose-500">*</span>
-                          </label>
-                          <input
-                            type="text"
-                            value={item.declaredActivityName}
-                            onChange={(e) => updateItem(item.localId, { declaredActivityName: e.target.value })}
-                            placeholder="Nhập tên hoạt động..."
-                            className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-[#1D6FC2] focus:outline-none"
-                          />
-                        </div>
-
-                        <div>
-                          <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                            Ngày tham gia / cấp
-                          </label>
-                          <input
-                            type="date"
-                            value={item.participationDate}
-                            onChange={(e) => updateItem(item.localId, { participationDate: e.target.value })}
-                            className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-[#1D6FC2] focus:outline-none"
-                          />
-                        </div>
-
-                        <div>
-                          <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                            Vai trò
-                          </label>
-                          <select
-                            value={item.declaredRole}
-                            onChange={(e) => updateItem(item.localId, { declaredRole: e.target.value })}
-                            className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:border-[#1D6FC2] focus:outline-none"
-                          >
-                            <option value="PARTICIPANT">Người tham gia</option>
-                            <option value="ORGANIZER">Ban tổ chức / TNV</option>
-                            <option value="CHEERLEADER">Cổ vũ</option>
-                          </select>
-                        </div>
-
-                        <div className="sm:col-span-2 lg:col-span-3">
                           <label className="block text-[11px] font-semibold text-slate-600 mb-1">
                             Tiêu chí Rubric áp dụng
                           </label>
                           <select
                             value={item.criterionId}
                             onChange={(e) => updateItem(item.localId, { criterionId: e.target.value })}
-                            className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-900 focus:border-[#1D6FC2] focus:outline-none"
+                            className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-900 focus:border-[#1D6FC2] focus:outline-none"
                           >
                             {criteria.map((c) => (
                               <option key={c.id} value={c.id}>
@@ -499,42 +612,7 @@ export const BatchEvidenceUploadModal: React.FC<BatchEvidenceUploadModalProps> =
                             ))}
                           </select>
                         </div>
-
-                        <div className="flex flex-wrap items-center gap-2 pt-4">
-                          {item.aiStatus === 'ANALYZING' && (
-                            <span className="inline-flex items-center gap-1 text-xs text-[#1D6FC2] font-medium">
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" /> Đang đọc...
-                            </span>
-                          )}
-                          {item.aiStatus === 'DONE' && (
-                            <>
-                              {renderConfidenceBadge(item.aiConfidence)}
-                              {item.aiNameMatchRatio != null && (
-                                <span className="inline-flex items-center gap-1 text-[11px] text-slate-600">
-                                  <CheckCircle2 className="h-3 w-3 text-emerald-600" />
-                                  Khớp tên {item.aiNameMatchRatio}%
-                                </span>
-                              )}
-                            </>
-                          )}
-                          {item.aiStatus === 'FAILED' && (
-                            <span className="inline-flex items-center gap-1 text-[11px] text-amber-700">
-                              <AlertTriangle className="h-3.5 w-3.5" /> {item.aiNote}
-                            </span>
-                          )}
-                        </div>
                       </div>
-
-                      {/* Remove button */}
-                      <button
-                        type="button"
-                        disabled={analyzingAll || savingAll}
-                        onClick={() => removeItem(item.localId)}
-                        className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40"
-                        title="Bỏ tệp này"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
                     </div>
 
                     {isEventPhoto && (
@@ -611,6 +689,266 @@ export const BatchEvidenceUploadModal: React.FC<BatchEvidenceUploadModalProps> =
                 alt={previewImage.name}
                 className="max-h-[80vh] max-w-[88vw] rounded-lg object-contain"
               />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {detailItem && detailItem.inspection && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Chi tiết tiến trình AI và OCR"
+          onClick={() => setDetailItemId(null)}
+          className="fixed inset-0 z-[58] flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-xs"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+          >
+            <div className="flex items-center justify-between gap-4 border-b border-slate-200 bg-slate-50 px-5 py-3.5">
+              <div className="min-w-0">
+                <h3 className="flex items-center gap-2 text-sm sm:text-base font-bold text-slate-900">
+                  <ScanText className="h-4 w-4 text-[#1D6FC2]" />
+                  Chi tiết phân tích AI & OCR
+                </h3>
+                <p className="truncate text-xs text-slate-500">{detailItem.file.name}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDetailItemId(null)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-200 hover:text-slate-700"
+                aria-label="Đóng chi tiết AI"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="grid flex-1 grid-cols-1 gap-5 overflow-y-auto p-5 lg:grid-cols-12">
+              {/* Cột trái: Ảnh minh chứng */}
+              <div className="lg:col-span-5 flex flex-col gap-3">
+                <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-950/5 p-2 flex items-center justify-center min-h-[240px]">
+                  {detailItem.previewUrl ? (
+                    <img
+                      src={detailItem.previewUrl}
+                      alt={detailItem.file.name}
+                      className="max-h-[55vh] w-full rounded-lg object-contain"
+                    />
+                  ) : (
+                    <div className="text-center text-xs text-slate-500 py-10">
+                      <FileText className="mx-auto h-10 w-10 mb-2 text-slate-400" />
+                      Tệp PDF: {detailItem.file.name}
+                    </div>
+                  )}
+                </div>
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-500">Điểm tổng hợp pipeline</span>
+                    <strong className="text-slate-900">{Math.round(detailItem.inspection.aiConfidenceScore ?? 0)} / 100</strong>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-500">Chất lượng ảnh</span>
+                    <span className={`font-semibold ${detailItem.inspection.qualityCheck?.passed ? 'text-emerald-700' : 'text-amber-700'}`}>
+                      {detailItem.inspection.qualityCheck?.passed ? 'Đạt' : 'Cần chú ý'}
+                      {detailItem.inspection.qualityCheck?.blurScore != null ? ` (Nét: ${Math.round(detailItem.inspection.qualityCheck.blurScore)})` : ''}
+                    </span>
+                  </div>
+                  {detailItem.inspection.documentMarks && (
+                    <div className="flex items-center justify-between">
+                      <span className="text-slate-500">Dấu đỏ / Chữ ký</span>
+                      <span className="font-medium text-slate-800">
+                        Dấu: {detailItem.inspection.documentMarks.sealStatus === 'PRESENT' ? 'Có' : 'Chưa rõ'} · Chữ ký: {detailItem.inspection.documentMarks.signatureStatus === 'PRESENT' ? 'Có' : 'Chưa rõ'}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Cột phải: Tiến trình & kết quả từng thành phần */}
+              <div className="lg:col-span-7 space-y-4">
+                {/* 1. Tiến trình 3 bước */}
+                <div className="rounded-xl border border-slate-200 bg-white p-3.5">
+                  <p className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2.5">
+                    Tiến trình xử lý AI
+                  </p>
+                  <div className="grid grid-cols-3 gap-2 text-[11px]">
+                    <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-2 text-emerald-800">
+                      <span className="font-bold block">1. Đọc & Kiểm tra ảnh</span>
+                      <span>{detailItem.inspection.qualityCheck?.passed ? 'Ảnh rõ nét' : 'Đã quét ảnh'}</span>
+                    </div>
+                    <div className={`rounded-lg border px-2.5 py-2 ${detailItem.inspection.ocrExtraction?.available ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-amber-200 bg-amber-50 text-amber-800'}`}>
+                      <span className="font-bold block">2. OCR trích xuất chữ</span>
+                      <span>
+                        {detailItem.inspection.ocrExtraction?.recognitionConfidence != null
+                          ? `Độ tin cậy ${Math.round(detailItem.inspection.ocrExtraction.recognitionConfidence)}%`
+                          : detailItem.inspection.ocrExtraction?.available ? 'Đã đọc xong' : 'Chưa đọc được'}
+                        {detailItem.inspection.ocrExtraction?.processingTimeMs ? ` · ${(detailItem.inspection.ocrExtraction.processingTimeMs / 1000).toFixed(1)}s` : ''}
+                      </span>
+                    </div>
+                    <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-2 text-emerald-800">
+                      <span className="font-bold block">3. PhoBERT phân loại</span>
+                      <span>
+                        {detailItem.aiConfidence != null ? `Tin cậy ${detailItem.aiConfidence}%` : 'Đã phân loại'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* 2. Top-3 PhoBERT dự đoán */}
+                <div className="rounded-xl border border-slate-200 bg-white p-3.5">
+                  <div className="flex items-center justify-between mb-2.5">
+                    <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
+                      <BarChart3 className="h-3.5 w-3.5 text-[#1D6FC2]" />
+                      Phần trăm dự đoán tiêu chí (PhoBERT)
+                    </p>
+                  </div>
+                  {(() => {
+                    const pred = detailItem.inspection.rubricPrediction || detailItem.inspection.criterionAssessment?.mlPrediction;
+                    const candidates = pred?.topCandidates || [];
+                    if (!candidates.length) {
+                      return <p className="text-xs text-slate-500">Chưa có danh sách xác suất từng tiêu chí.</p>;
+                    }
+                    return (
+                      <div className="space-y-2">
+                        {candidates.slice(0, 4).map((cand, idx) => {
+                          const pct = Math.round((cand.probability || 0) * 100);
+                          const matchedCrit = cand.criterionCode
+                            ? criteria.find((c) => String(c.code) === String(cand.criterionCode))
+                            : undefined;
+                          const isSelected = matchedCrit && detailItem.criterionId === matchedCrit.id;
+                          return (
+                            <div key={`${cand.label}-${idx}`} className="rounded-lg border border-slate-100 bg-slate-50/70 p-2">
+                              <div className="flex items-center justify-between gap-2 text-xs mb-1">
+                                <span className="font-semibold text-slate-800 truncate">{cand.labelName}</span>
+                                <div className="flex items-center gap-2 shrink-0">
+                                  <span className="font-bold text-[#1D6FC2]">{pct}%</span>
+                                  {matchedCrit && !isSelected && (
+                                    <button
+                                      type="button"
+                                      onClick={() => updateItem(detailItem.localId, { criterionId: matchedCrit.id })}
+                                      className="rounded border border-blue-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-[#1D6FC2] hover:bg-blue-50"
+                                    >
+                                      Chọn mục này
+                                    </button>
+                                  )}
+                                  {isSelected && (
+                                    <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+                                      Đang chọn
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                              <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+                                <div
+                                  className={`h-full rounded-full ${idx === 0 ? 'bg-[#1D6FC2]' : 'bg-slate-400'}`}
+                                  style={{ width: `${Math.max(3, pct)}%` }}
+                                />
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    );
+                  })()}
+                </div>
+
+                {/* 3. Trường OCR bóc tách & Văn bản thô */}
+                <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2.5">
+                  <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                    Dữ liệu OCR đọc được từ ảnh
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                    <div className="rounded-lg bg-slate-50 p-2">
+                      <span className="block text-[10px] text-slate-500">Tên hoạt động bóc tách</span>
+                      <strong className="text-slate-900">
+                        {detailItem.inspection.ocrExtraction?.activityNameExtracted || 'Chưa nhận diện được'}
+                      </strong>
+                    </div>
+                    <div className="rounded-lg bg-slate-50 p-2">
+                      <span className="block text-[10px] text-slate-500">Ngày cấp / sự kiện bóc tách</span>
+                      <strong className="text-slate-900">
+                        {detailItem.inspection.ocrExtraction?.issuedDateExtracted || detailItem.inspection.exifData?.captureDate || 'Chưa đọc được'}
+                      </strong>
+                    </div>
+                    <div className="rounded-lg bg-slate-50 p-2">
+                      <span className="block text-[10px] text-slate-500">Đơn vị tổ chức</span>
+                      <strong className="text-slate-900">
+                        {detailItem.inspection.ocrExtraction?.organizerExtracted || '—'}
+                      </strong>
+                    </div>
+                    <div className="rounded-lg bg-slate-50 p-2">
+                      <span className="block text-[10px] text-slate-500">Tên SV / MSSV đọc được</span>
+                      <strong className="text-slate-900">
+                        {detailItem.inspection.ocrExtraction?.studentNameExtracted || '—'}
+                        {detailItem.inspection.ocrExtraction?.studentCodeExtracted ? ` (${detailItem.inspection.ocrExtraction.studentCodeExtracted})` : ''}
+                      </strong>
+                    </div>
+                  </div>
+                  <div>
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                      <span className="text-[11px] font-semibold text-slate-600">
+                        Văn bản OCR đọc được từ ảnh (bấm vào dòng để chọn làm Tên hoạt động)
+                      </span>
+                      {detailItem.inspection.ocrExtraction?.rawText?.trim() && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const txt = detailItem.inspection?.ocrExtraction?.rawText?.trim() || '';
+                            if (!txt) return;
+                            void navigator.clipboard?.writeText(txt);
+                            toast.success('Đã sao chép văn bản OCR.');
+                          }}
+                          className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-semibold text-slate-600 hover:bg-slate-100"
+                        >
+                          Sao chép
+                        </button>
+                      )}
+                    </div>
+                    {(() => {
+                      const rawLines = (detailItem.inspection.ocrExtraction?.rawText || '')
+                        .split(/\r?\n/)
+                        .map((ln) => ln.trim())
+                        .filter(Boolean);
+                      if (!rawLines.length) {
+                        return (
+                          <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-500">
+                            Không có văn bản trích xuất.
+                          </div>
+                        );
+                      }
+                      return (
+                        <ul className="max-h-56 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50/70">
+                          {rawLines.map((line, lineIdx) => (
+                            <li
+                              key={`${lineIdx}-${line.slice(0, 16)}`}
+                              className="group flex items-start justify-between gap-2 px-2.5 py-1.5 text-xs text-slate-800 hover:bg-blue-50/60"
+                            >
+                              <div className="flex min-w-0 items-start gap-2">
+                                <span className="mt-0.5 w-4 shrink-0 text-[10px] font-medium text-slate-400 select-none">
+                                  {lineIdx + 1}
+                                </span>
+                                <span className="break-words leading-relaxed">{line}</span>
+                              </div>
+                              {line.length >= 5 && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    updateItem(detailItem.localId, { declaredActivityName: line });
+                                    toast.success('Đã cập nhật Tên hoạt động từ dòng OCR.');
+                                  }}
+                                  className="shrink-0 rounded border border-blue-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-[#1D6FC2] opacity-0 transition-opacity group-hover:opacity-100 hover:bg-blue-50"
+                                >
+                                  Dùng làm tên
+                                </button>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      );
+                    })()}
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </div>

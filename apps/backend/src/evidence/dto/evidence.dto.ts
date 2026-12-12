@@ -84,6 +84,11 @@ export class UploadEvidenceFileDto {
   @IsString()
   @IsNotEmpty()
   fileData: string;
+
+  @ApiPropertyOptional({ description: 'Kết quả phân tích AI sơ bộ từ bước Batch Upload để đồng bộ sang hồ sơ nháp' })
+  @IsOptional()
+  @IsObject()
+  initialInspection?: Record<string, any>;
 }
 
 export class SubmitSupplementDto {
