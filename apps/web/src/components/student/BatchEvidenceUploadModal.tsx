@@ -167,6 +167,7 @@ export const BatchEvidenceUploadModal: React.FC<BatchEvidenceUploadModalProps> =
 
       try {
         const res = await apiClient.inspectUploadedEvidence({
+          activityName: target.declaredActivityName.trim() || cleanFileNameToTitle(target.file.name) || target.file.name,
           evidenceType: target.evidenceType,
           declaredStudent: {
             fullName: user.fullName,

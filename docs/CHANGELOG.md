@@ -2,6 +2,23 @@
 
 Mỗi công việc trong dự án thêm mục mới ở đầu với ngày, phạm vi, feature/bug/quyết định liên quan, thay đổi thực tế, kiểm tra đã chạy và giới hạn. Không ghi test dự kiến như đã Passed, không ghi credential hoặc dữ liệu sinh viên.
 
+## 2026-12-12 — Sửa lỗi TypeScript làm đỏ check Web Frontend CI
+
+- **Phạm vi:** [BatchEvidenceUploadModal.tsx](../apps/web/src/components/student/BatchEvidenceUploadModal.tsx), [tsconfig.json](../apps/web/tsconfig.json).
+- **Nguyên nhân lỗi CI trước đó (`Build & Verify Web Frontend` fail):**
+  - `BatchEvidenceUploadModal.tsx` thiếu trường `activityName` bắt buộc trong `EvidenceInspectRequest` khi gọi `apiClient.inspectUploadedEvidence`.
+  - `tsconfig.json` đang include cả `src/**/*.test.tsx` (`AiResultPanel.test.tsx`) dù `vitest` và `@testing-library/react` chưa cài trong `apps/web/package.json`.
+- **Thay đổi thực tế:** Bổ sung `activityName` khi gọi `inspectUploadedEvidence`; loại `src/**/*.test.ts` và `src/**/*.test.tsx` khỏi `apps/web/tsconfig.json`.
+- **Kiểm chứng:** `BROWSERSLIST="defaults" npm --prefix apps/web run build` (`tsc && vite build`) -> **PASS** (0 lỗi TypeScript, build thành công).
+
+## 2026-12-12 — Đối chiếu đề xuất tách AI khỏi tính điểm (F04, F07, F14)
+
+- [Rà soát tĩnh](TEST_PLAN.md#ai-score-review-20261212) phát hiện Groq có thể thay nhãn gợi ý và gián tiếp dẫn tới gợi ý 0. Chưa chạy AI hay sửa ứng dụng. Phân vai mới là đề xuất, chưa đổi spec, API hoặc quy tắc.
+
+## 2026-12-12 — Đánh giá PhoBERT gợi ý mục minh chứng (F14, DEC-015)
+
+- [TEST_PLAN](TEST_PLAN.md#phobert-review-20261212) ghi kết quả đối chiếu SHA-256, tập dữ liệu và báo cáo lỗi. PhoBERT đúng 59/70 mẫu chung và 10/17 mẫu văn bản OCR lưu sẵn. Chưa chạy lại AI. Chỉ đánh giá model nên giữ nguyên spec, API và quy tắc duyệt.
+
 ## 2026-12-09 — Hỗ trợ lưu tệp minh chứng local khi chạy dev và rollback nháp lỗi khi lưu hàng loạt
 
 - **Phạm vi:** [evidence.service.ts](../apps/backend/src/evidence/evidence.service.ts), [main.ts](../apps/backend/src/main.ts), [BatchEvidenceUploadModal.tsx](../apps/web/src/components/student/BatchEvidenceUploadModal.tsx), [.gitignore](../.gitignore).
