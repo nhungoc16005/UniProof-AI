@@ -2,8 +2,8 @@
 
 | Thuộc tính | Giá trị |
 |---|---|
-| Phiên bản / đối chiếu | 1.0 / 2026-11-15, mã nguồn tại baseline `93fb66c` |
-| Vai trò | STAFF theo Khoa; ADMIN theo quyền controller/service |
+| Phiên bản / đối chiếu | Phần 3 / 2026-12-14 |
+| Vai trò | STAFF theo Khoa; ADMIN quản lý toàn trường |
 | Trạng thái | Đã có implementation; còn gap trong audit, chưa nghiệm thu toàn bộ |
 | Quy tắc liên quan | [R-03](../BUSINESS_RULES.md#r-03), [R-16](../BUSINESS_RULES.md#r-16) |
 
@@ -25,15 +25,19 @@ Luồng: InternalActivities → ActivitiesController → ActivitiesService.mutat
 
 - **F08-AC-01:** Hoạt động có kỳ/tiêu chí, ngày bắt đầu và khoảng thời gian hợp lệ.
 - **F08-AC-02:** Danh sách DRAFT chưa được tính như CONFIRMED.
-- **F08-AC-03:** Xác nhận/thu hồi cập nhật gợi ý và xóa officialScore cũ.
+- **F08-AC-03:** Xác nhận/thu hồi cập nhật gợi ý khi mục chưa chốt và bị chặn nếu FINALIZED.
 - **F08-AC-04:** Không sửa phiếu đã bàn giao hoặc kỳ đã khóa.
 - **F08-AC-05:** Người tham gia phải đúng roster/phạm vi được xử lý.
+
+- **F08-AC-06** · [DEC-020](../DECISIONS.md#dec-020) cho phép xác nhận trước khi nộp. ADMIN quản lý toàn trường. STAFF chỉ xem sinh viên Khoa mình trên danh sách toàn trường.
+- **F08-AC-07** · Xem trước, lưu dòng hợp lệ, xác nhận một phần hoặc toàn bộ nháp đủ điều kiện. Không ghi đè vai trò vừa thay đổi.
+- **F08-AC-08** · [DEC-021](../DECISIONS.md#dec-021) yêu cầu mở lại mục đã chốt trước khi sửa căn cứ. Thu hồi lô thất bại toàn bộ khi một dòng bị khóa.
 
 Các tiêu chí có gap audit là điều kiện cần đạt khi sửa, không phải tuyên bố hành vi hiện tại đã đúng. Chính sách chưa rõ theo [DECISIONS](../DECISIONS.md).
 
 ## 4. UI/UX — Giao diện và tương tác
 
-Hoạt động & điểm danh dùng bảng trạng thái DRAFT/CONFIRMED/REVOKED, nhập batch và phản hồi từng lỗi.
+Trang /officer/activities và /admin/activities dùng chung bộ lọc theo kỳ, mục, phạm vi, loại và từ khóa. Danh sách tham gia cho sửa vai trò THAM_GIA_CHINH, BAN_TO_CHUC hoặc CO_VU khi còn nháp. Nút **Xác nhận tất cả bản nháp (N)** tính mọi trang, kể cả ngoài bộ lọc. Hiển thị số dòng đủ điều kiện, lý do khóa và kết quả từng nhóm tối đa 50 dòng. Khi lỗi mạng, dừng gửi tiếp và tải lại. Có lịch sử và xuất XLSX.
 
 Giữ ngữ cảnh người dùng/kỳ và cung cấp thao tác thử lại. Chỉ hiển thị nút khi có quyền, đồng thời server phải kiểm tra lại quyền và trạng thái.
 
@@ -47,6 +51,8 @@ Các route sau đều có prefix `/api` (trừ pipeline ngoài hệ thống):
 - `POST /activities/:id/attendance/batch, /activities/:id/attendance/confirm`
 - `DELETE /activities/:id/attendance/:participantId`
 - `POST /activities/:id/attendance/:participantId/revoke`
+
+Xem [các route Phần 3](../API_CONTRACT.md#phase3) cho preview, sửa vai trò, lịch sử và mở mục.
 
 Request, DTO, quyền khai báo và vị trí controller: [API_CONTRACT](../API_CONTRACT.md). Phân biệt các [response envelope](../API_CONTRACT.md#envelopes); quyền service có thể hẹp hơn decorator.
 
@@ -84,9 +90,12 @@ Lỗi validation/nghiệp vụ phải hiển thị lý do từ server; 401 yêu 
 |---|---|---|---|
 | F08-TC-01 | Kiểm chứng: hoạt động có kỳ/tiêu chí, ngày bắt đầu và khoảng thời gian hợp lệ | F08-AC-01 | Planned |
 | F08-TC-02 | Kiểm chứng: danh sách DRAFT chưa được tính như CONFIRMED | F08-AC-02 | Planned |
-| F08-TC-03 | Kiểm chứng: xác nhận/thu hồi cập nhật gợi ý và xóa officialScore cũ | F08-AC-03 | Planned |
+| F08-TC-03 | Kiểm chứng: xác nhận/thu hồi cập nhật gợi ý khi mục chưa chốt và bị chặn nếu FINALIZED | F08-AC-03 | Planned |
 | F08-TC-04 | Kiểm chứng: không sửa phiếu đã bàn giao hoặc kỳ đã khóa | F08-AC-04 | Planned |
 | F08-TC-05 | Kiểm chứng: người tham gia phải đúng roster/phạm vi được xử lý | F08-AC-05 | Planned |
+| F08-TC-06 | Admin xác nhận, Khoa chỉ xem đúng phạm vi, sinh viên thấy căn cứ | F08-AC-06 | Chrome và PostgreSQL đạt |
+| F08-TC-07 | 100 nháp hợp lệ và một dòng khóa, không tích tay | F08-AC-07 | React đạt |
+| F08-TC-08 | Chặn thu hồi trước khi mở lại mục, lưu audit khi mở | F08-AC-08 | PostgreSQL đạt |
 
 Bổ sung ca biên ở mục 7 và regression của từng BL liên quan; xem [TEST_PLAN](../TEST_PLAN.md) để chọn môi trường và bằng chứng. Không gán Passed nếu chưa chạy.
 
@@ -95,14 +104,14 @@ Bổ sung ca biên ở mục 7 và regression của từng BL liên quan; xem [T
 - [ ] Tất cả AC liên quan được chứng minh bằng kiểm tra phù hợp.
 - [ ] Test happy path, sai quyền, trạng thái và ca biên liên quan đã có kết quả.
 - [ ] Gap audit liên quan được xử lý hoặc có quyết định chấp nhận rõ ràng.
-- [ ] API/quy tắc/spec/backlog và nhật ký được cập nhật theo thay đổi thực tế.
+- [x] API/quy tắc/spec/backlog và nhật ký được cập nhật theo thay đổi thực tế.
 - [ ] Ghi rõ giới hạn kiểm chứng; không còn lỗi Critical/High chưa được xử lý hoặc chấp nhận trong phạm vi bàn giao.
 
 ## 11. Out of Scope — Ngoài phạm vi
 
-Cơ chế chống đếm trùng giữa nhiều nguồn cần xác nhận Q-01/Q-02 trước khi sửa.
+Giữ cách gộp nguồn DEC-008 và công thức DEC-009.
 
-Đợt khởi tạo tài liệu không thay đổi application code, schema hoặc dữ liệu và không tự thực hiện gợi ý sửa trong audit.
+
 
 
 ## Bổ sung F08 theo [DEC-018](../DECISIONS.md#dec-018)

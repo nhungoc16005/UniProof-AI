@@ -1,5 +1,22 @@
 # Backlog dự án
 
+## Phần 3 · 14/12/2026 · Chờ nghiệm thu
+
+[Hồi quy Phần 3](TEST_PLAN.md#phase3-final) đã đạt trên môi trường cách ly. Chờ nghiệm thu tay trước khi đóng BL-051–057.
+
+| Đợt | ID theo dõi | Phạm vi |
+|---|---|---|
+| 3.1 | BL-051 | Phạm vi Khoa và toàn trường, migration lô ACTIVITY |
+| 3.2 | BL-052 | Trang hoạt động dùng chung, chọn mục và lọc |
+| 3.3 | BL-053, BL-029 | Xem trước và lưu nháp có kiểm tra ngữ cảnh |
+| 3.4 | BL-054 | Vai trò, xác nhận tất cả và thu hồi |
+| 3.5 | BL-055 | Căn cứ trên phiếu và gộp nguồn |
+| 3.6 | BL-056 | Mở riêng mục trước bàn giao |
+| 3.7 | BL-057 | Lịch sử, thông báo và xuất danh sách |
+| 3.8 | BL-051–057 | Kiểm thử xuyên vai trò và hồi quy |
+
+Xem [F08](features/08-activities-and-attendance.md) và [bằng chứng, giới hạn](TEST_PLAN.md#phase3).
+
 ## Phần 2 · 14/12/2026
 
 Ready for verification theo [DEC-019](DECISIONS.md#dec-019). [Kiểm thử và giới hạn](TEST_PLAN.md#bl043-050). Chờ nghiệm thu thao tác trên trình duyệt.
@@ -26,7 +43,7 @@ Ready for verification theo [DEC-019](DECISIONS.md#dec-019). [Kiểm thử và g
 | BL-041 | P1 Chính sách đã chốt | Giữ yêu cầu bổ sung và hạn riêng khi trả phiếu |
 | BL-042 | P1 Thay đổi nghiệp vụ | Khóa chấm, gửi sau REVIEW và kiểm ngoại lệ theo revision |
 
-BL-029 còn một ca Web cần đối chiếu lại phạm vi chọn ACTIVITY trên màn nhập căn cứ. Không thay đổi trạng thái nghiệm thu lịch sử.
+BL-029 đã kiểm tra lại trên AttendanceImport từ 3.3. Đổi hoạt động hoặc tệp loại bỏ kết quả xem trước cũ.
 
 Ngày đối chiếu: 2026-11-15. Nguồn finding: [audit](BUSINESS_LOGIC_AUDIT.md). Chưa có bug nào được sửa trong đợt tài liệu.
 

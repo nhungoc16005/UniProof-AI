@@ -1,5 +1,11 @@
 # F07 — Duyệt minh chứng và chốt tiêu chí
 
+## Phần 3 · Tiêu chí nghiệm thu F07
+
+STAFF phụ trách nhập lý do mở một mục FINALIZED trong hạn REVIEW trước bàn giao. Mục trở về NEEDS_VERIFICATION, xóa điểm chốt và gợi ý cũ. Kiểm tra mục khác không đổi, phiên bản cũ báo xung đột và thao tác sau công bố bị chặn.
+
+Đối chiếu [F08](08-activities-and-attendance.md), [hợp đồng](../API_CONTRACT.md#phase3) và [kết quả kiểm thử](../TEST_PLAN.md#phase3).
+
 ## Phần 2 · 14/12/2026 · Tiêu chí nghiệm thu
 
 Khoa được duyệt phiếu đã nộp trước hạn, cần xác nhận khi yêu cầu bổ sung hoặc trả cả phiếu. Hàng đợi mặc định theo kỳ loại phiếu chưa nộp hoặc đã khóa. Thử với SV còn gia hạn.

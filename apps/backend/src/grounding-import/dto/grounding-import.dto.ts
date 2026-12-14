@@ -105,6 +105,7 @@ export class PreviewGroundingImportDto {
 }
 
 export class ConfirmGroundingImportDto {
+  @IsOptional() @IsString() previewKey?: string;
   @ApiProperty({ example: 'term-uuid' })
   @IsString()
   @IsNotEmpty()

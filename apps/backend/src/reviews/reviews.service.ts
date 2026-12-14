@@ -272,10 +272,12 @@ export class ReviewsService {
       if (evidence.criterionAssessmentId) {
         const linkedAssessment = await tx.criterionAssessment.findUnique({
           where: { id: evidence.criterionAssessmentId },
-          select: { criterionId: true, criterion: { select: { scoringConfig: true } } },
+          select: { status:true, criterionId: true, criterion: { select: { scoringConfig: true } } },
         });
         const config = linkedAssessment?.criterion?.scoringConfig as Record<string, any> | null;
         if (config && ['activity_threshold', 'community_activity_tier'].includes(String(config.kind))) {
+          if(linkedAssessment.status==='FINALIZED'&&!await tx.assessmentPublication.count({where:{studentId:evidence.studentId,termId:evidence.termId}}))
+            throw new BadRequestException('Khoa cần mở lại mục trước khi sửa minh chứng');
           await recomputeAndSaveActivityCriterion(
             tx,
             { studentId: evidence.studentId, termId: evidence.termId, criterionId: linkedAssessment.criterionId },

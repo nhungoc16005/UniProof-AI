@@ -381,6 +381,9 @@ export const apiClient = {
     return res.data.data;
   },
 
+  async reopenCriterion(studentId:string,termId:string,id:string,reason:string,updatedAt:string){
+    return http.post('/assessments/students/'+studentId+'/'+termId+'/'+id+'/reopen',{reason,updatedAt})
+  },
   async verifyCriterion(studentId: string, termId: string, criterionId: string, data: { data: Record<string, unknown>; note: string }): Promise<CriterionAssessment> {
     const res = await http.put(`/assessments/students/${studentId}/${termId}/${criterionId}/verification`, data);
     return res.data.data;
@@ -419,11 +422,23 @@ export const apiClient = {
     return res.data.data;
   },
 
+  async activityPage(params:Record<string,string|number>) {
+    const {data,meta}=(await http.get('/activities',{params})).data; return {items:data,...meta} as {faculties:{id:string;name:string}[];items:(Activity & {counts:Record<string,number>})[];pageSize:number;total:number;totals:Record<string,number>};
+  },
   async createActivity(data: any): Promise<Activity> {
     const res = await http.post('/activities', data);
     return res.data.data;
   },
 
+  async previewParticipants(id:string,termId:string,rows:{studentCode:string;role:string}[],source:string,f15:boolean) {
+    const res=f15?await http.post('/grounding-import/preview',{termId,type:'ACTIVITY',activityId:id,rows,source}):
+      await http.post('/activities/'+id+'/attendance/preview',{termId,participants:rows.map(r=>({studentCode:r.studentCode,formRole:r.role}))})
+    return res.data.data as {previewKey:string;validCount:number;previewItems:{studentCode:string;role:string;fullName?:string;rowIndex:number;status:string;reason:string}[]}
+  },
+  async saveParticipants(id:string,termId:string,rows:{studentCode:string;role:string}[],source:string,f15:boolean,previewKey:string,idempotencyKey:string) {
+    return f15?http.post('/grounding-import/confirm',{termId,previewTermId:termId,type:'ACTIVITY',activityId:id,rows,source,previewKey,idempotencyKey}):
+    http.post('/activities/'+id+'/attendance/batch',{termId,participants:rows.map(r=>({studentCode:r.studentCode,formRole:r.role})),source,previewKey})
+  },
   async addActivityAttendance(activityId: string, data: { studentCode: string; role?: string }): Promise<any> {
     const res = await http.post(`/activities/${activityId}/attendance`, {
       studentCode: data.studentCode,
@@ -447,9 +462,21 @@ export const apiClient = {
     return extractArray<any>(res.data.data);
   },
 
-  async confirmActivityParticipants(activityId: string, participantIds?: string[]): Promise<{ confirmedCount: number }> {
-    const res = await http.post(`/activities/${activityId}/attendance/confirm`, { participantIds });
-    return res.data.data;
+  async activityHistory(id:string) {
+    return (await http.get('/activities/'+id+'/history')).data.data as {
+      events:{id:string;actor:string;createdAt:string;action:string;count?:number;reason?:string;role?:string}[];
+      batches:{id:string;source:string;status:string;validRows:number;importedAt:string;revokeReason?:string}[]
+    };
+  },
+  async attendancePage(id:string,params:{page:number;status:string;search:string}){
+    const {data,meta}=(await http.get('/activities/'+id+'/attendance',{params})).data
+    return {items:data,...meta} as {items:AttendanceRow[];drafts:DraftRef[];total:number;pageSize:number}
+  },
+  async changeRole(id:string,row:DraftRef,formRole:string){
+    return http.patch('/activities/'+id+'/attendance/'+row.id,{formRole,revision:row.revision})
+  },
+  async confirmActivityParticipants(id:string,rows:DraftRef[]){
+    return (await http.post('/activities/'+id+'/attendance/confirm',{participantIds:rows.map(r=>r.id),revisions:rows.map(r=>r.revision)})).data.data as {confirmedCount:number;failures:{id:string;reason:string}[]}
   },
 
   async revokeActivityParticipant(activityId: string, participantId: string, reason: string): Promise<any> {
@@ -904,3 +931,6 @@ export const apiClient = {
     return res.data.data;
   },
 };
+
+export type DraftRef={id:string;revision:number;studentCode?:string;blocker?:string}
+export type AttendanceRow=DraftRef & {student:{studentCode:string;fullName:string};status:string;formRole:string;revokeReason?:string;batchId?:string}

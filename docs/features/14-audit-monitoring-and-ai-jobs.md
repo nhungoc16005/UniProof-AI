@@ -1,5 +1,11 @@
 # F14 — Nhật ký, giám sát và xử lý AI
 
+## Phần 3 · Tiêu chí nghiệm thu F14
+
+Kiểm tra lịch sử hoạt động theo quyền, đặc biệt khi nhiều Khoa cùng tham gia. CRITERION_REOPENED lưu người mở, điểm và người chốt cũ, lý do cùng trạng thái mới.
+
+Đối chiếu [F08](08-activities-and-attendance.md), [hợp đồng](../API_CONTRACT.md#phase3) và [kết quả kiểm thử](../TEST_PLAN.md#phase3).
+
 ## Phần 2 · 14/12/2026 · Tiêu chí nghiệm thu
 
 Lịch sử nội bộ lưu phản hồi, lý do trả, phiên bản, tổng trước và sau, mã tiêu chí đổi điểm. Kiểm giữ nguyên điểm và ẩn lý do trả nội bộ trên phiếu SV.

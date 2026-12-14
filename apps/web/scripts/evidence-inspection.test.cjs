@@ -476,6 +476,7 @@ test('ReviewDetail (component thật): Sau khi thử tải lại thành công, t
     '../../components/AiResultPanel': { AiResultPanel: () => null },
     '../../components/ui/StatusBadge': { StatusBadge: () => null },
     '../../components/ui/VerificationBadge': { VerificationBadge: () => null, TwoQuestionsVerification: () => null },
+    '../../components/ui/Toast': { toast: { success() {}, error() {}, info() {} } },
     '../../components/ui/ConfidenceBar': { ConfidenceBar: () => null }
   });
 

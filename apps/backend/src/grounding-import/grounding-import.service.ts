@@ -54,6 +54,10 @@ export class GroundingImportService {
     });
     if (!term) throw new NotFoundException('Không tìm thấy kỳ đánh giá');
     assertF15Open(term);
+    if(dto.type==='ACTIVITY'){
+      if(!dto.activityId) throw new BadRequestException('Cần chọn hoạt động');
+      return this.activitiesService.preview(dto.activityId,dto.rows,actor,dto.termId);
+    }
 
     const rubric = await this.prisma.rubricVersion.findFirst({
       where: { termId: dto.termId, status: 'PUBLISHED' },
@@ -91,23 +95,6 @@ export class GroundingImportService {
     const handoffMap = new Map(handoffs.map((h) => [h.studentId, h]));
     const clubImportLocked = dto.type === ImportBatchType.CLUB_LEADERSHIP
       ? await this.clubImportLocks(this.prisma, dto.termId, students.map(student => student.id)) : undefined;
-
-    // Nếu là ACTIVITY: kiểm tra Activity có tồn tại và hợp lệ không
-    let activityRecord: any = null;
-    if (dto.type === ImportBatchType.ACTIVITY) {
-      if (!dto.activityId) throw new BadRequestException('Import hoạt động bắt buộc phải chọn Hoạt động (activityId)');
-      activityRecord = await this.prisma.activity.findUnique({
-        where: { id: dto.activityId },
-        include: { participants: { where: { status: { not: 'REVOKED' } }, select: { studentId: true } } },
-      });
-      if (!activityRecord) throw new NotFoundException(`Không tìm thấy hoạt động với ID: ${dto.activityId}`);
-      if (activityRecord.termId && activityRecord.termId !== dto.termId) {
-        throw new BadRequestException('Hoạt động không thuộc kỳ đánh giá này');
-      }
-      if (actor.role === Role.STAFF && activityRecord.facultyId !== actor.facultyId) {
-        throw new ForbiddenException('Hoạt động nằm ngoài Khoa phụ trách');
-      }
-    }
 
     const previewItems: Array<{
       rowIndex: number;
@@ -257,50 +244,6 @@ export class GroundingImportService {
           data: rowData,
         });
         validCount++;
-      } else if (dto.type === ImportBatchType.ACTIVITY) {
-        const dupKey = rawCode;
-        if (seenKeys.has(dupKey)) {
-          previewItems.push({
-            rowIndex,
-            studentCode: rawCode,
-            fullName: student.fullName,
-            status: 'ERROR',
-            reason: `Trùng lặp MSSV ${rawCode} trong danh sách điểm danh cùng file`,
-          });
-          errorCount++;
-          continue;
-        }
-        seenKeys.add(dupKey);
-
-        const existingParticipant = activityRecord.participants?.some((p: any) => p.studentId === student.id);
-        if (existingParticipant) {
-          previewItems.push({
-            rowIndex,
-            studentCode: rawCode,
-            fullName: student.fullName,
-            status: 'SKIPPED',
-            reason: 'Sinh viên đã có tên trong danh sách điểm danh của hoạt động này',
-          });
-          skippedCount++;
-          continue;
-        }
-
-        const rawRole = row.role ? String(row.role) : undefined;
-        const normalizedRole = rawRole ? normalizeActivityRole(rawRole) : 'THAM_GIA_CHINH';
-        if (!['PARTICIPANT', 'ORGANIZER', 'CHEERLEADER', 'THAM_GIA_CHINH'].includes(normalizedRole)) {
-          previewItems.push({ rowIndex, studentCode: rawCode, fullName: student.fullName, status: 'ERROR', reason: `Vai trò '${rawRole}' không hợp lệ` });
-          errorCount++;
-          continue;
-        }
-
-        previewItems.push({
-          rowIndex,
-          studentCode: rawCode,
-          fullName: student.fullName,
-          status: 'VALID',
-          data: { role: normalizedRole, rawRole: row.role },
-        });
-        validCount++;
       } else if (dto.type === ImportBatchType.CLUB_LEADERSHIP) {
         const criterionCode = String(row.criterionCode || '').trim();
         if (!['4', '13'].includes(criterionCode) || !criteriaByCode.has(criterionCode)) {
@@ -400,6 +343,16 @@ export class GroundingImportService {
         const term = await lockTerm(tx, dto.termId);
         assertF15Open(term);
 
+        if(dto.type==='ACTIVITY'){
+          if(!dto.activityId || !dto.previewKey || !dto.idempotencyKey) throw new BadRequestException('Cần xem trước danh sách hoạt động');
+          const check=await this.activitiesService.preview(dto.activityId,inputRows,actor,dto.termId,tx);
+          const key='attendance:'+actor.id+':'+dto.activityId+':'+dto.previewKey+':'+dto.idempotencyKey;
+          const prior=await tx.importBatch.findUnique({where:{idempotencyKey:key}});
+          if(prior?.status==='ACTIVE') return {idempotencyReplay:true,batchId:prior.id,validRows:prior.validRows};
+          if(prior || check.previewKey!==dto.previewKey || check.validCount!==inputRows.length)
+            throw new ConflictException('Danh sách đã thay đổi, hãy xem trước lại');
+          dto={...dto,idempotencyKey:key};
+        }
         // Kiểm tra IdempotencyKey
         if (dto.idempotencyKey) {
           const existing = await tx.importBatch.findUnique({
@@ -459,10 +412,10 @@ export class GroundingImportService {
             include: { participants: { where: { status: { not: 'REVOKED' } }, select: { studentId: true } } },
           });
           if (!activityRecord) throw new NotFoundException(`Không tìm thấy hoạt động với ID: ${dto.activityId}`);
-          if (activityRecord.termId && activityRecord.termId !== dto.termId) {
+          if (activityRecord.termId !== dto.termId) {
             throw new BadRequestException('Hoạt động không thuộc kỳ đánh giá này');
           }
-          if (actor.role === Role.STAFF && activityRecord.facultyId !== actor.facultyId) {
+          if (actor.role === Role.ADMIN ? activityRecord.facultyId != null : activityRecord.facultyId !== actor.facultyId) {
             throw new ForbiddenException('Hoạt động nằm ngoài Khoa phụ trách');
           }
           existingParticipantIds = new Set(activityRecord.participants.map((p: any) => p.studentId));
@@ -580,7 +533,7 @@ export class GroundingImportService {
         }
 
         await this.workflow.assertReviewWindow(tx, dto.termId, [...affectedStudentIds], false);
-        const facultyId = actor.role === Role.STAFF ? actor.facultyId! : (await tx.faculty.findFirst())!.id;
+        const facultyId = actor.role === Role.STAFF ? actor.facultyId! : dto.type === ImportBatchType.ACTIVITY ? null : (await tx.faculty.findFirst())!.id;
         const batch = await tx.importBatch.create({
           data: {
             termId: dto.termId,
@@ -610,6 +563,7 @@ export class GroundingImportService {
             dto.activityId!,
             {
               participants: validActivityParticipants,
+              previewKey:dto.previewKey,
               batchId: batch.id,
               source,
             },
@@ -831,10 +785,14 @@ export class GroundingImportService {
             where: { batchId: batch.id },
             include: {
               student: { select: { id: true, studentCode: true, fullName: true } },
-              activity: { select: { id: true, termId: true, criterionId: true } },
+              activity: { select: { id: true, termId: true, criterionId: true, name:true,facultyId:true } },
             },
           });
 
+          if(participants.some(p=>p.activity && (p.activity.termId!==batch.termId || (actor.role==='ADMIN'?p.activity.facultyId!==null:p.activity.facultyId!==actor.facultyId))))
+            throw new ForbiddenException('Lô thuộc đơn vị quản lý khác');
+          if (actor.role === Role.ADMIN && batch.facultyId !== null && batch.importedBy.role !== Role.ADMIN)
+            throw new ForbiddenException('Chỉ Khoa quản lý được thu hồi lô này');
           const studentIds = [...new Set(participants.map((p) => p.studentId))];
           await this.workflow.assertReviewWindow(tx, batch.termId, studentIds, false);
           const activityMap = new Map<string, { id: string; termId: string | null; criterionId: string | null }>();
@@ -844,7 +802,7 @@ export class GroundingImportService {
 
           // Kiểm tra xem có sinh viên nào trong lô đã gửi lên CTSV (SENT) chưa
           const sentHandoffs = await tx.assessmentHandoff.findMany({
-            where: { termId: batch.termId, studentId: { in: studentIds }, status: 'SENT' },
+            where: { termId: batch.termId, studentId: { in: studentIds }, status: {in:['SENT','EXCLUDED']} },
             include: { student: { select: { studentCode: true } } },
           });
           if (sentHandoffs.length > 0) {
@@ -878,6 +836,13 @@ export class GroundingImportService {
             });
           }
 
+          const confirmed=participants.filter(p=>p.status==='CONFIRMED');
+          for(const row of confirmed) await tx.notification.create({data:{
+            userId:row.studentId,type:'ATTENDANCE_REVOKED',eventKey:'ATTENDANCE_REVOKED',
+            dedupeKey:'attendance:revoke:'+row.id,title:'Đã thu hồi xác nhận tham gia',
+            content:(row.activity?.name||'Hoạt động')+' · '+reason.trim(),
+            targetPath:'/student/scores?termId='+batch.termId,metadata:{termId:batch.termId,activityId:row.activityId}
+          }});
           // Giữ lại lịch sử từng dòng, kể cả người và thời điểm xác nhận trước đó.
           await tx.activityParticipant.updateMany({
             where: { batchId: batch.id, status: { not: 'REVOKED' } },
@@ -894,10 +859,11 @@ export class GroundingImportService {
             },
           });
 
-          // Tự động tính toán lại điểm tiêu chí cho các sinh viên bị ảnh hưởng
+          // Chỉ bản ghi đã xác nhận mới ảnh hưởng điểm.
           for (const activity of activityMap.values()) {
             if (activity.termId && activity.criterionId) {
               for (const studentId of studentIds) {
+                if(!confirmed.some(p=>p.studentId===studentId&&p.activityId===activity.id)) continue;
                 await recomputeAndSaveActivityCriterion(
                   tx,
                   { studentId, termId: activity.termId, criterionId: activity.criterionId },

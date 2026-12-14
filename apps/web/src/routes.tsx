@@ -158,6 +158,7 @@ export const AppRoutes: React.FC = () => {
           <Route index element={<AdminDashboard />} />
           <Route path="users" element={<UserManagement />} />
           <Route path="users/issues" element={<ProfileDataIssues />} />
+          <Route path="activities" element={<InternalActivities />} />
           <Route path="results" element={<ResultsReception />} />
           <Route path="evidence/:id" element={<EvidenceInspection />} />
           <Route path="reports" element={<ResultReports admin />} />

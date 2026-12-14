@@ -1,5 +1,24 @@
 # Hợp đồng API EduPoint
 
+<a id="phase3"></a>
+## Phần 3 · [DEC-020](DECISIONS.md#dec-020) và [DEC-021](DECISIONS.md#dec-021)
+
+Các đường dẫn dưới đây tương đối với `/api`. Quyền ghi thuộc STAFF của Khoa sở hữu hoặc ADMIN với hoạt động toàn trường. STAFF xem danh sách toàn trường theo snapshot của Khoa. Các thay đổi dưới đây thay thế mô tả cũ của cùng route.
+
+| Route | Dữ liệu và kết quả |
+|---|---|
+| GET /activities | Có page trả data và meta phân trang, lọc theo kỳ, scope SCHOOL/FACULTY, facultyId cho Admin, type, criterionId và search. Bỏ page giữ dạng danh sách. |
+| POST /grounding-import/preview và /grounding-import/confirm | ACTIVITY gửi termId, activityId và rows gồm studentCode, role. Preview trả previewItems, validCount, previewKey. Confirm gửi các dòng hợp lệ kèm previewTermId, previewKey, idempotencyKey để lưu DRAFT. Đổi ngữ cảnh hoặc nội dung cần xem trước lại. |
+| POST /activities/:id/attendance/preview và /activities/:id/attendance/batch | Kỳ không bật F15 dùng termId, participants gồm studentCode và formRole. Gửi previewKey khi lưu nháp. |
+| GET /activities/:id/attendance | page, status, search. meta.drafts chứa tham chiếu nháp trên mọi trang, có revision và lý do khóa nếu có. |
+| PATCH /activities/:id/attendance/:participantId | formRole và revision cho bản nháp. |
+| POST /activities/:id/attendance/confirm | participantIds và revisions cùng thứ tự, bắt buộc khác rỗng. Trả confirmedCount và failures theo id, reason. |
+| GET /activities/:id/history | Tối đa 200 sự kiện gần nhất theo quyền. |
+| GET /assessments/me | Mỗi tiêu chí có confirmedActivities của chính sinh viên. |
+| POST /assessments/students/:studentId/:termId/:criterionId/reopen | STAFF gửi reason và updatedAt hiện tại. Trả mục NEEDS_VERIFICATION. Sai quyền bị từ chối, phiên bản cũ trả 409. |
+
+Xác nhận nháp tách biệt với lưu lô. Không gửi mảng rỗng để xác nhận tất cả. Khi lỗi mạng cần tải lại danh sách trước khi thử tiếp.
+
 ## Phần 2 · [DEC-019](DECISIONS.md#dec-019)
 
 Các đường dẫn sau tương đối với `/api/evaluation-workflow/:termId`.
@@ -330,7 +349,8 @@ Nguồn: [apps/backend/src/activities/dto/activity.dto.ts:63](../apps/backend/sr
 
 | Trường | Kiểu TS | Optional TS | Validation khai báo |
 |---|---|---|---|
-| participantIds | `string[]` | Có | @IsOptional() @IsArray() @ArrayMaxSize(1000) @IsString({ each: true }) |
+| participantIds | `string[]` | Không | 1–1000 chuỗi |
+| revisions | `number[]` | Không | 1–1000 số nguyên |
 
 <a id="dto-revokeattendancedto"></a>
 

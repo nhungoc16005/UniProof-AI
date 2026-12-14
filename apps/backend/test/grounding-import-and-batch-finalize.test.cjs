@@ -596,11 +596,13 @@ describe('Phase 1: Căn cứ chấm điểm, Import Excel & Chốt phiếu hàng
     const { ActivitiesService } = require('../src/activities/activities.service');
 
     data.terms.set('term-1', { id: 'term-1', status: 'ACTIVE', workflowEnabled: true, evidenceBasisWorkflowEnabled: true });
-    data.activities.set('act-1', { id: 'act-1', termId: 'term-1', facultyId: 'fac-cntt', organizer: 'Đoàn Khoa CNTT' });
+    data.criteria.set('c9',{id:'c9',scoringConfig:{kind:'activity_threshold'}});
+    for(const studentId of ['sv-1','sv-2']) data.handoffs.set(studentId+':term-1',{studentId,termId:'term-1',facultyId:'fac-cntt',status:'WORKING'});
+    data.activities.set('act-1', {criterionId:'c9', id: 'act-1', termId: 'term-1', facultyId: 'fac-cntt', organizer: 'Đoàn Khoa CNTT' });
     data.users.set('sv-1', { id: 'sv-1', studentCode: '102210001', role: 'STUDENT' });
     data.users.set('sv-2', { id: 'sv-2', studentCode: '102210002', role: 'STUDENT' });
 
-    const mockWorkflow = {
+    const mockWorkflow = {reviewWindows:async()=>new Map(),
       scope: async () => {},
       lock: async () => data.terms.get('term-1'),
     };
@@ -1305,7 +1307,9 @@ describe('Phase 1: Căn cứ chấm điểm, Import Excel & Chốt phiếu hàng
     const { prisma, data } = createMockPrisma();
 
     data.terms.set('term-1', { id: 'term-1', status: 'ACTIVE', workflowEnabled: false, evidenceBasisWorkflowEnabled: true });
-    data.activities.set('act-1', {
+    data.criteria.set('c9',{id:'c9',scoringConfig:{kind:'activity_threshold'}});
+    for(const studentId of ['sv-1','sv-2']) data.handoffs.set(studentId+':term-1',{studentId,termId:'term-1',facultyId:'fac-cntt',status:'WORKING'});
+    data.activities.set('act-1', {criterionId:'c9',
       id: 'act-1',
       termId: 'term-1',
       facultyId: 'fac-cntt',
@@ -1315,7 +1319,7 @@ describe('Phase 1: Căn cứ chấm điểm, Import Excel & Chốt phiếu hàng
     data.users.set('sv-1', { id: 'sv-1', studentCode: '102210001', role: 'STUDENT', class: { facultyId: 'fac-cntt' } });
 
     let mutateCalled = false;
-    const mockWorkflow = {
+    const mockWorkflow = {reviewWindows:async()=>new Map(),
       lock: async () => {
         throw new Error('Không được gọi workflow.lock lặp lại khi đã có externalTx');
       },

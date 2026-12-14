@@ -79,11 +79,12 @@ export interface CardProps {
   assessment: CriterionAssessment | null;
   readOnly: boolean;
   canFinalize?: boolean;
+  canReopen?: boolean;
   isAdmin?: boolean;
   onSaved: () => Promise<void>;
 }
 
-export const CriterionCard: React.FC<CardProps> = ({ studentId, termId, criterion, assessment, readOnly, canFinalize = false, isAdmin = false, onSaved }) => {
+export const CriterionCard: React.FC<CardProps> = ({ studentId, termId, criterion, assessment, readOnly, canReopen=false, canFinalize = false, isAdmin = false, onSaved }) => {
   const fields: string[] = criterion.scoringConfig?.requiredData || [];
   const evidencePolicy = getCriterionEvidencePolicy(criterion);
   const assessmentReturnTo = isAdmin
@@ -158,11 +159,17 @@ export const CriterionCard: React.FC<CardProps> = ({ studentId, termId, criterio
             <span className="text-xs font-semibold text-slate-500">Tối đa {criterion.maxScore} điểm</span>
           </div>
           <h3 className="font-heading font-bold text-base text-slate-900 leading-snug">{criterion.name}</h3>
+          {criterion.confirmedActivities?.map(a=><p key={a.id} className="text-xs text-emerald-700">Đã xác nhận · {a.name} · {a.organizer}</p>)}
+          {!!criterion.confirmedActivities?.length && assessment?.evidences?.some(e=>!e.activityId) && <p className="text-xs text-amber-800">Có minh chứng chưa liên kết hoạt động. Đối chiếu danh sách để tránh tính trùng.</p>}
           {criterion.description && (
             <p className="mt-1 text-xs text-slate-600 leading-relaxed max-w-2xl">{criterion.description}</p>
           )}
         </div>
         <div className="shrink-0 sm:text-right">
+          {canReopen&&assessment?.status==='FINALIZED'&&assessment.updatedAt&&<button className="rounded-lg border border-amber-500 px-3 py-2 font-semibold text-amber-900" disabled={busy} onClick={()=>{
+            const reason=window.prompt('Mở lại mục '+criterion.code+' sẽ xóa điểm chính thức của riêng mục này. Ghi lý do để tiếp tục.')?.trim()
+            if(reason)void action(()=>apiClient.reopenCriterion(studentId,termId,criterion.id,reason,assessment.updatedAt!),'Đã mở lại mục. Cần xác minh và chốt lại.')
+          }}>Mở lại mục</button>}
           {assessment?.status === 'FINALIZED' ? (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800 border border-emerald-200">
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" />
@@ -1359,7 +1366,8 @@ export const StudentAssessment: React.FC = () => {
               termId={termId}
               criterion={selected}
               assessment={selected.assessment || null}
-              readOnly={isReadOnly || payload?.permissions?.canVerify === false}
+              canReopen={!isReadOnly && !!payload?.term?.workflowEnabled && payload.term.status==='ACTIVE' && !payload.publication}
+              readOnly={isReadOnly || payload?.permissions?.canVerify === false || (selected.assessment?.status==='FINALIZED' && !payload?.publication && !!payload?.term?.workflowEnabled)}
               canFinalize={payload?.permissions?.canFinalize}
               isAdmin={isAdmin}
               onSaved={load}

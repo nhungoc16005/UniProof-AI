@@ -269,6 +269,11 @@ export class AssessmentsService {
     }), this.prisma.assessmentSubmission.findUnique({ where: { studentId_termId_rubricVersionId: { studentId, termId, rubricVersionId: version.id } } }), this.deadlines.resolve(termId, studentId, DeadlineExtensionType.SUBMISSION), this.deadlines.resolve(termId, studentId, DeadlineExtensionType.REVIEW), this.deadlines.resolve(termId, studentId, DeadlineExtensionType.APPEAL)]);
     const handoff = await this.prisma.assessmentHandoff.findUnique({ where: { studentId_termId: { studentId, termId } } });
     const publication = version.term?.workflowEnabled ? await this.workflow.publication(studentId, termId) : null;
+    const confirmed = await this.prisma.activityParticipant.findMany({
+      where:{studentId,status:'CONFIRMED',activity:{termId}},
+      select:{formRole:true,activity:{select:{id:true,criterionId:true,name:true,organizer:true,startDate:true,facultyId:true}}},
+      orderBy:{confirmedAt:'desc'}
+    });
     const publishedSnapshot = publication?.snapshot as any;
     const pendingIds = new Set(publication && !staffView ? (await this.prisma.appeal.findMany({
       where: { termId, studentId, status: 'PENDING' }, select: { criterionAssessmentId: true },
@@ -296,6 +301,8 @@ export class AssessmentsService {
         maxScore: category.maxScore,
         criteria: [...category.criteria].sort((left, right) => left.code.localeCompare(right.code, 'vi', { numeric: true })).map((criterion) => ({
           ...criterion,
+          confirmedActivities:confirmed.filter(p=>p.activity?.criterionId===criterion.id)
+            .map(({formRole,activity})=>({...activity,formRole})),
           assessment: (() => {
             const live = byCriterion.get(criterion.id) || null;
             if (staffView || !live) return live;
@@ -560,7 +567,7 @@ export class AssessmentsService {
         finalReviewer: { select: { id: true, fullName: true } },
         evidences: {
           select: {
-            id: true, declaredActivityName: true, status: true,
+            id: true, activityId:true, declaredActivityName: true, status: true,
             aiSuggestions: { orderBy: { createdAt: 'desc' }, take: 1 },
             reviews: { orderBy: { createdAt: 'desc' }, take: 1, select: { finalScore: true, reason: true } },
           },
@@ -617,6 +624,28 @@ export class AssessmentsService {
     return assessment;
   }
 
+  async reopenCriterion(staff:{id:string;role:Role;facultyId?:string},studentId:string,termId:string,criterionId:string,body:{reason:string;updatedAt:string}){
+    if(staff.role!==Role.STAFF)throw new ForbiddenException('Chỉ Khoa phụ trách được mở lại');
+    const reason=body.reason.trim();
+    if(!reason)throw new BadRequestException('Cần ghi lý do mở lại');
+    return this.workflow.edit(staff,studentId,termId,async tx=>{
+      const term=await tx.term.findUniqueOrThrow({where:{id:termId}});
+      if(!term.workflowEnabled||term.status!=='ACTIVE'||await tx.assessmentPublication.count({where:{studentId,termId}}))
+        throw new BadRequestException('Sau công bố cần dùng quy trình hiệu chỉnh');
+      await this.workflow.assertReviewWindow(tx,termId,[studentId],false);
+      const handoff=await tx.assessmentHandoff.findUniqueOrThrow({where:{studentId_termId:{studentId,termId}}});
+      const current=await tx.criterionAssessment.findFirst({where:{studentId,termId,criterionId,criterion:{rubricVersionId:handoff.rubricVersionId}}});
+      if(!current||current.status!=='FINALIZED'||current.updatedAt.toISOString()!==body.updatedAt)
+        throw new ConflictException('Mục đã thay đổi, hãy tải lại phiếu');
+      const result=await tx.criterionAssessment.update({where:{id:current.id},data:{status:'NEEDS_VERIFICATION',officialScore:null,officialReason:null,
+        finalizedAt:null,finalReviewerId:null,suggestedScore:null,suggestionReason:null,verificationNote:null}});
+      await tx.auditLog.create({data:{userId:staff.id,action:'CRITERION_REOPENED',entityType:'CriterionAssessment',entityId:current.id,
+        oldValue:{officialScore:current.officialScore,officialReason:current.officialReason,finalReviewerId:current.finalReviewerId,finalizedAt:current.finalizedAt?.toISOString()??null},
+        newValue:{studentId,termId,criterionId,reason,status:result.status}}});
+      return result;
+    });
+  }
+
   async verifyCriterion(
     staff: { id: string; role: Role; facultyId?: string | null },
     studentId: string,
@@ -637,6 +666,9 @@ export class AssessmentsService {
     let evaluation: { status: 'READY_FOR_REVIEW' | 'NEEDS_VERIFICATION'; suggestedScore: number | null; reason: string };
 
     if (config && ['activity_threshold', 'community_activity_tier'].includes(String(config.kind))) {
+      const previous=await tx.criterionAssessment.findUnique({where:{studentId_termId_criterionId:{studentId,termId,criterionId}}});
+      if(previous?.status==='FINALIZED'&&!await tx.assessmentPublication.count({where:{studentId,termId}}))
+        throw new BadRequestException('Cần mở lại mục trước khi xác minh');
       const aggregation = await aggregateStudentActivitySources(tx, { studentId, termId, criterionId });
       Object.assign(verifiedData, aggregation.verifiedDataUpdates);
       evaluation = aggregation.evaluation;

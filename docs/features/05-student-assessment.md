@@ -1,5 +1,11 @@
 # F05 — Tự đánh giá của sinh viên
 
+## Phần 3 · Tiêu chí nghiệm thu F05
+
+Sinh viên thấy hoạt động đã xác nhận trên từng mục ngay cả khi chưa nộp. Kiểm tra không hiển thị DRAFT, REVOKED hoặc dữ liệu người khác và không mở quyền chốt sớm.
+
+Đối chiếu [F08](08-activities-and-attendance.md), [hợp đồng](../API_CONTRACT.md#phase3) và [kết quả kiểm thử](../TEST_PLAN.md#phase3).
+
 ## Phần 2 · 14/12/2026 · Tiêu chí nghiệm thu
 
 Xác nhận trước nộp kèm tổng tự chấm, số minh chứng và cảnh báo. Chặn xác nhận lặp khi đang gửi. Khôi phục không nộp giữ nháp, vẫn khóa nộp khi quá hạn.

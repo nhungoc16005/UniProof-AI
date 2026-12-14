@@ -3,24 +3,18 @@ const fs = require('node:fs');
 const path = require('node:path');
 const Module = require('node:module');
 const filename = path.resolve(__dirname, '../../backend/test/browser-smoke.cjs');
-let source = fs.readFileSync(filename, 'utf8')
-  .replaceAll('Tổng quan đánh giá toàn trường', 'Tổng quan toàn trường')
-  .replaceAll('Tổng quan đánh giá rèn luyện', 'Tổng quan đánh giá Khoa')
-  .replaceAll('Báo cáo toàn trường', 'Báo cáo điểm rèn luyện toàn trường')
-  .replaceAll('Báo cáo Khoa', 'Báo cáo điểm rèn luyện Khoa')
-  .replaceAll("b.textContent.includes('Xuất Excel toàn bộ')", "b.textContent.includes('Xuất Excel kết quả')");
-source = source.replace('rmSync(profile,{recursive:true,force:true})', 'rmSync(profile,{recursive:true,force:true,maxRetries:10,retryDelay:100})');
+let source = fs.readFileSync(filename, 'utf8');
 const marker = "    await require('./ux-checks.cjs')";
 if (!source.includes(marker)) throw new Error('Browser harness changed; review navigation smoke adapter');
 source = source.replace(marker, `
     await send('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
     await login(admin);
     await visit('/admin/results?termId='+term.id,'Tiếp nhận & công bố');
-    assert.equal(await evaluate('document.querySelectorAll("aside nav a").length'),5);
-    assert.equal(await evaluate('document.querySelectorAll("main section nav a").length'),2);
+    assert.equal(await evaluate('document.querySelectorAll("aside nav > div > div.space-y-1 > *").length'),6);
+    assert.equal(await evaluate('document.querySelectorAll("aside nav .ml-4 a").length'),2);
     assert.ok(!await evaluate('document.querySelector("main").innerText.includes("Tiến độ theo Khoa")'));
     assert.ok(!await evaluate('Array.from(document.querySelectorAll("main button")).some(b=>b.textContent=== "Chốt kỳ")'));
-    await evaluate('document.querySelector("main section nav a:nth-child(2)").click()');
+    await evaluate('document.querySelector("aside nav .ml-4 a:nth-child(2)").click()');
     await wait(async()=>await evaluate('location.pathname === "/admin/reports"'));
     assert.equal(await evaluate('new URLSearchParams(location.search).get("termId")'),term.id);
     await evaluate('history.back()');
@@ -28,28 +22,28 @@ source = source.replace(marker, `
     await evaluate('history.forward()');
     await wait(async()=>await evaluate('location.pathname === "/admin/reports"'));
     await send('Page.reload');
-    await wait(async()=>await evaluate('document.querySelector("main section nav a[aria-current=page]")?.textContent.includes("Báo cáo kết quả")'));
+    await wait(async()=>await evaluate('document.querySelector("aside nav .ml-4 a.font-semibold")?.textContent.includes("Báo cáo kết quả")'));
     await visit('/admin/criteria?termId='+term.id,'Bộ tiêu chí');
-    assert.equal(await evaluate('document.querySelectorAll("main section nav a").length'),3);
+    assert.equal(await evaluate('document.querySelectorAll("aside nav .ml-4 a").length'),3);
     const blockedTerm = await prisma.term.create({ data: { code: 'NAV'+require('node:crypto').randomUUID(), name: 'Navigation close blocker', startDate: new Date(Date.now()-86400000), endDate: new Date(Date.now()+86400000), submissionDeadline: new Date(Date.now()-60000), reviewDeadline: new Date(Date.now()+3600000), appealDeadline: new Date(Date.now()+7200000), status: 'REVIEWING', workflowEnabled: true } });
     await visit('/admin/terms?termId='+blockedTerm.id,'Kỳ đánh giá');
     await evaluate('Array.from(document.querySelectorAll("tr")).find(row=>row.innerText.includes("Navigation close blocker")).querySelector("button.text-rose-700").click()');
     await wait(async()=>await evaluate('document.body.innerText.includes("Chưa có danh sách đánh giá")'));
     assert.ok(await evaluate('Array.from(document.querySelectorAll("button")).find(b=>b.textContent.includes("Xác nhận Chốt sổ")).disabled'));
-    console.log('PASS admin 5 menu items, grouped route tabs, reload and no duplicated progress');
+    console.log('PASS admin 6 menu items, grouped route tabs, reload and no duplicated progress');
     await login(staff);
-    await visit('/officer/students?termId='+term.id,'Phiếu rèn luyện');
-    assert.equal(await evaluate('document.querySelectorAll("aside nav a").length'),4);
-    assert.equal(await evaluate('document.querySelectorAll("main section nav a").length'),3);
+    await visit('/officer/students?termId='+term.id,'Danh sách đánh giá');
+    assert.equal(await evaluate('document.querySelectorAll("aside nav > div > div.space-y-1 > *").length'),4);
+    assert.equal(await evaluate('document.querySelectorAll("aside nav .ml-4 a").length'),3);
     if(evidence) {
       await visit('/officer/review/'+evidence.id+'?termId='+term.id,'Minh chứng');
-      assert.ok(await evaluate('document.querySelector("main section nav a[aria-current=page]")?.textContent.includes("Minh chứng")'));
+      assert.ok(await evaluate('document.querySelector("aside nav .ml-4 a.font-semibold")?.textContent.includes("minh chứng")'));
     }
     await visit('/officer/students/'+student.id+'/assessment?termId='+term.id+'&tab=appeals','Phúc khảo liên quan');
-    await wait(async()=>await evaluate('!document.body.innerText.includes("Đang tải phúc khảo liên quan")'));
-    await visit('/officer/activities?termId='+term.id+'&type=EXTERNAL','Nguồn ngoài trường');
-    assert.ok(await evaluate('document.querySelector("a[aria-current=page][href*=EXTERNAL]") !== null'));
-    await visit('/officer','Tổng quan đánh giá Khoa');
+    await wait(async()=>await evaluate('!document.body.innerText.includes("Đang tải danh sách phúc khảo liên quan")'));
+    await visit('/officer/activities?termId='+term.id+'&type=EXTERNAL','Quản lý hoạt động');
+    assert.ok(await evaluate('document.querySelector("select[aria-label=Nguồn]")?.value === "EXTERNAL"'));
+    await visit('/officer','Tổng quan Khoa');
     assert.ok(!await evaluate('document.querySelector("main").innerText.includes("Phân bố xếp loại rèn luyện")'));
     await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
     await visit('/officer/appeals?termId='+term.id,'Phúc khảo');

@@ -901,8 +901,8 @@ model ImportBatch {
   id             String            @id @default(uuid())
   termId         String
   term           Term              @relation(fields: [termId], references: [id], onDelete: Restrict)
-  facultyId      String
-  faculty        Faculty           @relation(fields: [facultyId], references: [id], onDelete: Restrict)
+  facultyId      String?
+  faculty        Faculty?           @relation(fields: [facultyId], references: [id], onDelete: Restrict)
   type           ImportBatchType
   source         String            // Tên file gốc hoặc định danh nguồn (vd: "HocVu_K21_HK1.xlsx")
   importedById   String

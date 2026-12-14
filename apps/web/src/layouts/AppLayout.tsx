@@ -36,6 +36,7 @@ const navIconMap: Record<string, React.ComponentType<{ className?: string }>> = 
   '/officer/evaluations': ClipboardCheck,
   '/officer/appeals': MessageSquareWarning,
   '/officer/activities': CalendarDays,
+  '/admin/activities': CalendarDays,
   '/officer/grounding-import': FileSpreadsheet,
   '/officer/criteria': BookOpen,
   '/admin': LayoutDashboard,
@@ -182,7 +183,7 @@ export const AppLayout: React.FC = () => {
       else if (p.startsWith('/officer/review/')) crumbs.push({ label: 'Minh chứng', path: '/officer/queue' }, { label: 'Chi tiết hồ sơ' });
       else if (p === '/officer/appeals') crumbs.push({ label: 'Phúc khảo' });
       else if (p === '/officer/students') crumbs.push({ label: 'Danh sách đánh giá' });
-      else if (p === '/officer/activities' || p === '/officer/external-activities') crumbs.push({ label: 'Hoạt động & điểm danh' });
+      else if (p === '/officer/activities' || p === '/officer/external-activities') crumbs.push({ label: 'Quản lý hoạt động' });
       else if (p === '/officer/criteria') crumbs.push({ label: 'Tiêu chí & quy chế' });
     } else if (p.startsWith('/admin')) {
       crumbs.push({ label: 'Quản trị hệ thống', path: '/admin' });

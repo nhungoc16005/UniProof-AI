@@ -33,7 +33,7 @@ module.exports = async function uxChecks({ prisma, send, evaluate, login, visit,
     match = req => new URL(req.url).pathname === `/api/evaluation-workflow/${emptyTerm.id}`;
     mode = 'hold';
     await send('Page.navigate', { url: await evaluate('location.origin') + '/admin/results?termId='+emptyTerm.id });
-    await wait(async()=> (await text()).includes('Đang tải danh sách phiếu…'));
+    await wait(async()=> (await text()).includes('Đang tải danh sách đánh giá…'));
     assert.ok(await evaluate("!!document.querySelector('input[aria-label=\"Tìm sinh viên\"]')"));
     assert.ok(!(await text()).includes('Chưa có danh sách đánh giá cho kỳ này'));
     await release();
@@ -48,16 +48,16 @@ module.exports = async function uxChecks({ prisma, send, evaluate, login, visit,
     console.log('PASS Faculty empty roster explains CTSV contact without blank table');
 
     await login(staff, sourceTerm);
-    await visit('/officer/students?termId='+sourceTerm.id, 'Phiếu rèn luyện');
+    await visit('/officer/students?termId='+sourceTerm.id, 'Danh sách đánh giá');
     await wait(async()=>await evaluate('document.querySelectorAll("tbody tr").length > 0'));
     match = req => new URL(req.url).pathname === `/api/evaluation-workflow/${sourceTerm.id}`;
     mode = 'hold';
     await setInput('input[aria-label="Tìm sinh viên"]','zz-no-ux-result');
-    await wait(async()=> (await text()).includes('Đang tải danh sách phiếu…'));
+    await wait(async()=> (await text()).includes('Đang tải danh sách đánh giá…'));
     assert.equal(await evaluate('document.querySelectorAll("tbody tr").length'),0);
     assert.equal(await evaluate(`document.querySelector('input[aria-label="Tìm sinh viên"]').value`),'zz-no-ux-result');
     await release();
-    await wait(async()=> (await text()).includes('Không tìm thấy phiếu phù hợp'));
+    await wait(async()=> (await text()).includes('Không tìm thấy đánh giá phù hợp'));
     await clickText('Xóa bộ lọc');
     await wait(async()=> await evaluate('document.querySelectorAll("tbody tr").length > 0'));
     assert.equal(await evaluate('new URLSearchParams(location.search).get("termId")'),sourceTerm.id);
@@ -66,12 +66,12 @@ module.exports = async function uxChecks({ prisma, send, evaluate, login, visit,
 
     mode = 'fail';
     await setInput('input[aria-label="Tìm sinh viên"]','network-ux-error');
-    await wait(async()=> (await text()).includes('Không tải được danh sách phiếu'));
-    assert.ok(!(await text()).includes('Không tìm thấy phiếu phù hợp'));
+    await wait(async()=> (await text()).includes('Không tải được danh sách đánh giá'));
+    assert.ok(!(await text()).includes('Không tìm thấy đánh giá phù hợp'));
     assert.equal(await evaluate('document.querySelectorAll("tbody tr").length'),0);
     mode = 'pass';
     await clickText('Thử lại');
-    await wait(async()=> (await text()).includes('Không tìm thấy phiếu phù hợp'));
+    await wait(async()=> (await text()).includes('Không tìm thấy đánh giá phù hợp'));
     console.log('PASS request failure is distinct from empty results and retry recovers');
 
     // Record the actual 60-second registration; speed its callbacks up only in test.
@@ -81,7 +81,10 @@ module.exports = async function uxChecks({ prisma, send, evaluate, login, visit,
     const rubric=await prisma.rubricVersion.create({data:{termId:term.id,status:'PUBLISHED',categories:{create:{code:'I',name:'Tiêu chí UX',position:1,maxScore:100}}},include:{categories:true}});
     const criterion=await prisma.criterion.create({data:{rubricVersionId:rubric.id,categoryId:rubric.categories[0].id,code:'2.1',name:'Tiêu chí kiểm tra UX',description:'Kiểm tra phiếu bị trả',maxScore:100,scoringConfig:{kind:'manual_verified',requiredData:['officialScore']}}});
     await prisma.assessmentHandoff.create({data:{studentId:user.id,termId:term.id,rubricVersionId:rubric.id,classId:user.classId,facultyId:staff.facultyId}});
-    await prisma.criterionAssessment.create({data:{studentId:user.id,termId:term.id,criterionId:criterion.id,selfScore:35}});
+    const assessment = await prisma.criterionAssessment.create({data:{studentId:user.id,termId:term.id,criterionId:criterion.id,selfScore:35}});
+    await prisma.evidence.create({ data: { studentId:user.id, termId:term.id, criterionAssessmentId:assessment.id,
+      status:'DRAFT', evidenceType:'GIAY_XAC_NHAN', declaredActivityName:'Minh chứng UX',
+      files:{ create:{ fileUrl:'fixture-ux.pdf', fileType:'application/pdf', fileName:'ux.pdf' } } } });
     const submission=await prisma.assessmentSubmission.create({data:{studentId:user.id,termId:term.id,rubricVersionId:rubric.id,status:'DRAFT'}});
     await login(user,term);
     match=req=>req.method==='GET' && new URL(req.url).pathname==='/api/assessments/me';
@@ -112,15 +115,18 @@ module.exports = async function uxChecks({ prisma, send, evaluate, login, visit,
     await clickText('Sửa & Nộp lại');
     await wait(async()=> await evaluate(`!!document.querySelector(${JSON.stringify(scoreSelector)}) && !document.querySelector(${JSON.stringify(scoreSelector)}).disabled`));
     await setInput(scoreSelector,'47');
-    await clickText('Minh chứng (0)');
-    await setInput('input[placeholder="Ví dụ: Ngày Chủ nhật xanh"]','Minh chứng đang nhập chưa lưu');
+    await clickText('Quản lý (1)');
+    await wait(async()=>await evaluate('!!document.querySelector("[role=dialog]")'));
+    await clickText('Sửa', "document.querySelector('[role=dialog]')");
+    await wait(async()=>await evaluate('!!document.querySelector("[role=dialog] input[required]")'));
+    await setInput('[role=dialog] input[required]','Minh chứng đang nhập chưa lưu');
     const unsavedFile=path.join(profile,'ux-unsaved.pdf');writeFileSync(unsavedFile,'%PDF-1.4\nUX unsaved file');
     const dom=await send('DOM.getDocument');const node=await send('DOM.querySelector',{nodeId:dom.root.nodeId,selector:'input[type=file]'});
     await send('DOM.setFileInputFiles',{nodeId:node.nodeId,files:[unsavedFile]});
     await focus();await pause(300);
     assert.equal(await evaluate(`document.querySelector(${JSON.stringify(scoreSelector)}).value`),'47');
     assert.equal(await evaluate('document.querySelector("input[type=file]").files[0].name'),'ux-unsaved.pdf');
-    assert.equal(await evaluate(`document.querySelector('input[placeholder="Ví dụ: Ngày Chủ nhật xanh"]').value`),'Minh chứng đang nhập chưa lưu');
+    assert.equal(await evaluate(`document.querySelector('[role=dialog] input[required]').value`),'Minh chứng đang nhập chưa lưu');
     console.log('PASS return reason, resubmit CTA and refresh preserve unsaved score/text/file');
 
     mode='fail';await focus();
@@ -135,6 +141,9 @@ module.exports = async function uxChecks({ prisma, send, evaluate, login, visit,
     console.log('PASS access failure locks all writes; retry restores access without losing drafts');
 
     await clickText('Nộp lại phiếu');
+    const confirmSelector = '[role=dialog] button';
+    const confirmLabel = await wait(async()=>await evaluate(`Array.from(document.querySelectorAll("${confirmSelector}")).find(b=>['Đã hiểu và nộp phiếu','Xác nhận nộp phiếu'].includes(b.textContent))?.textContent`));
+    await clickText(confirmLabel);
     await wait(async()=> (await text()).includes('Đã nộp phiếu và'));
     assert.ok(!(await text()).includes('Bị trả phiếu — cần chỉnh sửa'));
     assert.equal((await prisma.criterionAssessment.findFirst({where:{studentId:user.id,termId:term.id}})).selfScore,47);

@@ -17,13 +17,14 @@ export const roleNavigation: Record<string, NavigationItem[]> = {
       path: '/officer/activities',
       matches: ['/officer/activities', '/officer/external-activities', '/officer/grounding-import'],
       tabs: [
-        { label: 'Quản lý hoạt động & điểm danh', path: '/officer/activities' },
+        { label: 'Quản lý hoạt động', path: '/officer/activities' },
         { label: 'Import căn cứ Học vụ / CLB', path: '/officer/grounding-import' },
       ],
     },
     { label: 'Phúc khảo', path: '/officer/appeals', matches: ['/officer/appeals'] },
   ],
   ADMIN: [
+    { label: 'Quản lý hoạt động', path: '/admin/activities' },
     { label: 'Bảng điều hành', path: '/admin' },
     {
       label: 'Tiếp nhận & Công bố',

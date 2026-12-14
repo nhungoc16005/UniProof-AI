@@ -1,5 +1,54 @@
 # Kế hoạch kiểm chứng EduPoint
 
+<a id="phase3-final"></a>
+## Hồi quy trước commit Phần 3 · 14/12/2026
+
+Kết quả này cập nhật mốc 117/126 ở phần chẩn đoán bên dưới. Kiểm thử dùng dữ liệu giả và PostgreSQL 17 trên localhost, database ep3_93_test. Không dùng edupoint_db để ghi fixture.
+
+| Nhóm | Kết quả |
+|---|---|
+| Backend mở rộng, 7 tệp test | 126/126, không hủy |
+| Backend nghiệp vụ, 5 tệp test | 89/89 |
+| PostgreSQL, 3 tệp integration với ACTIVITY_BROWSER=1 | 29/29, gồm Chrome ba vai trò |
+| Web, node --test scripts/*.test.cjs | 33/33 |
+| Web, npm test trên bản sao src với npm ci theo lockfile | 5/5 |
+| tsc --noEmit và npm run build | Backend và Web đều đạt |
+
+- [BL-007 và BL-026](../apps/backend/test/data-protection.test.cjs) kiểm tra HTTP 503 kèm lỗi Storage 500, hạn, công bố, lịch sử duyệt, quan hệ phụ thuộc và thông báo khi nộp. [BL-008 và BL-022](../apps/backend/test/evidence-processing-worker.test.cjs) giữ tác vụ đọc body giả lập còn sống có giới hạn và vẫn buộc worker phát tín hiệu abort.
+- BL-020 từng lỗi một lần khi chạy đồng thời do debounce khi mở hộp thoại. Đợi hết 300 ms trước khi chuyển trang, chạy lại đạt 33/33.
+- Chrome kiểm tra điểm sau hiệu chỉnh BL-042 bằng 94 trên màn hình và Excel, đổi kỳ, menu, liên kết hoạt động ngoài trường, biểu đồ 108 sinh viên, xử lý lỗi mạng và nộp lại phiếu. Kỳ có hồ sơ READY phải qua hạn SUBMISSION theo Phần 2.
+- Chưa nghiệm thu tay trên edupoint_db, chưa gọi Storage hoặc dịch vụ AI thật.
+
+<a id="phase3-diagnostics"></a>
+## Đối chiếu sau migration 3.1 · 14/12/2026
+
+Đã đối chiếu lịch sử Git, chạy hai bộ kiểm tra riêng với điều chỉnh tạm trong bộ nhớ. Kết quả gốc của backend mở rộng vẫn là 117/126.
+
+| Ca | Nguyên nhân và kiểm chứng |
+|---|---|
+| BL-007 ca 1 | HTTP 503 đúng nhưng câu thông báo Storage thay đổi từ 022b1c35. Đổi kỳ vọng theo lỗi HTTP 500 của Storage. |
+| BL-007 ca 3b | Thiếu effectiveReviewOrAppeal và publication khi đọc hồ sơ theo Phần 1. |
+| BL-026 ca 5 và 6 | Thiếu assessmentSubmission.findUnique từ Phần 1. Ca 5 còn thiếu notification.create từ Phần 2. |
+| BL-026 ca 7–9 | Thiếu mảng reviews, supplementRequests, appeals từ trước Phần 1 và các hàm dọn bản ghi phụ thuộc. Prisma thực dùng include. |
+| BL-008 và BL-022 | Timer timeout dùng unref, promise giả treo không giữ event loop nên Node hủy ca timeout và ca tiếp theo. Giữ event loop tạm thời cho phép cả hai chạy hết. |
+
+Với các điều chỉnh trên, data-protection đạt 11/11, evidence-processing-worker đạt 26/26. Không sửa tệp test, không gọi dịch vụ ngoài. Chưa thấy lỗi nghiệp vụ từ chín ca này. Trên edupoint_db đã kiểm tra lịch sử migration, ràng buộc và truy vấn Activity chỉ đọc. Chưa chạy kịch bản ghi dữ liệu trên database phát triển.
+
+<a id="phase3"></a>
+## Phần 3 · 14/12/2026 · F08 và F15
+
+| Đợt | TypeScript backend và Web | Backend chọn lọc | PostgreSQL cách ly | Web |
+|---|---|---|---|---|
+| 3.1 và 3.2, mỗi đợt | Đạt | 89/89 | 20/20 | 20/21, BL-029 còn dùng màn cũ |
+| 3.3 đến 3.7, mỗi đợt | Đạt | 89/89 | 20/20 | 21/21 sau khi chuyển ca BL-029 sang AttendanceImport |
+| 3.8 | Đạt, cả hai build đạt | 89/89 | 29/29 | 33/33 sau cập nhật mock Toast và thêm ca 100 nháp |
+
+Chạy tsc --noEmit, node --test cho deadline-and-closure, exclusion-and-restore, evidence-and-term-selection, grounding-import-and-batch-finalize, activity-and-roles-scoring và workflow.integration. Web dùng deadline-dialog-and-access và score-report-and-evidence-list. Đợt cuối mở rộng toàn bộ scripts/*.test.cjs, grounding-db và submission-concurrency. Áp dụng SQL theo thứ tự trên PostgreSQL pgvector 17 localhost, database mới hậu tố _test. Đã kiểm tra ImportBatch.facultyId nullable.
+
+[Workflow](../apps/backend/test/workflow.integration.test.cjs) kiểm tra roster, quyền, cập nhật đồng thời, mở lại và thu hồi. [Chrome](../apps/backend/test/activity-browser.cjs) chạy với ACTIVITY_BROWSER=1, tài khoản giả lập, Admin nhập và xác nhận, Khoa xem theo phạm vi, sinh viên xem căn cứ. [React](../apps/web/scripts/score-report-and-evidence-list.test.cjs) kiểm tra 100 nháp qua hai nhóm 50 và bỏ qua dòng khóa.
+
+Bảy bộ backend bổ sung chạy riêng bằng node --test --test-concurrency=2. Tại 70176dd đạt 115/126, lỗi 9, hủy 2. Sau cập nhật giả lập cho CriterionCard và yêu cầu bổ sung đạt 117/126, lỗi 7 ở data-protection (BL-007, BL-026), hủy 2 ở evidence-processing-worker. Các ca này cũng gặp trên 70176dd. Chưa kiểm chứng Storage, AI thật, mọi nhánh Excel hoặc triển khai trên database phát triển.
+
 <a id="bl043-050"></a>
 
 ## Phần 2 · 14/12/2026 · BL-043–050

@@ -1,5 +1,11 @@
 # F04 — Bộ tiêu chí và công thức điểm
 
+## Phần 3 · Tiêu chí nghiệm thu F04
+
+Giữ DEC-008/009. Một activityId chỉ tính một lần cho cùng mục, kỳ và sinh viên. Kiểm tra ưu tiên vai trò CONFIRMED khi có minh chứng trùng và cảnh báo minh chứng chưa liên kết. Không thay hệ số.
+
+Đối chiếu [F08](08-activities-and-attendance.md), [hợp đồng](../API_CONTRACT.md#phase3) và [kết quả kiểm thử](../TEST_PLAN.md#phase3).
+
 | Thuộc tính | Giá trị |
 |---|---|
 | Phiên bản / đối chiếu | 1.0 / 2026-11-15, mã nguồn tại baseline `93fb66c` |

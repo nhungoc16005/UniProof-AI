@@ -1,5 +1,11 @@
 # F15 — Căn cứ chấm điểm, Import Excel và Chốt phiếu hàng loạt
 
+## Phần 3 · Tiêu chí nghiệm thu F15
+
+Nhập ACTIVITY tại trang Hoạt động. Chọn mục và hoạt động, nhập tay, dán hoặc đọc Excel. Báo lỗi theo dòng, chỉ lưu DRAFT cho dòng hợp lệ sau xem trước. Đổi tệp, kỳ hoặc hoạt động phải loại kết quả cũ. Kiểm tra gửi lại cùng khóa không tạo lô thứ hai và thu hồi lô có mục đã chốt phải bị chặn toàn bộ.
+
+Đối chiếu [F08](08-activities-and-attendance.md), [hợp đồng](../API_CONTRACT.md#phase3) và [kết quả kiểm thử](../TEST_PLAN.md#phase3).
+
 ## Phần 2 · 14/12/2026 · Tiêu chí nghiệm thu
 
 Xem trước và chốt kiểm căn cứ đã xác minh, cho phép điểm 0. Xem trước theo dòng loại phiếu bị chặn. Khi xác nhận kiểm lại trong giao dịch từng SV và giữ điểm đã chốt.
@@ -139,7 +145,7 @@ Bộ regression tại `apps/backend/test/grounding-import-and-batch-finalize.tes
 - Ca 20: Chốt hàng loạt từ chối khi vượt quá 100 phiếu.
 - Ca 21: Confirm import re-validation độc lập: loại bỏ sinh viên sai Khoa và dữ liệu vi phạm schema, chỉ commit dòng hợp lệ.
 - Ca 22: batchAddParticipants với externalTx không tạo transaction lồng hay lock term lặp lại.
-- Ca 23: Thu hồi lô hoạt động (ACTIVITY) xóa sạch cả bản ghi CONFIRMED khi chưa chốt điểm và tính lại điểm gợi ý qua recomputeAndSaveActivityCriterion.
+- Ca 23: Thu hồi lô hoạt động (ACTIVITY) chuyển dòng CONFIRMED sang REVOKED khi chưa chốt điểm và tính lại điểm gợi ý qua recomputeAndSaveActivityCriterion.
 - Ca 24: Sửa tay qua verifyCriterion không bị syncStudentGrounding ghi đè (bảo vệ căn cứ thủ công của cán bộ).
 - Ca 25: CriteriaService.updateTerm chặn đổi evidenceBasisWorkflowEnabled khi kỳ đã có publication hoặc handoff SENT.
 - BL-033: `getMine` giữ điểm gợi ý đã lưu, gồm 0 và `null`, đồng thời giữ điểm chính thức từ publication.

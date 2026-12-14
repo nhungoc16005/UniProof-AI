@@ -22,7 +22,7 @@
 | Phiếu/minh chứng | Của mình, đúng hạn/trạng thái | Khoa snapshot của kỳ; legacy theo service | Xem theo vai trò, không tự chấm trong workflow mới |
 | Rubric/kỳ/đơn vị/quy chế | Xem phần public | Xem | Quản lý |
 | Review minh chứng/xác minh/chốt | Không | Có khi phiếu chưa khóa | Bị giới hạn trong service workflow mới |
-| Hoạt động/attendance | Đọc theo API | Ghi theo phạm vi | Controller/service có cho phép; Q-09 |
+| Hoạt động/attendance | Đọc theo API | Ghi theo phạm vi | Quản lý hoạt động toàn trường theo DEC-020 |
 | Gửi CTSV/ghi không nộp | Không | Có theo blockers | Không đóng vai Khoa |
 | Trả Khoa/công bố/chốt/hiệu chỉnh/loại trừ/restore | Không | Xử lý lại phiếu được trả | Có theo trạng thái |
 | Phúc khảo | Gửi của mình | Giải quyết đúng Khoa | Theo dõi/điều phối; service không cho resolve trực tiếp |
@@ -191,8 +191,8 @@ Workflow UI có 8 state suy diễn từ submission, handoff, pending evidence/ap
 
 - **Căn cứ:** ActivitiesService; [nguồn](../apps/backend/src/activities/activities.service.ts#L160).
 - **Tiền điều kiện/quyền:** Hoạt động có kỳ/tiêu chí phù hợp, người tham gia đúng roster/phạm vi.
-- **Hậu điều kiện và chuyển trạng thái:** DRAFT→CONFIRMED→REVOKED; chỉ CONFIRMED tính, thu hồi có lý do; tính lại/xóa điểm đã chốt trong cùng transaction.
-- **Bất biến/ca biên/gap:** Community cần rolesScore; chưa chốt rate Q-02 và vai trò ADMIN Q-09; BL-005/014.
+- **Hậu điều kiện và chuyển trạng thái:** DRAFT→CONFIRMED→REVOKED; chỉ CONFIRMED tính, thu hồi có lý do; tính lại gợi ý khi căn cứ thay đổi. FINALIZED khóa thay đổi, kể cả thu hồi lô. STAFF mở riêng mục trong hạn REVIEW theo [DEC-021](DECISIONS.md#dec-021) rồi xác minh lại.
+- **Bất biến/ca biên/gap:** Áp dụng DEC-008/009 cho gộp nguồn và rolesScore. [DEC-020](DECISIONS.md#dec-020) cho phép xác nhận trước khi nộp, giữ nguyên điều kiện chốt Phần 2. Khoa chỉ xem sinh viên của mình trong hoạt động toàn trường.
 
 <a id="r-17"></a>
 

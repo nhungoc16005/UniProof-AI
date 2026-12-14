@@ -70,26 +70,27 @@ const wait = async fn => { for(let i=0;i<120;i++){const value=await fn();if(valu
     const visit=async(route,title)=>{await send('Page.navigate',{url:origin+route});try{await wait(async()=>await evaluate(`document.body?.innerText.includes(${JSON.stringify(title)}) && !document.body?.innerText.includes('Đang tải')`));}catch(error){const pageState=await evaluate('JSON.stringify({url:location.href,text:document.body?.innerText?.slice(0,1200)})').catch(()=>'<page state unavailable>');throw new Error(`Browser smoke timed out on ${route}; expected title ${title}; page=${pageState}; ${error.message}`);}await pause(300);assert.equal(errors.length,0,errors.join('\n'));console.log('PASS',route);};
     await login(admin);
     for(const [route,title] of [['/admin','Tổng quan toàn trường'],['/admin/results','Tiếp nhận & công bố'],['/admin/reports','Báo cáo điểm rèn luyện toàn trường'],['/admin/users','Tài khoản'],['/admin/terms','Kỳ đánh giá'],['/admin/criteria','Bộ tiêu chí'],['/admin/knowledge-base','quy chế'],['/admin/monitoring?tab=audit','Nhật ký hệ thống'],['/admin/monitoring?tab=health','Trạng thái dịch vụ'],['/admin/results/'+student.id+'?termId='+term.id,'Chi tiết hồ sơ']]) await visit(route,title);
-    await visit('/admin/reports?termId='+term.id,'Báo cáo toàn trường');
-    assert.ok((await evaluate('document.body.innerText')).includes('95'),'latest published score should render');
+    await visit('/admin/reports?termId='+term.id,'Báo cáo điểm rèn luyện toàn trường');
+    // BL-042 republishes 94 after the earlier appeal score of 95.
+    assert.ok((await evaluate('document.body.innerText')).includes('94'),'latest published score should render');
     await evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Xuất Excel kết quả')).click()`);
     const workbookPath = await wait(()=>{ const file=readdirSync(profile).find(f=>f.endsWith('.xlsx')); return file&&path.join(profile,file); });
     const XLSX = require('../../web/node_modules/xlsx');
     const workbook = XLSX.readFile(workbookPath);
     const exported = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]]);
-    assert.ok(exported.some(row=>row['Điểm đã công bố']===95),'downloaded Excel contains latest publication');
+    assert.ok(exported.some(row=>row['Điểm đã công bố']===94),'downloaded Excel contains latest publication');
     console.log('PASS downloaded Excel matches latest published score');
 
     if(evidence)await visit('/admin/evidence/'+evidence.id+'?termId='+term.id+'&studentId='+student.id,'Tra cứu minh chứng');
     const screenshot=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:true});writeFileSync(path.join(os.tmpdir(),'edupoint-admin-inspection.png'),Buffer.from(screenshot.data,'base64'));
-    await login(staff);await visit('/officer','Tổng quan đánh giá rèn luyện');await visit('/officer/students','Phiếu rèn luyện');await visit('/officer/reports','Báo cáo Khoa');await visit('/officer/appeals','Phúc khảo');await visit('/officer/activities','Hoạt động & điểm danh');await visit('/officer/criteria','Tiêu chí');
+    await login(staff);await visit('/officer','Tổng quan Khoa');await visit('/officer/students','Danh sách đánh giá');await visit('/officer/reports','Kết quả đã công bố');await visit('/officer/appeals','Phúc khảo');await visit('/officer/activities','Quản lý hoạt động');await visit('/officer/criteria','Tiêu chí');
     await login(student);await visit('/student/scores','rèn luyện');await visit('/student/evidence','Minh chứng');
     await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
-    await login(staff);await visit('/officer/students','Phiếu rèn luyện');
+    await login(staff);await visit('/officer/students','Danh sách đánh giá');
     assert.ok(await evaluate('document.documentElement.scrollWidth <= window.innerWidth + 1'),'mobile page should not overflow viewport');
     console.log('PASS mobile faculty board fits viewport');
-    const otherTerm=await prisma.term.findFirstOrThrow({where:{code:{startsWith:'NEXT'}},orderBy:{createdAt:'desc'}});
-    await visit('/officer/students/'+student.id+'/assessment?termId='+term.id,'Phiếu rèn luyện');
+    const otherTerm=await prisma.term.findFirstOrThrow({where:{code:{startsWith:'DIRECT'}},orderBy:{createdAt:'desc'}});
+    await visit('/officer/students/'+student.id+'/assessment?termId='+term.id,student.fullName);
     await evaluate(`(()=>{const select=document.querySelector('select[title="Chọn kỳ học đánh giá"]');select.value=${JSON.stringify(otherTerm.id)};select.dispatchEvent(new Event('change',{bubbles:true}));})()`);
     await wait(async()=>await evaluate(`location.pathname === '/officer/students' && new URLSearchParams(location.search).get('termId') === ${JSON.stringify(otherTerm.id)}`));
     console.log('PASS switching term leaves old student detail and resets filters');
@@ -98,5 +99,5 @@ const wait = async fn => { for(let i=0;i<120;i++){const value=await fn();if(valu
     await require('./ux-checks.cjs')({prisma,send,evaluate,login,visit,ws,api,profile,wait,pause,sourceTerm:term,admin,staff,student});
 
     assert.deepEqual(apiFailures,[],apiFailures.join('\n'));console.log('PASS no browser runtime errors or failed API requests');
-  } finally {if(ws)ws.close();if(chrome){chrome.kill();await new Promise(resolve=>chrome.once('exit',resolve));}if(vite)await vite.close();if(app)await app.close();rmSync(profile,{recursive:true,force:true});}
+  } finally {if(ws)ws.close();if(chrome && chrome.exitCode===null && chrome.signalCode===null){const exited=new Promise(resolve=>chrome.once('exit',resolve));chrome.kill();await exited;await pause(500);}if(vite)await vite.close();if(app)await app.close();rmSync(profile,{recursive:true,force:true,maxRetries:10,retryDelay:100});}
 })().catch(error=>{console.error(error);process.exitCode=1;});

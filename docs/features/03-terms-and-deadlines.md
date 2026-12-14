@@ -1,5 +1,11 @@
 # F03 — Kỳ đánh giá và gia hạn
 
+## Phần 3 · Tiêu chí nghiệm thu F03
+
+Dùng hạn REVIEW hiệu lực của từng sinh viên để kiểm tra xác nhận, thu hồi và mở mục. Khi quá hạn, kiểm cả thao tác từng dòng lẫn theo lô.
+
+Đối chiếu [F08](08-activities-and-attendance.md), [hợp đồng](../API_CONTRACT.md#phase3) và [kết quả kiểm thử](../TEST_PLAN.md#phase3).
+
 ## Phần 2 · 14/12/2026 · Tiêu chí nghiệm thu
 
 Xét đúng thời điểm SUBMISSION và REVIEW của từng SV, kể cả gia hạn lớp và cá nhân. Thử đúng hạn và quá hạn 1 ms. Khóa chốt sớm, khóa gửi muộn.

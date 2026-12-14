@@ -2,6 +2,22 @@
 
 Mỗi công việc trong dự án thêm mục mới ở đầu với ngày, phạm vi, feature/bug/quyết định liên quan, thay đổi thực tế, kiểm tra đã chạy và giới hạn. Không ghi test dự kiến như đã Passed, không ghi credential hoặc dữ liệu sinh viên.
 
+## 2026-12-14 — Chốt kiểm thử Phần 3 · BL-051–057
+
+Cập nhật test BL-007, BL-026, BL-008 và BL-022, đồng bộ kịch bản Chrome với luồng Phần 1–3 và ổn định kiểm tra phân trang BL-020. Không thay đổi quy tắc, API hay mã ứng dụng trong lượt cập nhật test. [Hồi quy](TEST_PLAN.md#phase3-final) đạt 244/244 Backend, 38/38 Web, TypeScript và build cả hai ứng dụng. Chờ nghiệm thu tay trên edupoint_db.
+
+## 2026-12-14 — Áp dụng riêng migration 3.1 và đối chiếu 9 ca backend
+
+Sau phê duyệt bổ sung, đã sao lưu edupoint_db ngoài Git, kiểm tra danh mục, giải mã archive bằng pg_restore và đối chiếu SHA-256. Đã áp dụng và ghi nhận 20261214000100_school_activity_batches. Prisma và PostgreSQL kết nối lại thành công. Cột facultyId cho phép NULL với ràng buộc chỉ ACTIVITY. Hai migration AI và CLB giữ nguyên trạng thái pending, hai cột tương ứng đã tồn tại.
+
+[Chẩn đoán](TEST_PLAN.md#phase3-diagnostics) xác định thiếu giả lập, kỳ vọng thông báo cũ và vòng đời tiến trình test. Không thay đổi hành vi, API, quy tắc, spec hoặc tệp test. Chưa khôi phục thử backup vào database khác hay chạy trình duyệt trên edupoint_db.
+
+## 2026-12-14 — Phần 3 · F08/F15 · DEC-020/021
+
+Sau mốc Phần 2 `70176dd`, bổ sung migration ImportBatch, phân quyền Activities, nhập nháp và xác nhận theo phiên bản, hiển thị căn cứ, mở lại từng mục, lịch sử và thông báo. Cập nhật Web, hợp đồng API, quy tắc, spec, backlog và test BL-029, BL-051–057.
+
+[Kiểm chứng](TEST_PLAN.md#phase3) gồm TypeScript từng đợt, hai build, 89/89 backend chọn lọc, 29/29 tích hợp gồm Chrome, 33/33 Web. Backend mở rộng còn 7 lỗi và 2 ca hủy có từ trước. Migration đã chạy trên _test. Kiểm duyệt tự động chặn sửa schema edupoint_db ngoài phạm vi được duyệt. Chưa triển khai lô toàn trường trên database này.
+
 ## 2026-12-14 — Phần 2 · BL-043–050 · DEC-019
 
 - Tạo commit Phần 1 `1913cf0` trước Đợt 2.1. Cập nhật workflow, assessments, evidence, reviews và các màn hình SV, Khoa, Admin. Tách hạn duyệt và chốt, thêm ghi nhận theo lớp, khôi phục nháp, xem trước chốt, giải trình khi gửi lại, nhãn quá hạn và thông báo. Giữ schema và công thức.

@@ -559,16 +559,22 @@ export const ScoreReport: React.FC = () => {
                     const assessment = criterion.assessment;
                     const evidencePolicy = getCriterionEvidencePolicy(criterion);
                     const currentSelfScore = scoreValue(criterion) ?? 0;
-                    const needsEvidenceReminder = evidencePolicy.required && currentSelfScore > 0 && criterionEvidences.length === 0 && assessment?.suggestedScore == null;
+                    const needsEvidenceReminder = !criterion.confirmedActivities?.length && evidencePolicy.required && currentSelfScore > 0 && criterionEvidences.length === 0 && assessment?.suggestedScore == null;
                     return <tr key={criterion.id} className="align-top border-b border-slate-100 hover:bg-slate-50/70 transition-colors">
                       <td className="border-r border-slate-100 px-2 py-3 text-center font-semibold text-slate-700">{criterion.code}</td>
-                      <td className="border-r border-slate-100 px-3 py-3"><strong className="font-semibold text-slate-900">{criterion.name}</strong>{criterion.description && <p className="mt-1 whitespace-pre-line break-words text-[11px] leading-4 text-slate-500 sm:text-xs line-clamp-3" title={criterion.description}>{criterion.description}</p>}</td>
+                      <td className="border-r border-slate-100 px-3 py-3"><strong className="font-semibold text-slate-900">{criterion.name}</strong>{criterion.description && <p className="mt-1 whitespace-pre-line break-words text-[11px] leading-4 text-slate-500 sm:text-xs line-clamp-3" title={criterion.description}> {criterion.description}</p>}
+                        {!!criterion.confirmedActivities?.length && <div className="mt-2 rounded-lg bg-emerald-50 p-2 text-xs text-emerald-900">
+                          <strong>Đã xác nhận {criterion.confirmedActivities.length} hoạt động</strong>
+                          {criterion.confirmedActivities.map(a=><p key={a.id} className="mt-1">{a.name} · {a.organizer} · {a.startDate&&new Date(a.startDate).toLocaleDateString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})} · {a.facultyId?'Khoa':'Trường'} · {['BAN_TO_CHUC','BTC','ORGANIZER'].includes(a.formRole||'')?'Ban tổ chức':['CO_VU','CHEERLEADER'].includes(a.formRole||'')?'Cổ vũ':'Tham gia chính'}</p>)}
+                          {assessment?.suggestedScore!=null&&<p>Gợi ý theo rubric · {assessment.suggestedScore} điểm</p>}
+                          <p>Không cần nộp thêm minh chứng cho các hoạt động này.</p>
+                        </div>}</td>
                       <td className="border-r border-slate-100 px-2 py-3 text-center font-semibold text-slate-700">{criterion.maxScore}</td>
                       <td className="border-r border-slate-100 px-2 py-3 text-center"><input aria-label={`Điểm tự đánh giá tiêu chí ${criterion.code}`} type="number" min="0" max={criterion.maxScore} step="0.5" value={draftScores[criterion.id] ?? ''} disabled={!canWrite} onChange={(event) => { dirtyScores.current = true; setDraftScores((current) => ({ ...current, [criterion.id]: event.target.value })); }} className="w-full min-w-0 rounded-lg border border-slate-200 bg-slate-50 px-1.5 py-1.5 text-center font-semibold focus:bg-white focus:border-[#1D6FC2] focus:outline-none disabled:bg-slate-100" />{(draftScores[criterion.id] ?? '').trim() !== '' && scoreValue(criterion) === null && <span className="mt-1 block text-[10px] text-rose-600">Vượt điểm tối đa</span>}</td>
                       <td className="border-r border-slate-100 px-2.5 py-3">
                         {evidencePolicy.required ? (
                           <div className="space-y-1.5">
-                            <span className="inline-block rounded-md border border-blue-200 bg-blue-100 px-1.5 py-0.5 text-[10px] font-semibold text-blue-800">{evidencePolicy.badgeLabel}</span>
+                            <span className="inline-block rounded-md border border-blue-200 bg-blue-100 px-1.5 py-0.5 text-[10px] font-semibold text-blue-800">{criterion.confirmedActivities?.length?'Đã có căn cứ':evidencePolicy.badgeLabel}</span>
                             <button
                               type="button"
                               disabled={!canWrite && criterionEvidences.length === 0}
@@ -582,7 +588,7 @@ export const ScoreReport: React.FC = () => {
                           </div>
                         ) : (
                           <div className="space-y-1">
-                            <span className={`inline-block rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${evidencePolicy.kind === 'AUTO_SYNC' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-slate-300 bg-slate-100 text-slate-700'}`}>{evidencePolicy.badgeLabel}</span>
+                            <span className={`inline-block rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${evidencePolicy.kind === 'AUTO_SYNC' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-slate-300 bg-slate-100 text-slate-700'}`}>{criterion.confirmedActivities?.length?'Đã có căn cứ':evidencePolicy.badgeLabel}</span>
                             <p className="text-[9px] leading-3 text-slate-500">{evidencePolicy.hint}</p>
                             {criterionEvidences.length > 0 && (
                               <button type="button" onClick={() => openEvidenceManager(criterion)} className="inline-flex w-full items-center justify-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[10px] font-semibold text-slate-700 hover:bg-slate-100">

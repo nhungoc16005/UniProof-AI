@@ -1,5 +1,9 @@
 # Kiến trúc và bản đồ nghiệp vụ EduPoint
 
+## Quản lý hoạt động · Phần 3
+
+[Trang F08](features/08-activities-and-attendance.md) dùng chung cho Admin và Khoa. AttendanceImport chọn luồng GroundingImport hoặc Activities theo cấu hình kỳ. AttendanceList quản lý nháp, xác nhận và thu hồi. Phạm vi toàn trường dùng Activity.facultyId rỗng. [Migration](../apps/backend/prisma/migrations/20261214000100_school_activity_batches/migration.sql) cho phép ImportBatch.facultyId rỗng riêng với ACTIVITY. Cần áp dụng trước khi nhập lô toàn trường.
+
 Đối chiếu 2026-11-15 tại baseline `93fb66c`. Đây là mô tả mã nguồn hiện tại và giới hạn đã biết, không phải chứng nhận hệ thống triển khai hoạt động đúng. Đọc theo thứ tự: kiến trúc → workflow → [quy tắc](BUSINESS_RULES.md) → [audit](BUSINESS_LOGIC_AUDIT.md).
 
 ## Mục tiêu sản phẩm và tác nhân

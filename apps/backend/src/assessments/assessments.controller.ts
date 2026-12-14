@@ -10,6 +10,11 @@ import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { BatchFinalizeAssessmentsDto } from '../grounding-import/dto/grounding-import.dto';
 
+class ReopenDto {
+  @IsString() reason:string;
+  @IsString() updatedAt:string;
+}
+
 class SelfAssessmentDto {
   @IsOptional() @IsNumber() @Min(0) score?: number | null;
   @IsOptional() @IsString() note?: string;
@@ -106,6 +111,13 @@ export class AssessmentsController {
     @Body() body: ClassAssessmentDto,
   ) {
     return this.assessments.recordClassAssessment(staff, studentId, termId, criterionId, body);
+  }
+
+  @Post('students/:studentId/:termId/:criterionId/reopen')
+  @Roles(Role.STAFF)
+  reopen(@CurrentUser() staff:{id:string;role:Role;facultyId?:string},@Param('studentId') studentId:string,
+    @Param('termId') termId:string,@Param('criterionId') criterionId:string,@Body() body:ReopenDto){
+    return this.assessments.reopenCriterion(staff,studentId,termId,criterionId,body);
   }
 
   @Put('students/:studentId/:termId/:criterionId/verification')

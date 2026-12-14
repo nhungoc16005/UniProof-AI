@@ -665,42 +665,30 @@ describe('BL-029 (Web): Grounding import preview sessions', () => {
   });
 
   test('changing activity or selecting a replacement file invalidates outstanding previews', async () => {
-    const oldActivity = createDeferred();
-    const oldFile = createDeferred();
-    const requests = [];
-    const { navigate } = setup({
-      getActivities: async () => [{ id: 'activity-1', name: 'Hoạt động 1' }, { id: 'activity-2', name: 'Hoạt động 2' }],
-      previewGroundingImport: body => {
-        requests.push(body);
-        if (requests.length === 1) return oldActivity.promise;
-        if (requests.length === 2) return oldFile.promise;
-        return Promise.resolve(preview(body.termId));
-      },
+    const oldActivity=createDeferred(),oldFile=createDeferred(),requests=[];
+    const valid={validCount:1,previewKey:'v',previewItems:[{studentCode:'012',role:'PARTICIPANT',status:'VALID',rowIndex:1}]};
+    const {AttendanceImport}=loadRealComponent('../src/pages/officer/AttendanceImport.tsx',{
+      xlsx:{read:()=>({SheetNames:['A'],Sheets:{A:{}}}),utils:{sheet_to_json:()=>[{MSSV:'012'}]}},
+      apiClient:{apiClient:{previewParticipants:async(id,t,rows,source)=>{
+        requests.push([id,source,rows[0].studentCode]);
+        return [oldActivity.promise,oldFile.promise,valid][requests.length-1];
+      }}}
     });
-    const workspace = navigate('term-A');
-    find(workspace.getVdom(), node => node.type === 'div' && node.key === 'ACTIVITY').props.onClick();
-    await workspace.flush();
-    const first = upload(workspace, 'activity-1.xlsx');
-    await workspace.flush();
-    find(workspace.getVdom(), node => node.type === 'select' && node.props.value === 'activity-1')
-      .props.onChange({ target: { value: 'activity-2' } });
-    await workspace.flush();
-    oldActivity.resolve(preview('term-A'));
-    await first;
-    assert.equal(confirmation(workspace), undefined);
-
-    const second = upload(workspace, 'old.xlsx');
-    await workspace.flush();
-    await upload(workspace, 'replacement.xlsx');
-    await workspace.flush();
-    oldFile.reject(new Error('Lỗi từ file đã thay thế'));
-    await second;
-    await workspace.flush();
-    assert.ok(confirmation(workspace));
-    assert.equal(find(workspace.getVdom(), node => node.props.children === 'Lỗi từ file đã thay thế'), undefined);
-    assert.deepEqual(requests.map(body => [body.activityId, body.source]), [
-      ['activity-1', 'activity-1.xlsx'], ['activity-2', 'old.xlsx'], ['activity-2', 'replacement.xlsx'],
-    ]);
+    let activityId='activity-1';
+    const workspace=createReactHarness();
+    workspace.mount(()=>AttendanceImport({activityId,term:{id:'term-A',evidenceBasisWorkflowEnabled:true},saved(){}}));
+    const send=name=>findElement(workspace.getVdom(),n=>n.props.type==='file').props.onChange({target:{files:[{name,arrayBuffer:async()=>new ArrayBuffer(0)}]}});
+    const first=send('activity-1.xlsx');await workspace.flush();
+    activityId='activity-2';workspace.rerender();await workspace.flush();
+    oldActivity.resolve(valid);await first;await workspace.flush();
+    assert.doesNotMatch(textOf(workspace.getVdom()),/Lưu nháp/);
+    const second=send('old.xlsx');await workspace.flush();
+    await send('replacement.xlsx');await workspace.flush();
+    oldFile.reject(Error('Lỗi từ tệp cũ'));await second;await workspace.flush();
+    assert.match(textOf(workspace.getVdom()),/replacement.xlsx/);
+    assert.match(textOf(workspace.getVdom()),/Lưu nháp/);
+    assert.doesNotMatch(textOf(workspace.getVdom()),/Lỗi từ tệp cũ/);
+    assert.deepEqual(requests,[['activity-1','activity-1.xlsx','012'],['activity-2','old.xlsx','012'],['activity-2','replacement.xlsx','012']]);
     workspace.unmount();
   });
 });
@@ -986,5 +974,33 @@ test('BL-039: appeal opens the requested publication and sends only the selected
   await h.flush();
   await findElement(h.getVdom(), n => n.type === 'form').props.onSubmit({preventDefault(){}});
   assert.deepEqual(calls, [{criterionAssessmentId:'ca-2', content:'Xin kiểm tra lại'}]);
+  h.unmount();
+});
+
+test('F08: one click confirms 100 eligible drafts across pages and skips a locked draft', async () => {
+  const drafts = Array.from({ length: 100 }, (_, i) => ({ id: String(i), revision: i + 1 }));
+  const chunks = [];
+  const api = {
+    attendancePage: async () => ({
+      items: [], pageSize: 25, total: 101,
+      drafts: [...drafts, { id: 'locked', revision: 1, blocker: 'FINALIZED' }],
+    }),
+    confirmActivityParticipants: async (id, rows) => {
+      assert.equal(id, 'activity');
+      chunks.push(rows);
+      return { confirmedCount: rows.length, failures: [] };
+    },
+  };
+  const { AttendanceList } = loadRealComponent('../src/pages/officer/AttendanceList.tsx', {
+    apiClient: { apiClient: api }, AttendanceImport: { roleCode: x => x, roles: {} },
+  });
+  const h = createReactHarness();
+  h.mount(() => AttendanceList({ id: 'activity', writable: true, version: 1, refresh() {} }));
+  await h.flush();
+  await buttonWithText(h.getVdom(), 'Xác nhận tất cả bản nháp (100)').props.onClick();
+  await h.flush();
+  assert.deepEqual(chunks.map(rows => rows.length), [50, 50]);
+  assert.deepEqual(chunks.flat(), drafts);
+  assert.match(textOf(h.getVdom()), /100\/100/);
   h.unmount();
 });

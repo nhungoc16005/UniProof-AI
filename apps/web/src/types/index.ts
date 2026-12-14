@@ -208,6 +208,7 @@ export interface BatchFinalizeResult {
 }
 
 export interface Activity {
+  facultyName?:string;
   termId?: string;
   facultyId?: string;
   criterionId?: string;
@@ -258,6 +259,7 @@ export interface Criterion {
   rubricVersionId?: string | null;
   categoryId?: string | null;
   scoringConfig?: Record<string, any> | null;
+  confirmedActivities?: {id:string;name:string;organizer:string;startDate?:string;formRole:string|null;facultyId:string|null}[];
   assessment?: CriterionAssessment | null;
   clubGroundings?: Array<{
     id: string;
@@ -289,6 +291,7 @@ export interface CriterionAssessment {
   updatedAt?: string;
   evidences?: Array<{
     id: string;
+    activityId?: string | null;
     declaredActivityName?: string | null;
     status: EvidenceStatus;
     aiSuggestions?: AiSuggestion[];

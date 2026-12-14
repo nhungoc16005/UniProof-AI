@@ -411,7 +411,8 @@ describe('BL-020 (Web): DeadlineExtensionsDialog render component thật & Contr
     const harness = createReactHarness();
     harness.mount(() => DeadlineExtensionsDialog({ term: termFixture, onClose: () => {} }));
 
-    await harness.flush(30);
+    // Đợi debounce 300 ms lúc mở hộp thoại đặt lại trang trước khi thử chuyển trang.
+    await harness.flush(320);
     harness.rerender();
 
     let vdom = harness.getResult();

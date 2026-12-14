@@ -1,5 +1,11 @@
 # F09 — Thẩm định và bàn giao Khoa
 
+## Phần 3 · Tiêu chí nghiệm thu F09
+
+Kiểm tra không thể mở mục khi đã gửi CTSV. Sau khi mở mục hợp lệ phải xác minh và chốt lại trước bàn giao.
+
+Đối chiếu [F08](08-activities-and-attendance.md), [hợp đồng](../API_CONTRACT.md#phase3) và [kết quả kiểm thử](../TEST_PLAN.md#phase3).
+
 ## Phần 2 · 14/12/2026 · Tiêu chí nghiệm thu
 
 Bảng theo lớp xem trước ghi nhận không nộp, chốt và gửi. Kiểm lại khi xác nhận. CTSV trả cần lý do, gửi lại cần phản hồi đúng phiên bản. Thử giữ nguyên điểm và gửi lặp.

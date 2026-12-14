@@ -1,5 +1,11 @@
 # F13 — Thông báo và liên kết nghiệp vụ
 
+## Phần 3 · Tiêu chí nghiệm thu F13
+
+Khi xác nhận hoặc thu hồi, kiểm tra thông báo của đúng sinh viên. Hai yêu cầu xác nhận đồng thời cùng dòng chỉ phát sinh một thông báo xác nhận.
+
+Đối chiếu [F08](08-activities-and-attendance.md), [hợp đồng](../API_CONTRACT.md#phase3) và [kết quả kiểm thử](../TEST_PLAN.md#phase3).
+
 ## Phần 2 · 14/12/2026 · Tiêu chí nghiệm thu
 
 SV nhận thông báo nộp, ghi nhận không nộp và khôi phục theo kỳ. Admin nhận thông báo Khoa phản hồi. Kiểm gửi lặp và đường dẫn theo vai trò.

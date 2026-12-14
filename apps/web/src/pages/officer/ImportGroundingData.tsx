@@ -8,7 +8,6 @@ import {
   ImportBatchType,
   GroundingImportBatch,
   PreviewImportResult,
-  Activity,
   Term,
 } from '../../types';
 import { toast } from '../../components/ui/Toast';
@@ -29,7 +28,6 @@ export type GroundingCategory =
   | 'ACADEMIC_1'
   | 'ACADEMIC_3'
   | 'ACADEMIC_7'
-  | 'ACTIVITY'
   | 'CLUB_LEADERSHIP';
 
 const CATEGORY_CONFIGS: Record<
@@ -71,14 +69,6 @@ const CATEGORY_CONFIGS: Record<
     templateFileName: 'Template_TC7_Noi_quy_Quy_che.xlsx',
     sheetName: 'Can_cu_TC7',
   },
-  ACTIVITY: {
-    backendType: 'ACTIVITY',
-    title: 'Hoạt động & Sự kiện ngoại khóa',
-    desc: 'Danh sách sinh viên tham gia, tình nguyện viên, ban tổ chức, cổ vũ',
-    criteriaTag: 'TC8, TC9, TC10, TC12',
-    templateFileName: 'Template_Diem_danh_Hoat_dong.xlsx',
-    sheetName: 'Diem_danh_hoat_dong',
-  },
   CLUB_LEADERSHIP: {
     backendType: 'CLUB_LEADERSHIP',
     title: 'Ban cán sự lớp & Ban chủ nhiệm CLB',
@@ -101,7 +91,6 @@ export const ImportGroundingData: React.FC = () => {
 type ImportContext = {
   termId: string;
   category: GroundingCategory;
-  activityId?: string;
   file: File;
   idempotencyKey: string;
 };
@@ -112,8 +101,6 @@ function ImportGroundingWorkspace({ termId, currentTerm, canImport }: { termId: 
 
   // Form State
   const [selectedCategory, setSelectedCategory] = useState<GroundingCategory>('ACADEMIC_1');
-  const [activities, setActivities] = useState<Activity[]>([]);
-  const [selectedActivityId, setSelectedActivityId] = useState<string>('');
   const [fileName, setFileName] = useState<string>('');
   // Preview & Confirm State
   const currentImport = useRef<ImportContext | null>(null);
@@ -157,22 +144,6 @@ function ImportGroundingWorkspace({ termId, currentTerm, canImport }: { termId: 
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
-  // Tải danh sách hoạt động khi chọn ACTIVITY
-  useEffect(() => {
-    let cancelled = false;
-    if (selectedCategory === 'ACTIVITY' && termId) {
-      apiClient
-        .getActivities({ termId })
-        .then((data) => {
-          if (cancelled) return;
-          setActivities(data || []);
-          setSelectedActivityId(current => data?.some(activity => activity.id === current) ? current : data?.[0]?.id ?? '');
-        })
-        .catch(() => { if (!cancelled) setActivities([]); });
-    }
-    return () => { cancelled = true; };
-  }, [selectedCategory, termId]);
-
   // Tải danh sách lô đã nhập
   const loadBatches = async () => {
     if (!termId) return;
@@ -192,18 +163,6 @@ function ImportGroundingWorkspace({ termId, currentTerm, canImport }: { termId: 
       void loadBatches();
     }
   }, [activeTab, termId]);
-
-  // Helper chuẩn hóa vai trò hoạt động
-  const parseActivityRoleVal = (val: any): string => {
-    if (!val) return 'THAM_GIA_CHINH';
-    const str = String(val).trim().toUpperCase();
-    if (['BAN_TO_CHUC', 'BTC', 'ORGANIZER', 'BAN TỔ CHỨC'].includes(str)) return 'BAN_TO_CHUC';
-    if (['TINH_NGUYEN', 'TNV', 'VOLUNTEER', 'TÌNH NGUYỆN VIÊN'].includes(str)) return 'TINH_NGUYEN';
-    if (['CO_VU', 'CHEERLEADER', 'CỔ VŨ'].includes(str)) return 'CO_VU';
-    if (['HO_TRO', 'SUPPORT', 'HỖ TRỢ'].includes(str)) return 'HO_TRO';
-    if (['THAM_GIA', 'THAM_GIA_CHINH', 'PARTICIPANT'].includes(str)) return 'THAM_GIA_CHINH';
-    return str;
-  };
 
   // Tạo và tải template Excel mẫu theo danh mục
   const handleDownloadTemplate = () => {
@@ -284,24 +243,6 @@ function ImportGroundingWorkspace({ termId, currentTerm, canImport }: { termId: 
       const ws = XLSX.utils.json_to_sheet(data);
       XLSX.utils.book_append_sheet(wb, ws, config.sheetName);
       XLSX.writeFile(wb, config.templateFileName);
-    } else if (selectedCategory === 'ACTIVITY') {
-      const data = [
-        {
-          MSSV: '102210001',
-          Ho_va_ten: 'Nguyễn Văn An (Tùy chọn)',
-          Vai_tro: 'THAM_GIA_CHINH',
-          Ghi_chu: 'Quét mã QR điểm danh tại hội trường',
-        },
-        {
-          MSSV: '102210002',
-          Ho_va_ten: 'Trần Thị Bình (Tùy chọn)',
-          Vai_tro: 'BAN_TO_CHUC',
-          Ghi_chu: 'Điều phối viên chương trình',
-        },
-      ];
-      const ws = XLSX.utils.json_to_sheet(data);
-      XLSX.utils.book_append_sheet(wb, ws, config.sheetName);
-      XLSX.writeFile(wb, config.templateFileName);
     } else {
       const data = [
         {
@@ -337,7 +278,6 @@ function ImportGroundingWorkspace({ termId, currentTerm, canImport }: { termId: 
     const context = {
       termId,
       category: selectedCategory,
-      activityId: selectedCategory === 'ACTIVITY' ? selectedActivityId : undefined,
       file,
       idempotencyKey: `batch_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
     };
@@ -411,12 +351,6 @@ function ImportGroundingWorkspace({ termId, currentTerm, canImport }: { termId: 
             source: file.name,
             note: note || undefined,
           });
-        } else if (context.category === 'ACTIVITY') {
-          mappedRows.push({
-            studentCode,
-            role: parseActivityRoleVal(row['Vai_tro'] ?? row['role']),
-            note: note || undefined,
-          });
         } else {
           const criterionCode = String(row['Ma_tieu_chi'] ?? row['criterionCode'] ?? '4').trim();
           const orgName = String(row['Ten_to_chuc'] ?? row['organizationName'] ?? '').trim();
@@ -440,7 +374,6 @@ function ImportGroundingWorkspace({ termId, currentTerm, canImport }: { termId: 
         type: config.backendType,
         rows: mappedRows,
         source: context.file.name,
-        activityId: context.activityId,
       });
 
       if (currentImport.current !== context) return;
@@ -461,7 +394,7 @@ function ImportGroundingWorkspace({ termId, currentTerm, canImport }: { termId: 
     const validCount = previewResult?.validCount ?? previewResult?.validRows ?? 0;
     if (!canImport || !validCount || currentImport.current !== context || context.termId !== termId
       || context.category !== selectedCategory
-      || (context.category === 'ACTIVITY' && context.activityId !== selectedActivityId)) return;
+      ) return;
 
     setIsConfirming(true);
     setErrorMsg('');
@@ -475,7 +408,6 @@ function ImportGroundingWorkspace({ termId, currentTerm, canImport }: { termId: 
         rows,
         source: context.file.name,
         idempotencyKey: context.idempotencyKey,
-        activityId: context.activityId,
       });
 
       if (currentImport.current !== context) return;
@@ -631,7 +563,7 @@ function ImportGroundingWorkspace({ termId, currentTerm, canImport }: { termId: 
             </h2>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 gap-3">
-              {(Object.keys(CATEGORY_CONFIGS) as GroundingCategory[]).filter((cat) => cat !== 'ACTIVITY').map((cat) => {
+              {(Object.keys(CATEGORY_CONFIGS) as GroundingCategory[]).map((cat) => {
                 const info = CATEGORY_CONFIGS[cat];
                 const isSelected = selectedCategory === cat;
                 return (
@@ -663,34 +595,6 @@ function ImportGroundingWorkspace({ termId, currentTerm, canImport }: { termId: 
               })}
             </div>
 
-            {/* Chọn Hoạt động khi category === 'ACTIVITY' */}
-            {selectedCategory === 'ACTIVITY' && (
-              <div className="mt-4 rounded-lg bg-[#FAFAFA] p-3 border border-[#E8E8EC] space-y-2">
-                <label className="text-xs font-semibold text-[#0A0A0A] block">
-                  Chọn hoạt động trong kỳ để gắn danh sách điểm danh *
-                </label>
-                {activities.length > 0 ? (
-                  <select
-                    value={selectedActivityId}
-                    onChange={(e) => {
-                      resetPreview();
-                      setSelectedActivityId(e.target.value);
-                    }}
-                    className="w-full rounded-lg border border-[#E8E8EC] bg-white px-3 py-2 text-xs font-medium text-[#0A0A0A] focus:border-[#1D6FC2] focus:outline-none"
-                  >
-                    {activities.map((act) => (
-                      <option key={act.id} value={act.id}>
-                        {act.name} {act.startDate ? `(${new Date(act.startDate).toLocaleDateString('vi-VN')})` : ''}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <p className="text-xs text-amber-700">
-                    Khoa chưa có hoạt động nào trong kỳ này. Hãy tạo hoạt động trước trong mục "Hoạt động & điểm danh".
-                  </p>
-                )}
-              </div>
-            )}
           </section>
 
           {/* Card Bước 2: Tải file mẫu và Tải lên */}
@@ -720,7 +624,7 @@ function ImportGroundingWorkspace({ termId, currentTerm, canImport }: { termId: 
                   type="file"
                   accept=".xlsx, .xls, .csv"
                   onChange={handleFileChange}
-                  disabled={!termId || isConfirming || (selectedCategory === 'ACTIVITY' && !selectedActivityId)}
+                  disabled={!termId || isConfirming}
                   className="hidden"
                 />
               </label>

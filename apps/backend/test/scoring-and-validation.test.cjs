@@ -337,6 +337,12 @@ describe('BL-004: Đồng bộ kiểu leadershipRole boolean giữa Web & Backen
     const sandboxContext = vm.createContext({
       require: (id) => {
         if (id === 'react') return React;
+        if (id.includes('criterionEvidencePolicy')) {
+          const policy = fs.readFileSync(path.resolve(__dirname, '../../web/src/lib/criterionEvidencePolicy.ts'), 'utf8');
+          const exports = {};
+          vm.runInNewContext(ts.transpileModule(policy, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, { exports });
+          return exports;
+        }
         if (id.includes('apiClient')) return { apiClient: mockApiClient };
         if (id.includes('AuthContext')) return { useAuth: () => ({ user: { id: 'staff-1', role: 'STAFF' } }) };
         if (id.includes('lucide-react')) return new Proxy({}, { get: () => (props) => React.createElement('span', props) });

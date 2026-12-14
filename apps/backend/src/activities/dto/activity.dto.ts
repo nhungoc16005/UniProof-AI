@@ -1,5 +1,18 @@
 import { ApiProperty, ApiPropertyOptional, OmitType, PartialType } from '@nestjs/swagger';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsDateString, IsEnum, IsIn, IsNotEmpty, IsOptional, IsString, MinLength } from 'class-validator';
+import {
+  IsInt,
+  Min,
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
+  IsDateString,
+  IsEnum,
+  IsIn,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  MinLength,
+} from 'class-validator';
 import { ActivityType } from '@prisma/client';
 
 export class CreateActivityDto {
@@ -50,27 +63,40 @@ export class AddParticipantDto {
   @ApiPropertyOptional({ example: 'THAM_GIA_CHINH' })
   @IsOptional()
   @IsString()
-  @IsIn(['THAM_GIA_CHINH','BAN_TO_CHUC','CO_VU','PARTICIPANT','ORGANIZER','CHEERLEADER'])
+  @IsIn(['THAM_GIA_CHINH', 'BAN_TO_CHUC', 'CO_VU', 'PARTICIPANT', 'ORGANIZER', 'CHEERLEADER'])
   formRole?: string;
 }
 
-export class UpdateActivityDto extends PartialType(OmitType(CreateActivityDto, ['termId', 'criterionId', 'type'] as const)) {}
+export class UpdateActivityDto extends PartialType(
+  OmitType(CreateActivityDto, ['termId', 'criterionId', 'type'] as const),
+) {}
 export class BatchAttendanceItemDto {
   @IsString() @IsNotEmpty() studentCode: string;
-  @IsOptional() @IsIn(['THAM_GIA_CHINH','BAN_TO_CHUC','CO_VU','PARTICIPANT','ORGANIZER','CHEERLEADER']) formRole?: string;
+  @IsOptional()
+  @IsIn(['THAM_GIA_CHINH', 'BAN_TO_CHUC', 'CO_VU', 'PARTICIPANT', 'ORGANIZER', 'CHEERLEADER'])
+  formRole?: string;
   @IsOptional() @IsString() note?: string;
 }
 
 export class BatchAttendanceDto {
+  @IsOptional() @IsString() previewKey?: string;
+  @IsOptional() @IsString() termId?: string;
   @IsOptional() @IsArray() @ArrayMaxSize(1000) @IsString({ each: true }) studentCodes?: string[];
-  @IsOptional() @IsIn(['THAM_GIA_CHINH','BAN_TO_CHUC','CO_VU','PARTICIPANT','ORGANIZER','CHEERLEADER']) formRole?: string;
+  @IsOptional()
+  @IsIn(['THAM_GIA_CHINH', 'BAN_TO_CHUC', 'CO_VU', 'PARTICIPANT', 'ORGANIZER', 'CHEERLEADER'])
+  formRole?: string;
   @IsOptional() @IsArray() @ArrayMaxSize(1000) participants?: BatchAttendanceItemDto[];
   @IsOptional() @IsString() batchId?: string;
   @IsOptional() @IsString() source?: string;
 }
 
+export class ChangeRoleDto {
+  @IsInt() @Min(1) revision: number;
+  @IsIn(['THAM_GIA_CHINH', 'BAN_TO_CHUC', 'CO_VU', 'PARTICIPANT', 'ORGANIZER', 'CHEERLEADER']) formRole: string;
+}
 export class ConfirmAttendanceDto {
-  @IsOptional() @IsArray() @ArrayMaxSize(1000) @IsString({ each: true }) participantIds?: string[];
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(1000) @IsString({ each: true }) participantIds: string[];
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(1000) @IsInt({ each: true }) revisions: number[];
 }
 
 export class RevokeAttendanceDto {

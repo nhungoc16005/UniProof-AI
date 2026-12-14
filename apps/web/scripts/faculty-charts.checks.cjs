@@ -6,7 +6,7 @@ const { writeFileSync } = require('node:fs');
 
 module.exports = async ({ prisma, send, evaluate, login, visit, ws, wait, pause, staff, admin }) => {
   const id = randomUUID().slice(0, 8);
-  const dates = { startDate: new Date(Date.now()-86400000), endDate: new Date(Date.now()+86400000), submissionDeadline: new Date(Date.now()+3600000), reviewDeadline: new Date(Date.now()+7200000), appealDeadline: new Date(Date.now()+14400000) };
+  const dates = { startDate: new Date(Date.now()-86400000), endDate: new Date(Date.now()+86400000), submissionDeadline: new Date(Date.now()-3600000), reviewDeadline: new Date(Date.now()+7200000), appealDeadline: new Date(Date.now()+14400000) };
   const term = await prisma.term.create({ data: { ...dates, code: 'CHART'+id, name: 'Kỳ biểu đồ '+id, status: 'ACTIVE', workflowEnabled: true } });
   const empty = await prisma.term.create({ data: { ...dates, code: 'EMPTYCHART'+id, name: 'Kỳ biểu đồ rỗng '+id, status: 'ACTIVE', workflowEnabled: true } });
   const rubric = await prisma.rubricVersion.create({ data: { termId: term.id, status: 'PUBLISHED', categories: { create: { code: 'I', name: 'Nhóm kiểm thử', maxScore: 100, position: 1 } } }, include: { categories: true } });
@@ -29,7 +29,7 @@ module.exports = async ({ prisma, send, evaluate, login, visit, ws, wait, pause,
   await prisma.evidence.createMany({ data: ['APPROVED','APPROVED','APPROVED','REJECTED','NEEDS_SUPPLEMENT','NEEDS_HUMAN_REVIEW'].map(status => ({ studentId: users[0].id, termId: term.id, evidenceType: 'GIAY_XAC_NHAN', declaredActivityName: 'Kiểm thử donut', status })) });
 
   const q = async selector => evaluate('Boolean(document.querySelector('+JSON.stringify(selector)+'))');
-  const open = async chosen => { await login(staff, chosen); await visit('/officer?termId='+chosen.id, 'Tổng quan đánh giá Khoa'); };
+  const open = async chosen => { await login(staff, chosen); await visit('/officer?termId='+chosen.id, 'Tổng quan Khoa'); };
   const chartReady = () => wait(() => q('[data-testid=faculty-state-chart]'));
   await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1100, deviceScaleFactor: 1, mobile: false });
   await open(term); await chartReady(); await wait(() => q('[data-testid=faculty-evidence-donut] svg'));
@@ -42,18 +42,19 @@ module.exports = async ({ prisma, send, evaluate, login, visit, ws, wait, pause,
   await evaluate('Array.from(document.querySelectorAll("button")).find(el=>el.textContent==="Xem dạng bảng").click()');
   const totalInTable = await evaluate('Array.from(document.querySelectorAll("[data-testid=faculty-class-chart] tbody tr")).reduce((n,row)=>n+Number(row.querySelector("td").textContent),0)');
   assert.equal(totalInTable,108);
-  await evaluate('Array.from(document.querySelectorAll("button")).find(el=>el.textContent==="Xem biểu đồ").click()');
-  assert.equal(await evaluate('document.querySelector("[data-testid=faculty-evidence-donut] svg").getAttribute("aria-label")'), 'Đã duyệt: 3 (50%); Từ chối: 1 (16,7%); Chưa có quyết định cuối: 2 (33,3%)');
-  const screenshot = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
-  writeFileSync(path.join(os.tmpdir(),'edupoint-faculty-charts-desktop.png'),Buffer.from(screenshot.data,'base64'));
-  console.log('PASS 108 students, all 8 states, 9 classes, table toggle and 3-part donut from real API');
-
   // Native details works by keyboard; links carry the selected term and class.
   await evaluate('document.querySelector("[data-testid=faculty-class-chart] summary").focus()');
   assert.equal(await evaluate('document.activeElement.tagName'),'SUMMARY');
   await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13,nativeVirtualKeyCode:13,text:'\r'});
   await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
   await wait(async()=>await evaluate('document.querySelector("[data-testid=faculty-class-chart] details").open'));
+
+  await evaluate('Array.from(document.querySelectorAll("button")).find(el=>el.textContent==="Xem dạng thanh").click()');
+  assert.equal(await evaluate('document.querySelector("[data-testid=faculty-evidence-donut] svg").getAttribute("aria-label")'), 'Đã duyệt: 3 (50%); Từ chối: 1 (16,7%); Đang thẩm định / Chờ: 2 (33,3%)');
+  const screenshot = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
+  writeFileSync(path.join(os.tmpdir(),'edupoint-faculty-charts-desktop.png'),Buffer.from(screenshot.data,'base64'));
+  console.log('PASS 108 students, all 8 states, 9 classes, table toggle and 3-part donut from real API');
+
   const linked = await evaluate('document.querySelector("[data-testid=faculty-state-chart] li:first-child a").getAttribute("href")');
   assert.equal(new URL(linked,'http://local').searchParams.get('termId'),term.id);
   assert.equal(new URL(linked,'http://local').searchParams.get('state'),'NOT_SUBMITTED');
@@ -87,13 +88,13 @@ module.exports = async ({ prisma, send, evaluate, login, visit, ws, wait, pause,
   ws.addEventListener('message', listener);
   await send('Fetch.enable',{patterns:[{urlPattern:'*evaluation-workflow/'+term.id+'*',requestStage:'Request'}]});
   await open(term);
-  await wait(async()=>await evaluate('document.querySelector("section[aria-label=\\"Thống kê tiến độ lớp\\"]")?.innerText.includes("Thử lại")'));
+  await wait(async()=>await evaluate('document.querySelector("section[aria-label=\\"Tiến độ giữa các lớp\\"]")?.innerText.includes("Thử lại")'));
   assert.ok(failed);
   assert.ok(!await q('[data-testid=faculty-class-chart]'));
   await wait(() => q('[data-testid=faculty-evidence-donut] svg'));
-  assert.ok(await q('[aria-label="Thống kê chính của Khoa"]'));
+  assert.ok(await q('[aria-label="5 chỉ số chính của Khoa"]'));
   await send('Fetch.disable'); ws.removeEventListener('message', listener);
-  await evaluate('document.querySelector("section[aria-label=\\"Thống kê tiến độ lớp\\"] button").click()');
+  await evaluate('document.querySelector("section[aria-label=\\"Tiến độ giữa các lớp\\"] button").click()');
   await chartReady();
   assert.deepEqual(await evaluate('Array.from(document.querySelectorAll("[data-testid=faculty-state-chart] li strong")).map(el=>Number(el.textContent))'),[101,1,1,1,1,1,1,1]);
   console.log('PASS failed pagination hides partial charts; independent donut remains and retry recovers');
@@ -112,7 +113,7 @@ module.exports = async ({ prisma, send, evaluate, login, visit, ws, wait, pause,
   await evaluate('(()=>{const select=document.querySelector("select[title=\\"Chọn kỳ học đánh giá\\"]");select.value='+JSON.stringify(empty.id)+';select.dispatchEvent(new Event("change",{bubbles:true}));})()');
   await wait(async()=>await evaluate('new URLSearchParams(location.search).get("termId") === '+JSON.stringify(empty.id)));
   await send('Fetch.continueRequest',{requestId:held}); await send('Fetch.disable'); ws.removeEventListener('message',hold);
-  await wait(async()=>await evaluate('document.body.innerText.includes("Chưa có phiếu để thống kê trong kỳ này")'));
+  await wait(async()=>await evaluate('document.body.innerText.includes("Chưa có dữ liệu đánh giá trong kỳ này")'));
   await pause(300);
   assert.equal(await evaluate('document.querySelectorAll("[data-testid=faculty-state-chart] li").length'),0);
   console.log('PASS late old-term responses cannot overwrite new-term charts');

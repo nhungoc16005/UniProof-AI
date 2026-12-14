@@ -307,6 +307,8 @@ test('BL-008: timeout applies through response.json() body read so worker never 
   const prevTimeout = process.env.AI_PIPELINE_TIMEOUT_MS;
   process.env.AI_PIPELINE_TIMEOUT_MS = '40';
   let aborted = false;
+  // Timer của worker dùng unref. Giả lập socket còn mở và chặn test treo nếu timeout hỏng.
+  let bodyGuard;
   try {
     const { writes } = await runClaimed({
       attempts: 3,
@@ -314,7 +316,9 @@ test('BL-008: timeout applies through response.json() body read so worker never 
         init?.signal?.addEventListener('abort', () => { aborted = true; });
         return {
           ok: true,
-          json: () => new Promise(() => {}), // headers returned immediately, body hangs forever
+          json: () => new Promise((_, reject) => {
+            bodyGuard = setTimeout(() => reject(new Error('Worker did not abort stalled body')), 3000);
+          }),
         };
       },
     });
@@ -322,6 +326,7 @@ test('BL-008: timeout applies through response.json() body read so worker never 
     assert.equal(writes.find(([kind]) => kind === 'job')[1].data.status, 'FAILED');
     assert.equal(writes.find(([kind]) => kind === 'evidence')[1].data.status, 'NEEDS_HUMAN_REVIEW');
   } finally {
+    clearTimeout(bodyGuard);
     if (prevTimeout === undefined) delete process.env.AI_PIPELINE_TIMEOUT_MS;
     else process.env.AI_PIPELINE_TIMEOUT_MS = prevTimeout;
   }

@@ -1,5 +1,17 @@
 # Quyết định và câu hỏi cần làm rõ
 
+<a id="dec-020"></a>
+## DEC-020 — Quyền quản lý hoạt động và nhập danh sách · 14/12/2026
+
+Chủ dự án duyệt Phần 3, giải quyết Q-09. ADMIN quản lý hoạt động toàn trường. STAFF quản lý hoạt động của Khoa và chỉ xem phần sinh viên thuộc Khoa mình trong danh sách toàn trường theo snapshot kỳ. Phạm vi quản lý độc lập với INTERNAL và EXTERNAL.
+
+Cho xem trước, lưu nháp riêng các dòng hợp lệ và chỉnh vai trò trước khi xác nhận. Có thể xác nhận trước khi sinh viên nộp. Sinh viên thấy căn cứ đã xác nhận. Điều kiện chốt vẫn theo DEC-019. Áp dụng R-16, F05, F08 và F15.
+
+<a id="dec-021"></a>
+## DEC-021 — Mở lại từng mục trước bàn giao · 14/12/2026
+
+Chủ dự án yêu cầu khóa thay đổi căn cứ đã chốt, kể cả thu hồi từng dòng hoặc cả lô. Chỉ STAFF phụ trách được mở lại một mục FINALIZED của sinh viên trong hạn REVIEW hiệu lực khi chưa gửi CTSV và chưa công bố. Phải ghi lý do và lưu dấu vết. Mở mục không chuyển quyền sửa hoạt động toàn trường cho Khoa. Sau công bố dùng quy trình hiệu chỉnh. Xem F07–F09 và [kiểm thử](TEST_PLAN.md#phase3).
+
 <a id="dec-019"></a>
 
 ## DEC-019 — Luồng đánh giá Phần 2 · 14/12/2026
@@ -149,12 +161,7 @@ Chưa có tiêu chuẩn xác định khi nào nguồn Excel đủ để xác nh�
 
 ### Q-09 — Quyền điểm danh của Admin
 
-- **Trạng thái:** Open / Needs clarification.
-- **Cần xác nhận:** ADMIN có được tạo/xác nhận/thu hồi attendance khi workflow mới chỉ STAFF chốt điểm không? Ai chịu trách nhiệm căn cứ do Admin ghi?
-- **Tác động:** R-15/R-16; F08.
-- **Vai trò cần trả lời:** CTSV/Khoa/chủ phân quyền.
-- **Hiện trạng/căn cứ:** Controller và service hiện có nhánh ADMIN; chưa kết luận unauthorized khi chưa có chính sách hạn chế.
-- **Kết luận được duyệt:** Chưa có. Khi có, ghi người/vai trò xác nhận, ngày, quyết định và các R/F/AC/test phải cập nhật.
+Đã giải quyết theo [DEC-020](#dec-020). Quyền xác nhận danh sách của ADMIN không bao gồm quyền chốt điểm thay Khoa.
 
 ## Hợp nhất tài liệu cũ
 

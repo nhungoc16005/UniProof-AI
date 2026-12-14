@@ -105,6 +105,7 @@ describe('BL-002: ReviewsService submitDecision reviewer projection', () => {
           };
         },
       },
+      supplementRequest: { updateMany: async () => ({count:0}) },
       review: {
         create: async () => ({ id: 'rev-1' }),
       },

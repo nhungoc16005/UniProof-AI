@@ -155,6 +155,8 @@ describe('BL-007: Tách bạch các bước Upload, Commit DB và Ký URL xem t�
     };
 
     const mockWorkflow = {
+      effectiveReviewOrAppeal: async () => ({ deadline: new Date(Date.now() + 86400000) }),
+      publication: async () => null,
       scope: async () => {},
       assertStudentEditable: async (_tx, studentId, termId) => {
         if (options.termLocked || options.alreadySubmitted) {
@@ -195,7 +197,7 @@ describe('BL-007: Tách bạch các bước Upload, Commit DB và Ký URL xem t�
       },
       (err) => {
         assert.equal(err.status, 503);
-        assert.match(err.message, /Tải tệp minh chứng lên Supabase Storage thất bại/);
+        assert.match(err.message, /Storage từ chối tải tệp \(HTTP 500\)/);
         return true;
       },
     );
@@ -436,10 +438,17 @@ describe('BL-026: Đối chứng kịch bản race condition giữa Xóa và N�
       status: EvidenceStatus.DRAFT,
       declaredActivityName: 'Minh chứng Nghiên cứu khoa học',
       aiProcessingJobs: [],
+      reviews: [],
+      supplementRequests: [],
+      appeals: [],
       files: dbFiles,
     };
 
     let termLockAcquiredCount = 0;
+    const notifications = [];
+    const readSubmission = async () => ({
+      id: 'sub-1', studentId: 'student-1', termId: 'term-1', status: submissionStatus,
+    });
 
     const mockPrisma = {
       term: {
@@ -497,10 +506,11 @@ describe('BL-026: Đối chứng kịch bản race condition giữa Xóa và N�
         },
       },
       assessmentSubmission: {
-        findFirst: async () => ({ id: 'sub-1', studentId: 'student-1', termId: 'term-1', status: submissionStatus }),
+        findFirst: readSubmission,
+        findUnique: readSubmission,
         upsert: async () => {
           submissionStatus = 'SUBMITTED';
-          return { id: 'sub-1', status: 'SUBMITTED' };
+          return { id: 'sub-1', status: 'SUBMITTED', submittedAt: new Date() };
         },
       },
       assessmentHandoff: {
@@ -537,7 +547,14 @@ describe('BL-026: Đối chứng kịch bản race condition giữa Xóa và N�
       },
     };
 
+    const deleteMany = async () => ({ count: 0 });
     const mockTx = {
+      notification: { create: async ({ data }) => { notifications.push(data); return data; } },
+      aiPipelineRun: { findMany: async () => [], deleteMany },
+      ocrResult: { deleteMany },
+      verificationResult: { deleteMany },
+      anomalyFlag: { deleteMany },
+      aiSuggestion: { deleteMany },
       $queryRaw: async () => {
         termLockAcquiredCount++;
         return [{ id: 'term-1' }];
@@ -574,6 +591,7 @@ describe('BL-026: Đối chứng kịch bản race condition giữa Xóa và N�
       assessmentsService,
       getFiles: () => dbFiles,
       getEvidence: () => dbEvidence,
+      notifications,
       getSubmissionStatus: () => submissionStatus,
       setSubmissionStatus: (s) => {
         submissionStatus = s;
@@ -594,6 +612,9 @@ describe('BL-026: Đối chứng kịch bản race condition giữa Xóa và N�
     // 1. Sinh viên hoàn thành nộp phiếu
     await fixture.assessmentsService.submitSelfAssessment('student-1', 'term-1');
     assert.equal(fixture.getSubmissionStatus(), 'SUBMITTED');
+    assert.equal(fixture.notifications.length, 1);
+    assert.equal(fixture.notifications[0].userId, 'student-1');
+    assert.equal(fixture.notifications[0].eventKey, 'ASSESSMENT_SUBMITTED');
 
     // 2. Thao tác xóa minh chứng chạy sau khi phiếu đã nộp
     await assert.rejects(
