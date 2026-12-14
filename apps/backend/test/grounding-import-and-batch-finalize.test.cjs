@@ -349,6 +349,7 @@ describe('Phase 1: Căn cứ chấm điểm, Import Excel & Chốt phiếu hàng
           return { count: rows.length };
         },
       },
+      notification: { create: async ({data}) => data },
       auditLog: {
         create: async ({ data: logData }) => {
           data.auditLogs.push(logData);
@@ -1098,12 +1099,12 @@ describe('Phase 1: Căn cứ chấm điểm, Import Excel & Chốt phiếu hàng
     // Tiêu chí c-1 READY_FOR_REVIEW (suggested: 5)
     data.criterionAssessments.set('sv-1:term-1:c-1', {
       id: 'ca-1', studentId: 'sv-1', termId: 'term-1', criterionId: 'c-1',
-      status: CriterionAssessmentStatus.READY_FOR_REVIEW, suggestedScore: 5,
+      status: CriterionAssessmentStatus.READY_FOR_REVIEW, verificationNote: 'Đã đối chiếu', suggestedScore: 5,
     });
     // Tiêu chí c-2 ĐÃ FINALIZED trước đó (official: 3)
     data.criterionAssessments.set('sv-1:term-1:c-2', {
       id: 'ca-2', studentId: 'sv-1', termId: 'term-1', criterionId: 'c-2',
-      status: CriterionAssessmentStatus.FINALIZED, officialScore: 3,
+      status: CriterionAssessmentStatus.FINALIZED, verificationNote: 'Đã đối chiếu', officialScore: 3,
     });
 
     const mockWorkflow = {
@@ -1143,7 +1144,7 @@ describe('Phase 1: Căn cứ chấm điểm, Import Excel & Chốt phiếu hàng
     data.submissions.set('sv-1:term-1:ver-1', { studentId: 'sv-1', termId: 'term-1', rubricVersionId: 'ver-1', status: 'SUBMITTED' });
     data.criterionAssessments.set('sv-1:term-1:c-1', {
       id: 'ca-1', studentId: 'sv-1', termId: 'term-1', criterionId: 'c-1',
-      status: CriterionAssessmentStatus.READY_FOR_REVIEW, suggestedScore: 6,
+      status: CriterionAssessmentStatus.READY_FOR_REVIEW, verificationNote: 'Đã đối chiếu', suggestedScore: 6,
     });
 
     // Còn minh chứng NEEDS_SUPPLEMENT
@@ -1184,11 +1185,11 @@ describe('Phase 1: Căn cứ chấm điểm, Import Excel & Chốt phiếu hàng
     data.submissions.set('sv-1:term-1:ver-1', { studentId: 'sv-1', termId: 'term-1', rubricVersionId: 'ver-1', status: 'SUBMITTED' });
     data.criterionAssessments.set('sv-1:term-1:c-1', {
       id: 'ca-1', studentId: 'sv-1', termId: 'term-1', criterionId: 'c-1',
-      status: CriterionAssessmentStatus.READY_FOR_REVIEW, suggestedScore: 6,
+      status: CriterionAssessmentStatus.READY_FOR_REVIEW, verificationNote: 'Đã đối chiếu', suggestedScore: 6,
     });
     data.criterionAssessments.set('sv-1:term-1:c-2', {
       id: 'ca-2', studentId: 'sv-1', termId: 'term-1', criterionId: 'c-2',
-      status: CriterionAssessmentStatus.FINALIZED, suggestedScore: 3, officialScore: 0,
+      status: CriterionAssessmentStatus.FINALIZED, verificationNote: 'Đã đối chiếu', suggestedScore: 3, officialScore: 0,
     });
 
     // Sinh viên 2: CHƯA NỘP PHIẾU (sẽ bị lỗi riêng)

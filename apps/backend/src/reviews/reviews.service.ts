@@ -42,6 +42,15 @@ export class ReviewsService {
       ];
     }
 
+    if (termId && !status) {
+      baseWhere.AND.push({ OR: [
+        { term: { workflowEnabled: false } },
+        { student: {
+          selfAssessmentSubmissions: { some: { termId, status: 'SUBMITTED' } },
+          assessmentHandoffs: { some: { termId, status: { in: ['WORKING','RETURNED'] } } },
+        } },
+      ] });
+    }
     const where: any = { ...baseWhere };
 
     if (status && status !== 'ALL') {

@@ -1,5 +1,11 @@
 # F14 — Nhật ký, giám sát và xử lý AI
 
+## Phần 2 · 14/12/2026 · Tiêu chí nghiệm thu
+
+Lịch sử nội bộ lưu phản hồi, lý do trả, phiên bản, tổng trước và sau, mã tiêu chí đổi điểm. Kiểm giữ nguyên điểm và ẩn lý do trả nội bộ trên phiếu SV.
+
+Áp dụng [DEC-019](../DECISIONS.md#dec-019) cho luồng mới. [Kết quả và phần còn chờ nghiệm thu](../TEST_PLAN.md#bl043-050).
+
 | Thuộc tính | Giá trị |
 |---|---|
 | Phiên bản / đối chiếu | 1.0 / 2026-11-15, mã nguồn tại baseline `93fb66c` |

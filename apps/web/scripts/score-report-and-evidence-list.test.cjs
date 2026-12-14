@@ -206,15 +206,16 @@ function clientWithTransport(transport) {
 const envelope = (data, meta) => ({ data: { success: true, data, meta } });
 
 test('BL-031: batch modal renders failureCount, finalizedCount and blocker from the API', async () => {
-  const rows = ['sv-1', 'sv-2'].map((studentId, index) => ({
+  const rows = ['sv-1', 'sv-2', 'sv-3'].map((studentId, index) => ({
     studentId, student: { fullName: studentId, studentCode: studentId },
     state: 'REVIEWING', blockers: [], finalizedCriteria: 0, totalCriteria: 2,
-    pendingAppeals: 0, pendingEvidence: index, ready: false,
+    pendingAppeals: 0, pendingEvidence: index === 2 ? 1 : 0, ready: false,
+    batchBlockers: index === 2 ? ['Chưa xác minh'] : [],
   }));
   const api = clientWithTransport({
     get: async () => envelope({
-      items: rows, summary: { total: 2 }, filters: { faculties: [], classes: [] },
-      total: 2, page: 1, pageSize: 25,
+      items: rows, summary: { total: 3 }, filters: { faculties: [], classes: [] },
+      total: 3, page: 1, pageSize: 25,
       facultyProgress: [], updatedAt: '2026-11-23',
       term: { id: 'term-1', status: 'ACTIVE', workflowEnabled: true, evidenceBasisWorkflowEnabled: true },
     }),
@@ -242,8 +243,10 @@ test('BL-031: batch modal renders failureCount, finalizedCount and blocker from 
   const select = findElement(harness.getVdom(), node => node.props['aria-label'] === 'Chọn kết quả trên trang');
   select.props.onChange({ target: { checked: true } });
   await harness.flush();
-  buttonWithText(harness.getVdom(), 'Chốt hàng loạt (2)').props.onClick();
+  buttonWithText(harness.getVdom(), 'Chốt hàng loạt (3)').props.onClick();
   await harness.flush();
+  assert.match(textOf(harness.getVdom()), /2\/3 phiếu đủ điều kiện/);
+  assert.match(textOf(harness.getVdom()), /Chưa xác minh/);
   await buttonWithText(harness.getVdom(), 'Bắt đầu chốt hàng loạt').props.onClick();
   await harness.flush();
   const text = textOf(harness.getVdom());

@@ -9,18 +9,20 @@ import { BatchFinalizeResult } from '../types';
 import { toast } from './ui/Toast';
 
 export const evaluationStateLabels: Record<string, string> = {
+  SUBMISSION_OVERDUE: 'Quá hạn nộp', RESUBMISSION_OVERDUE: 'Quá hạn nộp lại',
+  WAITING_SUPPLEMENT: 'Chờ bổ sung minh chứng', TO_FINALIZE: 'Sẵn sàng chốt',
   NOT_SUBMITTED: 'Chưa nộp', STUDENT_RETURNED: 'Chờ sinh viên sửa', REVIEWING: 'Đang chấm',
   READY: 'Hoàn tất chấm', SENT: 'Đã gửi CTSV', PUBLISHED: 'Đã công bố tạm',
   FACULTY_RETURNED: 'CTSV trả lại', NOT_SUBMITTED_RECORDED: 'Đã ghi nhận không nộp',
 };
-export type EvaluationRow = { reviewWindow?: { deadline: string; reason: string | null; reopened: string | null }; studentId: string; student?: { fullName: string; studentCode: string }; classId: string; class?: { id: string; code: string; name?: string }; facultyId: string; faculty?: { id: string; name: string }; state: string; ready: boolean; blockers: string[]; finalizedCriteria: number; totalCriteria: number; pendingAppeals: number; pendingEvidence: number; returnReason?: string; notSubmittedReason?: string; exclusionReason?: string; revision: number; officialScore?: number | null; classification?: string; publicationRevision?: number | null };
+export type EvaluationRow = { stage?: string; pendingSupplements?: number; requiresFeedback?: boolean; publication?: {revision:number} | null; batchBlockers?: string[]; canRecordNotSubmitted?: boolean; canRestore?: boolean; canFinalize?: boolean; reviewWindow?: { submissionDeadline: string; finalizeReason?: string | null; deadline: string; reason: string | null; reopened: string | null }; studentId: string; student?: { fullName: string; studentCode: string }; classId: string; class?: { id: string; code: string; name?: string }; facultyId: string; faculty?: { id: string; name: string }; state: string; ready: boolean; blockers: string[]; finalizedCriteria: number; totalCriteria: number; pendingAppeals: number; pendingEvidence: number; returnReason?: string; notSubmittedReason?: string; exclusionReason?: string; revision: number; officialScore?: number | null; classification?: string; publicationRevision?: number | null };
 export type ClassProgressRow = { id: string; code?: string; name?: string; facultyId: string; facultyName?: string; total: number; notSubmitted: number; reviewing: number; ready: number; sent: number; published: number; recordedNotSubmitted: number; pendingAppeals: number; pendingEvidence: number };
 export type EvaluationData = { items: EvaluationRow[]; summary: Record<string, number>; updatedAt: string; total: number; page: number; pageSize: number; facultyProgress: { id: string; name: string; total: number; sent: number; published: number; pendingAppeals: number }[]; classProgress?: ClassProgressRow[]; filters: { classes: { id: string; code: string; name?: string }[]; faculties: { id: string; name: string }[] }; term: { id: string; name: string; status: string; workflowEnabled: boolean; evidenceBasisWorkflowEnabled?: boolean; submissionDeadline: string; appealDeadline: string; reviewDeadline?: string } };
 export type PublicationConditions = { canPublish: boolean; canClose: boolean; publishBlockers: string[]; closeBlockers: string[] };
 export const errorMessage = (err: any) => err.response?.data?.error?.message || err.response?.data?.message || err.message || 'Không thực hiện được thao tác';
 export function saveEvaluationExcel(items: EvaluationRow[], termId: string) {
   const book = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(book, XLSX.utils.json_to_sheet(items.map(r => ({ 'MSSV': r.student?.studentCode, 'Họ tên': r.student?.fullName, 'Lớp': r.class?.name || r.class?.code, 'Khoa': r.faculty?.name, 'Trạng thái': evaluationStateLabels[r.state], 'Tiêu chí hoàn tất': `${r.finalizedCriteria}/${r.totalCriteria}`, 'Minh chứng chờ': r.pendingEvidence, 'Phúc khảo chờ': r.pendingAppeals, ...(r.officialScore !== undefined ? { 'Điểm đã công bố': r.officialScore ?? '', 'Xếp loại': r.classification, 'Phiên bản công bố': r.publicationRevision ?? '' } : {}) }))), 'Ren-luyen');
+  XLSX.utils.book_append_sheet(book, XLSX.utils.json_to_sheet(items.map(r => ({ 'MSSV': r.student?.studentCode, 'Họ tên': r.student?.fullName, 'Lớp': r.class?.name || r.class?.code, 'Khoa': r.faculty?.name, 'Trạng thái': evaluationStateLabels[r.stage || r.state], 'Tiêu chí hoàn tất': `${r.finalizedCriteria}/${r.totalCriteria}`, 'Minh chứng chờ': r.pendingEvidence, 'Phúc khảo chờ': r.pendingAppeals, ...(r.officialScore !== undefined ? { 'Điểm đã công bố': r.officialScore ?? '', 'Xếp loại': r.classification, 'Phiên bản công bố': r.publicationRevision ?? '' } : {}) }))), 'Ren-luyen');
   XLSX.writeFile(book, `Ren-luyen-${termId}.xlsx`);
 }
 
@@ -41,6 +43,8 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
   const [refresh, setRefresh] = useState(0);
   const [adminViewMode, setAdminViewMode] = useState<'classes' | 'students'>('classes');
 
+  const [sendPreview,setSendPreview] = useState('');
+  const [feedback,setFeedback] = useState<Record<string,string>>({});
   const [showBatchFinalize, setShowBatchFinalize] = useState(false);
   const [isBatchFinalizing, setIsBatchFinalizing] = useState(false);
   const [batchFinalizeResult, setBatchFinalizeResult] = useState<BatchFinalizeResult | null>(null);
@@ -63,8 +67,9 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
     try {
       const res = await apiClient.batchFinalizeAssessments({
         termId,
-        studentIds: selected,
+        studentIds: eligibleIds,
       });
+      if (currentRequest.current !== requestKey) return;
       setBatchFinalizeResult(res);
       setRefresh(v => v + 1);
       setSelected([]);
@@ -82,6 +87,29 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
   const pageSize = Number(params.get('pageSize')) || 25;
   const filters = { ...(state ? { state } : {}), ...(classId ? { classId } : {}), ...(facultyId ? { facultyId } : {}), ...(query ? { q: query } : {}), page: compact ? 1 : page, pageSize: compact ? 6 : pageSize };
   const requestKey = JSON.stringify({ termId, filters, admin, refresh });
+  useEffect(() => {
+    setShowBatchFinalize(false); setBatchFinalizeResult(null); setNotice('');
+  }, [termId, state, classId, facultyId, query, page, pageSize]);
+  const currentRequest = React.useRef(requestKey);
+  currentRequest.current = requestKey;
+  const [missing, setMissing] = useState<string[]>([]);
+  const [absence, setAbsence] = useState<Awaited<ReturnType<typeof apiClient.checkAbsences>> | null>(null);
+  const [absenceReason, setAbsenceReason] = useState('');
+  const [absenceDone, setAbsenceDone] = useState(false);
+  const checkMissing = async (confirm: boolean) => {
+    const ids = confirm ? absence?.results.filter(r => !r.blocker).map(r => r.studentId) : missing;
+    if (!classId || !ids?.length || busy || (confirm && !absenceReason.trim())) return;
+    setBusy(true);
+    setError('');
+    try {
+      const result = await apiClient.checkAbsences(termId,classId,ids,confirm ? absenceReason.trim() : undefined);
+      if (currentRequest.current !== requestKey) return;
+      setAbsence(result);
+      setAbsenceDone(confirm);
+    } catch (err) {
+      if (currentRequest.current === requestKey) setError(errorMessage(err));
+    } finally { setBusy(false); }
+  };
   const data = response?.key === requestKey ? response.data : null;
   const conditions = response?.key === requestKey ? response.conditions : null;
   const loadError = failure?.key === requestKey ? failure.message : '';
@@ -90,7 +118,9 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
   const hasFilters = Boolean(state || classId || facultyId || query.trim() || page > 1);
   useEffect(() => {
     let cancelled = false;
-    setSelected([]); setError(''); setReasonAction(null);
+    setMissing([]); setAbsence(null); setAbsenceDone(false); setAbsenceReason('');
+    setSelected([]); setError(''); setReasonAction(null); setReason('');
+    setSendPreview(''); setFeedback({}); setShowPublish(false); setPublishConfirm('');
     if (!termId) return;
     Promise.all([apiClient.getEvaluationWorkflow(termId, filters), admin ? apiClient.getPublicationConditions(termId) : Promise.resolve(null), state ? apiClient.getEvaluationWorkflow(termId, { ...filters, state: undefined, page: 1, pageSize: 1 }) : Promise.resolve(null)])
       .then(([result, policy, quickCounts]) => { if (!cancelled) setResponse({ key: requestKey, data: result, conditions: policy, quickSummary: quickCounts?.summary || result.summary }); })
@@ -106,17 +136,41 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
   const setFilter = (key: string, value: string) => setParams(current => { const next = new URLSearchParams(current); value ? next.set(key, value) : next.delete(key); if (key !== 'page') next.delete('page'); next.set('termId', termId); return next; });
   const act = async (operation: () => Promise<unknown>, message: string) => {
     setBusy(true); setError(''); setNotice('');
-    try { await operation(); setReasonAction(null); setReason(''); setRefresh(v => v + 1); setNotice(message); }
+    try { await operation(); if (currentRequest.current !== requestKey) return; setReasonAction(null); setReason(''); setRefresh(v => v + 1); setNotice(message); }
     catch (err) { setError(errorMessage(err)); }
     finally { setBusy(false); }
   };
   const exportRows = () => void act(async () => { const result = await apiClient.exportEvaluationWorkflow(termId, filters); saveEvaluationExcel(result.items, termId); }, 'Đã xuất toàn bộ dữ liệu phù hợp bộ lọc.');
+  const batchRows = data?.items.filter(r => selected.includes(r.studentId)) ?? [];
+  const sendRows = batchRows.filter(r => r.ready);
+  const eligibleIds = batchRows.filter(r => !r.batchBlockers?.length).map(r => r.studentId);
   const canBatchFinalize = data?.term.evidenceBasisWorkflowEnabled && ['ACTIVE', 'REVIEWING'].includes(data.term.status);
   const closed = data?.term.status === 'CLOSED' || !data?.term.workflowEnabled;
   const base = admin ? '/admin/results' : '/officer/students';
   const cards = [['Chưa nộp','notSubmitted','NOT_SUBMITTED'], ['Đang chấm','reviewing','REVIEWING'], ['Cần chỉnh sửa','returned','RETURNED'], ['Hoàn tất chấm','ready','READY'], ['Đã gửi CTSV','sent','SENT'], ['Phúc khảo chờ','pendingAppeals','APPEALS']];
   return <div className="space-y-4 font-sans">
     {error && <div role="alert" className="rounded-[12px] border border-[#FECACA] bg-[#FEF2F2] p-4 text-xs sm:text-sm text-[#991B1B]">{error}<button onClick={() => setRefresh(v => v + 1)} className="ml-3 underline font-semibold">Thử lại</button></div>}
+    {!admin && !compact && data && !closed && data.term.status === 'ACTIVE' && (
+      <section className="rounded-xl border bg-white p-3 text-sm">
+        <strong>Ghi nhận không nộp</strong>
+        {!classId ? <p>Chọn lớp để xử lý nhiều sinh viên cùng lúc.</p> : <>
+          <button className="ml-3 text-blue-700" disabled={busy || !!absence}
+            onClick={() => setMissing(data.items.filter(r=>r.canRecordNotSubmitted).map(r=>r.studentId))}>Chọn tất cả đủ điều kiện trên trang</button>
+          <button className="ml-3 font-semibold text-red-800 disabled:opacity-40" disabled={busy || !!absence || !missing.length}
+            onClick={()=>void checkMissing(false)}>Xem trước ({missing.length})</button>
+          {absence && <div className="mt-3 space-y-2" role="region" aria-label="Danh sách không nộp">
+            {absenceDone && <strong>Đã ghi nhận {absence.recorded} sinh viên</strong>}
+            {absence.results.map(r => <p key={r.studentId}>{data.items.find(x=>x.studentId===r.studentId)?.student?.studentCode} · {r.blocker || (r.recorded ? 'Đã ghi nhận' : 'Đủ điều kiện')}</p>)}
+            {!absenceDone && <>
+              <textarea className="block w-full rounded border p-2" placeholder="Lý do chung" aria-label="Lý do chung" value={absenceReason} onChange={e=>setAbsenceReason(e.target.value)}/>
+              <button className="text-red-800 disabled:opacity-40" disabled={busy || !absenceReason.trim() || !absence.results.some(r=>!r.blocker)}
+                 onClick={()=>void checkMissing(true)}>Xác nhận ghi nhận các dòng đủ điều kiện</button>
+            </>}
+            <button className="ml-4" disabled={busy} onClick={()=>{setAbsence(null);setAbsenceReason('');if(absenceDone)setRefresh(v=>v+1);}}>Đóng</button>
+          </div>}
+        </>}
+      </section>
+    )}
     {notice && <p role="status" className="rounded-[12px] bg-[#ECFDF5] border border-[#A7F3D0] p-3 text-xs sm:text-sm text-[#065F46] font-medium">{notice}</p>}
     {!termId && <p className="rounded-[12px] border border-[#E8E8EC] bg-[#FFFFFF] p-5 text-sm text-[#6B6B6B]">Chưa có kỳ đánh giá. {admin && <Link className="text-[#1D6FC2] font-semibold hover:underline" to="/admin/terms">Thiết lập kỳ đánh giá</Link>}</p>}
       {termId && !compact && (
@@ -182,7 +236,7 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
               <>
                 {canBatchFinalize && <button
                   type="button"
-                  disabled={loading || busy || !selected.length || data.items.some(r => selected.includes(r.studentId) && r.reviewWindow && Date.parse(r.reviewWindow.deadline) < Date.now())}
+                  disabled={loading || busy || !selected.length}
                   onClick={handleOpenBatchFinalize}
                   className="rounded-lg border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 px-3.5 py-2 text-xs sm:text-sm font-bold text-emerald-800 disabled:opacity-40 transition-colors shadow-2xs"
                 >
@@ -190,19 +244,7 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
                 </button>}
                 <button
                   disabled={loading || busy || !selected.length}
-                  onClick={() => {
-                    const readySelected = data.items.filter(r => selected.includes(r.studentId) && r.ready).map(r => r.studentId);
-                    if (!readySelected.length) {
-                      toast.error('Không có sinh viên nào trong danh sách đã chọn ở trạng thái Đủ điều kiện gửi CTSV (cần hoàn tất chấm tất cả tiêu chí).');
-                      return;
-                    }
-                    if (readySelected.length < selected.length) {
-                      if (!window.confirm(`Có ${readySelected.length}/${selected.length} sinh viên đã chọn đủ điều kiện gửi CTSV. Bạn có muốn gửi ${readySelected.length} sinh viên này không?`)) return;
-                    } else {
-                      if (!window.confirm(`Gửi ${readySelected.length} kết quả đánh giá đến CTSV? Các kết quả sẽ được khóa sửa.`)) return;
-                    }
-                    void act(() => apiClient.sendFacultyResults(termId, readySelected), 'Đã gửi kết quả đến CTSV.');
-                  }}
+                  onClick={() => { setFeedback({}); setSendPreview(requestKey); }}
                   className="rounded-lg bg-[#1D6FC2] hover:bg-[#175A9E] px-4 py-2 text-xs sm:text-sm font-bold text-white disabled:opacity-40 transition-colors shadow-2xs"
                 >
                   Gửi CTSV ({selected.length})
@@ -470,11 +512,13 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
                       ? 'bg-rose-50 text-rose-800 border-rose-300'
                       : 'bg-slate-100 text-slate-700 border-slate-200'
                   }`}>
-                    {data.term.status === 'CLOSED' && r.state === 'PUBLISHED' ? 'Đã chốt chính thức' : evaluationStateLabels[r.state]}
+                    {data.term.status === 'CLOSED' && r.state === 'PUBLISHED' ? 'Đã chốt chính thức' : evaluationStateLabels[r.stage || r.state]}
                   </span>
                   {!admin && r.reviewWindow && !['PUBLISHED','SENT','NOT_SUBMITTED_RECORDED'].includes(r.state) && (
-                    <p className="mt-1 text-xs text-amber-800">{r.reviewWindow.reason || r.reviewWindow.reopened}</p>
+                    <p className="mt-1 text-xs text-amber-800">{r.reviewWindow.finalizeReason || r.reviewWindow.reopened}</p>
                   )}
+                  {r.stage === 'RESUBMISSION_OVERDUE' && <p className="text-xs text-red-700">Cần CTSV xem xét gia hạn chấm hoặc xử lý ngoại lệ.</p>}
+                  {!!r.pendingSupplements && <p className="text-xs">Chờ bổ sung {r.pendingSupplements} minh chứng</p>}
                   {r.returnReason && <p className="text-xs text-[#DC2626] font-semibold mt-1">{r.returnReason}</p>}
                   {r.notSubmittedReason && <p className="text-xs text-[#64748B] mt-1">{r.notSubmittedReason}</p>}
                   {r.pendingAppeals > 0 && <p className="text-xs text-[#D97706] font-bold mt-1">{r.pendingAppeals} phúc khảo chờ</p>}
@@ -498,15 +542,19 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
                   >
                     Xem phiếu →
                   </Link>
-                  {!compact && !closed && admin && r.state === 'SENT' && (
+                  {!compact && !closed && admin && r.state === 'SENT' && !r.publication && !r.reviewWindow?.reason && (
                     <button className="block text-xs font-semibold text-[#D97706] hover:underline ml-auto" onClick={() => { setReasonAction({row:r,type:'return'}); setReason(''); }}>
                       Trả Khoa
                     </button>
                   )}
                   {!compact && !closed && admin && r.state === 'PUBLISHED' && <button className="block text-xs font-semibold text-indigo-700 hover:underline ml-auto" onClick={() => { setReasonAction({ row: r, type: 'correction' }); setReason(''); }}>Yêu cầu điều chỉnh</button>}
                   {!compact && !closed && admin && !['PUBLISHED','NOT_SUBMITTED_RECORDED'].includes(r.state) && <button className="block text-xs font-semibold text-rose-700 hover:underline ml-auto" onClick={() => { setReasonAction({ row: r, type: 'exclude' }); setReason(''); }}>Loại trừ khỏi kỳ</button>}
-                  {!compact && !closed && admin && r.exclusionReason && <button className="block text-xs font-semibold text-emerald-700 hover:underline ml-auto" onClick={() => void act(() => apiClient.restoreStudentToTerm(termId, r.studentId), 'Đã khôi phục sinh viên vào kỳ.')}>Khôi phục</button>}
-                  {!compact && !closed && !admin && r.state === 'NOT_SUBMITTED' && new Date() > new Date(data.term.submissionDeadline) && (
+                  {!compact && !closed && admin && r.canRestore && <button className="block text-xs font-semibold text-emerald-700 hover:underline ml-auto" onClick={() => void act(() => apiClient.restoreStudentToTerm(termId, r.studentId), 'Đã khôi phục sinh viên vào kỳ.')}>Khôi phục</button>}
+                  {!compact && !closed && !admin && classId && r.canRecordNotSubmitted && (
+                    <label className="block text-xs text-red-800"><input type="checkbox" disabled={busy || !!absence} checked={missing.includes(r.studentId)}
+                      onChange={e => setMissing(ids => e.target.checked ? [...ids,r.studentId] : ids.filter(id => id !== r.studentId))}/> Chọn ghi nhận không nộp</label>
+                  )}
+                  {!compact && !closed && !admin && r.canRecordNotSubmitted && (
                     <button className="block text-xs font-semibold text-[#DC2626] hover:underline ml-auto" onClick={() => { setReasonAction({row:r,type:'not-submitted'}); setReason(''); }}>
                       Ghi nhận không nộp
                     </button>
@@ -563,10 +611,31 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
       </div> : null}
     </section>
 
-    {reasonAction && data && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0A0A0A]/40 backdrop-blur-xs p-4"><form onSubmit={e => { e.preventDefault(); const operations = { return: () => apiClient.returnFacultyResult(termId, reasonAction.row.studentId, reason), 'not-submitted': () => apiClient.recordNonSubmission(termId, reasonAction.row.studentId, reason), correction: () => apiClient.requestPublicationCorrection(termId, reasonAction.row.studentId, reason), exclude: () => apiClient.excludeStudentFromTerm(termId, reasonAction.row.studentId, reason) }; void act(operations[reasonAction.type], 'Đã ghi nhận và lưu lịch sử.'); }} role="dialog" aria-modal="true" aria-label="Nhập lý do" className="w-full max-w-lg space-y-4 rounded-[12px] bg-[#FFFFFF] border border-[#E8E8EC] p-5 shadow-xl"><h2 className="font-bold font-heading text-sm sm:text-base text-[#0A0A0A]">{{ return: 'Trả kết quả cho Khoa', 'not-submitted': 'Ghi nhận không nộp', correction: 'Yêu cầu Khoa điều chỉnh sau công bố', exclude: 'Loại trừ sinh viên khỏi kỳ' }[reasonAction.type]} · {reasonAction.row.student?.fullName}</h2><textarea autoFocus required value={reason} onChange={e => setReason(e.target.value)} aria-label="Lý do bắt buộc" rows={3} className="w-full rounded-[6px] border border-[#E8E8EC] p-3 text-xs sm:text-sm text-[#0A0A0A] focus:outline-none focus:border-[#1D6FC2] focus:ring-2 focus:ring-[#1D6FC2]/15" /><div className="flex justify-end gap-3"><button type="button" disabled={loading || busy} onClick={() => setReasonAction(null)} className="px-3.5 py-2 text-xs font-medium text-[#6B6B6B] hover:text-[#0A0A0A]">Hủy</button><button disabled={loading || busy || !reason.trim()} className="rounded-[6px] bg-[#1D6FC2] hover:bg-[#175A9E] px-4 py-2 text-xs font-semibold text-white disabled:opacity-40 transition-colors btn-primary-lift">Xác nhận</button></div></form></div>}
+    {reasonAction && data && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0A0A0A]/40 backdrop-blur-xs p-4"><form onSubmit={e => { e.preventDefault(); const operations = { return: () => apiClient.returnFacultyResult(termId, reasonAction.row.studentId, reason, reasonAction.row.revision), 'not-submitted': () => apiClient.recordNonSubmission(termId, reasonAction.row.studentId, reason), correction: () => apiClient.requestPublicationCorrection(termId, reasonAction.row.studentId, reason), exclude: () => apiClient.excludeStudentFromTerm(termId, reasonAction.row.studentId, reason) }; void act(operations[reasonAction.type], 'Đã ghi nhận và lưu lịch sử.'); }} role="dialog" aria-modal="true" aria-label="Nhập lý do" className="w-full max-w-lg space-y-4 rounded-[12px] bg-[#FFFFFF] border border-[#E8E8EC] p-5 shadow-xl"><h2 className="font-bold font-heading text-sm sm:text-base text-[#0A0A0A]">{{ return: 'Trả kết quả cho Khoa', 'not-submitted': 'Ghi nhận không nộp', correction: 'Yêu cầu Khoa điều chỉnh sau công bố', exclude: 'Loại trừ sinh viên khỏi kỳ' }[reasonAction.type]} · {reasonAction.row.student?.fullName}</h2><textarea autoFocus required value={reason} onChange={e => setReason(e.target.value)} aria-label="Lý do bắt buộc" rows={3} className="w-full rounded-[6px] border border-[#E8E8EC] p-3 text-xs sm:text-sm text-[#0A0A0A] focus:outline-none focus:border-[#1D6FC2] focus:ring-2 focus:ring-[#1D6FC2]/15" /><div className="flex justify-end gap-3"><button type="button" disabled={loading || busy} onClick={() => setReasonAction(null)} className="px-3.5 py-2 text-xs font-medium text-[#6B6B6B] hover:text-[#0A0A0A]">Hủy</button><button disabled={loading || busy || !reason.trim()} className="rounded-[6px] bg-[#1D6FC2] hover:bg-[#175A9E] px-4 py-2 text-xs font-semibold text-white disabled:opacity-40 transition-colors btn-primary-lift">Xác nhận</button></div></form></div>}
     {showPublish && data && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"><div role="dialog" aria-modal="true" className="w-full max-w-lg rounded-2xl bg-white p-5 space-y-4"><h2 className="font-bold text-slate-900">Xác nhận công bố kết quả toàn trường</h2><p className="text-sm text-slate-600">Hệ thống sẽ công bố các phiên bản mới của các kết quả chưa công bố và gửi thông báo đến sinh viên. Nhập <strong>CÔNG BỐ</strong> để tiếp tục.</p><input autoFocus value={publishConfirm} onChange={e => setPublishConfirm(e.target.value)} className="w-full rounded-lg border p-3 font-semibold" placeholder="CÔNG BỐ"/><div className="flex justify-end gap-2"><button onClick={() => setShowPublish(false)} className="px-3 py-2 text-sm">Hủy</button><button disabled={publishConfirm !== 'CÔNG BỐ' || busy} onClick={() => void act(() => apiClient.publishResults(termId), 'Đã công bố kết quả toàn trường.').then(() => setShowPublish(false))} className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">Công bố</button></div></div></div>}
 
     {/* Modal Chốt Phiếu Hàng Loạt */}
+    {sendPreview === requestKey && !admin && (
+      <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4">
+        <section role="dialog" aria-label="Xác nhận gửi CTSV" className="max-h-[80vh] w-full max-w-xl overflow-auto rounded-xl bg-white p-5 space-y-3 text-sm">
+          <h2 className="font-bold">Gửi và khóa {sendRows.length}/{batchRows.length} kết quả đến CTSV</h2>
+          {batchRows.map(r => <div key={r.studentId} className="border-t pt-2">
+            <strong>{r.student?.studentCode} · {r.student?.fullName}</strong>
+            <p>{r.ready ? 'Sẽ gửi phiên bản ' + (r.revision + 1) : 'Bỏ qua · ' + r.blockers.join(', ')}</p>
+            {r.ready && r.requiresFeedback && <label>CTSV yêu cầu · {r.returnReason}
+              <textarea className="w-full rounded border p-2" required maxLength={2000} placeholder="Phản hồi của Khoa" value={feedback[r.studentId] || ''}
+                onChange={e => setFeedback({...feedback,[r.studentId]:e.target.value})}/>
+            </label>}
+          </div>)}
+          <div className="flex justify-end gap-4">
+            <button disabled={busy} onClick={() => setSendPreview('')}>Hủy</button>
+            <button className="text-blue-700 disabled:opacity-40" disabled={busy || !sendRows.length || sendRows.some(r => r.requiresFeedback && !feedback[r.studentId]?.trim())}
+              onClick={() => void act(() => apiClient.sendFacultyResults(termId,sendRows.map(r => r.studentId),
+                sendRows.map(({studentId, revision}) => ({studentId,revision,feedback:feedback[studentId]?.trim()}))), 'Đã gửi kết quả đến CTSV.')}>Xác nhận gửi</button>
+          </div>
+        </section>
+      </div>
+    )}
     {showBatchFinalize && canBatchFinalize && (
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4">
         <div className="bg-white rounded-xl max-w-xl w-full p-5 shadow-xl border border-slate-200 space-y-4 max-h-[90vh] flex flex-col">
@@ -593,21 +662,10 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
           {!batchFinalizeResult ? (
             <div className="space-y-3">
               <div className="rounded-lg bg-emerald-50 border border-emerald-200 p-3.5 text-xs text-emerald-900 space-y-1.5">
-                <strong className="block font-semibold">Quy trình chốt hàng loạt:</strong>
-                <p>
-                  - Hệ thống sẽ duyệt qua từng phiếu đánh giá của {selected.length} sinh viên đã chọn.
-                </p>
-                <p>
-                  - Đối với mỗi phiếu: các tiêu chí có điểm gợi ý hợp lệ (từ căn cứ học vụ, điểm danh, CLB) sẽ được chốt chính thức.
-                </p>
-                <p>
-                  - Nếu sinh viên còn minh chứng đang chờ duyệt (NEEDS_HUMAN_REVIEW / NEEDS_SUPPLEMENT) hoặc có khiếu nại, phiếu đó sẽ được <strong>giữ nguyên và bỏ qua an toàn</strong>, không ảnh hưởng đến các phiếu hợp lệ khác.
-                </p>
-                <p className="font-semibold text-emerald-950">
-                  * Thao tác này KHÔNG tự động gửi CTSV. Cán bộ vẫn có thể kiểm tra lại sau khi chốt.
-                </p>
+                <strong>{eligibleIds.length}/{batchRows.length} phiếu đủ điều kiện. Giữ nguyên điểm đã chốt.</strong>
+                {batchRows.map(row => <p key={row.studentId}>{row.student?.studentCode} · {row.student?.fullName} — {row.batchBlockers?.join(', ') || 'Sẵn sàng chốt'}</p>)}
+                <p>Hệ thống kiểm tra lại từng phiếu khi xác nhận.</p>
               </div>
-
               {batchFinalizeError && (
                 <div className="rounded-lg bg-rose-50 border border-rose-200 p-3 text-xs text-rose-800">
                   {batchFinalizeError}
@@ -625,7 +683,7 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
                 </button>
                 <button
                   type="button"
-                  disabled={isBatchFinalizing}
+                  disabled={isBatchFinalizing || !eligibleIds.length}
                   onClick={handleConfirmBatchFinalize}
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 font-bold text-white transition disabled:opacity-40"
                 >

@@ -7,6 +7,7 @@ type Access = ReturnType<typeof useStudentAssessmentAccess>;
 export function studentWriteLockMessage(access: Access) {
   const data = access.assessment;
   if (!data) return '';
+  if (data.handoff?.recordedAbsent) return 'Khoa đã ghi nhận bạn không nộp phiếu. Liên hệ Khoa nếu có nhầm lẫn.';
   if (data.term?.status === 'CLOSED') return 'Kỳ đánh giá đã đóng cổng tiếp nhận. Phiếu chỉ được xem.';
   if (data.term?.status === 'REVIEWING' && !access.canEdit) return access.isReturned && access.deadlinePassed
     ? 'Kỳ đánh giá đã đóng cổng tiếp nhận và đã hết hạn nộp lại. Phiếu chỉ được xem.'

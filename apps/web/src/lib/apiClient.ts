@@ -146,11 +146,19 @@ export const apiClient = {
   async retryAiJob(id: string) {
     return (await http.post(`/ai-jobs/${id}/retry`)).data.data;
   },
-  async sendFacultyResults(termId: string, studentIds: string[]) {
-    return (await http.post('/evaluation-workflow/' + termId + '/send', { studentIds })).data.data;
+  async checkAbsences(termId: string, classId: string, studentIds: string[], reason?: string) {
+    const action = reason === undefined ? 'preview' : 'batch';
+    return (await http.post('/evaluation-workflow/' + termId + '/not-submitted/' + action,
+      {classId,studentIds,reason})).data.data as {
+        recorded: number;
+        results: {studentId:string; deadline?: string; blocker: string | null; recorded: boolean}[];
+      };
   },
-  async returnFacultyResult(termId: string, studentId: string, reason: string) {
-    return (await http.post('/evaluation-workflow/' + termId + '/students/' + studentId + '/return', { reason })).data.data;
+  async sendFacultyResults(termId: string, studentIds: string[], replies: { studentId:string; revision:number; feedback?:string }[]) {
+    return (await http.post('/evaluation-workflow/' + termId + '/send', { studentIds, replies })).data.data;
+  },
+  async returnFacultyResult(termId: string, studentId: string, reason: string, revision: number) {
+    return (await http.post('/evaluation-workflow/' + termId + '/students/' + studentId + '/return', { reason, revision })).data.data;
   },
   async recordNonSubmission(termId: string, studentId: string, reason: string) {
     return (await http.post('/evaluation-workflow/' + termId + '/students/' + studentId + '/not-submitted', { reason })).data.data;

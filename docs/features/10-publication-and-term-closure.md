@@ -1,5 +1,11 @@
 # F10 — Công bố và chốt kỳ
 
+## Phần 2 · 14/12/2026 · Tiêu chí nghiệm thu
+
+Trước công bố Admin có thể khôi phục không nộp về chưa nộp. Sau công bố chặn trả thông thường và khôi phục ghi nhận này. Kiểm trường hợp không có nháp.
+
+Áp dụng [DEC-019](../DECISIONS.md#dec-019) cho luồng mới. [Kết quả và phần còn chờ nghiệm thu](../TEST_PLAN.md#bl043-050).
+
 | Thuộc tính | Giá trị |
 |---|---|
 | Phiên bản / đối chiếu | 1.0 / 2026-11-15, mã nguồn tại baseline `93fb66c` |

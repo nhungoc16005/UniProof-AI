@@ -1,5 +1,11 @@
 # F11 — Phúc khảo và hiệu chỉnh công bố
 
+## Phần 2 · 14/12/2026 · Tiêu chí nghiệm thu
+
+Phiếu mở lại đúng phiên bản do phúc khảo hoặc hiệu chỉnh được xử lý riêng sau REVIEW, không chốt hàng loạt. Kiểm từ chối trả thông thường sau công bố.
+
+Áp dụng [DEC-019](../DECISIONS.md#dec-019) cho luồng mới. [Kết quả và phần còn chờ nghiệm thu](../TEST_PLAN.md#bl043-050).
+
 | Thuộc tính | Giá trị |
 |---|---|
 | Phiên bản / đối chiếu | 1.0 / 2026-11-15, mã nguồn tại baseline `93fb66c` |

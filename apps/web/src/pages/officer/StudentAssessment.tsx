@@ -78,11 +78,12 @@ export interface CardProps {
   criterion: Criterion;
   assessment: CriterionAssessment | null;
   readOnly: boolean;
+  canFinalize?: boolean;
   isAdmin?: boolean;
   onSaved: () => Promise<void>;
 }
 
-export const CriterionCard: React.FC<CardProps> = ({ studentId, termId, criterion, assessment, readOnly, isAdmin = false, onSaved }) => {
+export const CriterionCard: React.FC<CardProps> = ({ studentId, termId, criterion, assessment, readOnly, canFinalize = false, isAdmin = false, onSaved }) => {
   const fields: string[] = criterion.scoringConfig?.requiredData || [];
   const evidencePolicy = getCriterionEvidencePolicy(criterion);
   const assessmentReturnTo = isAdmin
@@ -467,7 +468,7 @@ export const CriterionCard: React.FC<CardProps> = ({ studentId, termId, criterio
             </label>
             <button
               disabled={
-                readOnly ||
+                readOnly || !canFinalize ||
                 busy ||
                 finalScore === '' ||
                 (Number(finalScore) !== assessment?.suggestedScore && !finalReason.trim())
@@ -574,7 +575,7 @@ export const StudentAssessment: React.FC = () => {
 
   const isAdmin = user.role === 'ADMIN';
   const isReadOnly = isAdmin || !payload?.permissions?.canReview;
-  const canFinalizeSheet = Boolean(!isReadOnly && payload?.term?.id === termId &&
+  const canFinalizeSheet = Boolean(!isReadOnly && payload?.permissions?.canFinalize !== false && payload?.term?.id === termId &&
     payload.term.evidenceBasisWorkflowEnabled && ['ACTIVE', 'REVIEWING'].includes(payload.term.status));
 
   const [showFinalizeModal, setShowFinalizeModal] = useState(false);
@@ -583,14 +584,18 @@ export const StudentAssessment: React.FC = () => {
   const [isFinalizing, setIsFinalizing] = useState(false);
   const [finalizeError, setFinalizeError] = useState('');
 
+  const context = termId + ':' + studentId;
+  const current = React.useRef(context);
+  current.current = context;
   const handleOpenFinalizeModal = async () => {
     if (!canFinalizeSheet) return;
+    setPreviewFinalize(null);
     setShowFinalizeModal(true);
     setLoadingPreviewFinalize(true);
     setFinalizeError('');
     try {
       const data = await apiClient.previewFinalizeStudent(studentId, termId);
-      setPreviewFinalize(data);
+      if (current.current === context) setPreviewFinalize(data);
     } catch (err: any) {
       setFinalizeError(err.response?.data?.message || err.message || 'Lỗi khi kiểm tra điều kiện chốt phiếu.');
     } finally {
@@ -623,17 +628,20 @@ export const StudentAssessment: React.FC = () => {
         apiClient.getStudentAssessments(studentId, termId),
         apiClient.getAssessmentHistory(termId, studentId),
       ]);
+      if (current.current !== context) return;
       setStudent(u);
       setPayload(result);
       setHistory(events);
     } catch (err: any) {
       setError(err.response?.data?.error?.message || err.response?.data?.message || 'Không tải được phiếu.');
     } finally {
-      setLoading(false);
+      if (current.current === context) setLoading(false);
     }
   };
 
   useEffect(() => {
+    setOpened(null); setStudent(null); setHistory([]); setPayload(null);
+    setShowFinalizeModal(false); setPreviewFinalize(null); setReturnReason('');
     if (studentId && termId) void load();
   }, [studentId, termId]);
 
@@ -651,6 +659,7 @@ export const StudentAssessment: React.FC = () => {
     setError('');
     try {
       await fn();
+      if (current.current !== context) return;
       setReturnReason('');
       await load();
     } catch (err: any) {
@@ -879,7 +888,8 @@ export const StudentAssessment: React.FC = () => {
       {payload?.permissions?.reviewWindow && (
         <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
           Hạn chấm · {new Date(payload.permissions.reviewWindow.deadline).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})}
-          {' '}{payload.permissions.reviewWindow.reason || payload.permissions.reviewWindow.reopened}
+          {' '}{payload.permissions.reviewWindow.finalizeReason || payload.permissions.reviewWindow.reopened}
+          {' · Hạn nộp '}{new Date(payload.permissions.reviewWindow.submissionDeadline).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})}
         </p>
       )}
       {payload?.permissions?.sendBlockers?.length && !isReadOnly ? (
@@ -932,7 +942,14 @@ export const StudentAssessment: React.FC = () => {
             </button>}
             <button
               disabled={busy || !returnReason.trim() || !!payload?.permissions?.reviewWindow?.reopened}
-              onClick={() => void act(() => apiClient.returnSelfAssessment(studentId, termId, returnReason))}
+              onClick={() => {
+                const deadline = payload?.permissions?.reviewWindow?.deadline;
+                if (window.confirm('Trả toàn bộ phiếu và hủy kết quả chốt đang làm? Sinh viên phải nộp lại' +
+                  (deadline ? ' trước ' + new Date(deadline).toLocaleString('vi-VN', {timeZone:'Asia/Ho_Chi_Minh'}) : '') +
+                  '. Nếu chỉ thiếu tệp, hãy yêu cầu bổ sung tại minh chứng.')) {
+                  void act(() => apiClient.returnSelfAssessment(studentId, termId, returnReason.trim()));
+                }
+              }}
               className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100 disabled:opacity-40 disabled:pointer-events-none transition-colors"
             >
               <CornerUpLeft className="h-3.5 w-3.5" />
@@ -941,8 +958,12 @@ export const StudentAssessment: React.FC = () => {
             <button
               disabled={busy || !payload?.permissions?.canSend}
               onClick={() => {
-                if (window.confirm('Gửi kết quả đến CTSV và khóa sửa phiếu?')) {
-                  void act(() => apiClient.sendFacultyResults(termId, [studentId]));
+                const feedback = payload?.permissions?.requiresFeedback
+                  ? window.prompt('Phản hồi bắt buộc cho CTSV · ' + payload.handoff?.returnReason)?.trim() : undefined;
+                if (payload?.permissions?.requiresFeedback && !feedback) return;
+                const revision = payload?.handoff?.revision;
+                if (revision != null && window.confirm('Gửi phiên bản ' + (revision + 1) + ' đến CTSV và khóa sửa phiếu?')) {
+                  void act(() => apiClient.sendFacultyResults(termId, [studentId], [{ studentId, revision, feedback }]));
                 }
               }}
               className="inline-flex items-center gap-1.5 rounded-lg bg-[#1D6FC2] px-4 py-2 text-xs font-semibold text-white hover:bg-[#175A9E] disabled:opacity-40 disabled:pointer-events-none transition-colors shadow-xs"
@@ -1285,6 +1306,8 @@ export const StudentAssessment: React.FC = () => {
                 <span className="text-slate-400 text-[11px]">{new Date(h.createdAt).toLocaleString('vi-VN')}</span>
               </div>
               <p className="text-slate-600">Thực hiện bởi: {h.user?.fullName || 'Hệ thống'}</p>
+              {h.newValue?.feedback && <p>Phản hồi v{h.newValue.revision} · {h.newValue.feedback}<br/>
+                Tổng điểm {h.newValue.previousScore} → {h.newValue.totalScore} · {h.newValue.changedCriteria?.join(', ') || 'Giữ nguyên điểm'}</p>}
               {h.newValue?.reason && (
                 <div className="mt-1 rounded-lg bg-slate-50 p-2.5 text-slate-800 border border-slate-200 text-xs">
                   {h.newValue.reason}
@@ -1336,7 +1359,8 @@ export const StudentAssessment: React.FC = () => {
               termId={termId}
               criterion={selected}
               assessment={selected.assessment || null}
-              readOnly={isReadOnly}
+              readOnly={isReadOnly || payload?.permissions?.canVerify === false}
+              canFinalize={payload?.permissions?.canFinalize}
               isAdmin={isAdmin}
               onSaved={load}
             />

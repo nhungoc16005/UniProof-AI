@@ -312,6 +312,9 @@ export const DeadlineExtensionsDialog: React.FC<{ term: Term; onClose: () => voi
             </div>
 
             <div className="sm:col-span-2">
+              {type === 'SUBMISSION' && deadline && Date.parse(deadline) >= Date.parse(term.reviewDeadline) && (
+                <p role="alert" className="mb-2 text-sm text-amber-800">Hạn nộp chạm hoặc vượt hạn chấm chung. Hãy kiểm tra và gia hạn chấm để Khoa có thời gian xử lý.</p>
+              )}
               <label htmlFor="extension-reason-input" className="block text-xs font-semibold text-slate-700 mb-1">
                 Lý do gia hạn
               </label>

@@ -197,6 +197,19 @@ export const ReviewDetail: React.FC = () => {
 
   const handleDecisionSubmit = async (decision: ReviewDecision) => {
     if (!canReview) return;
+    if (decision === 'SUPPLEMENT_REQUESTED') {
+      if (!canRequestSupplement || !missingItemInput.trim()) {
+        toast.error('Kiểm tra hạn và nhập nội dung cần bổ sung.');
+        return;
+      }
+      const limit = deadlineInput ? new Date(deadlineInput + '+07:00') : new Date(evidence!.permissions!.reviewDeadline!);
+      if (limit <= new Date() || limit > new Date(evidence!.permissions!.reviewDeadline!)) {
+        toast.error('Hạn bổ sung phải sau hiện tại và không vượt hạn chấm.');
+        return;
+      }
+      if (!window.confirm('Yêu cầu bổ sung riêng minh chứng “' + (evidence?.declaredActivityName || 'Chưa đặt tên') +
+        '” đến ' + limit.toLocaleString('vi-VN', {timeZone:'Asia/Ho_Chi_Minh'}) + '? Phiếu vẫn khóa chỉnh sửa.')) return;
+    }
     if (!usesVersionedRubric && (decision === 'APPROVED' || decision === 'SCORE_ADJUSTED') && finalScoreInput === undefined) {
       toast.error('Cần có điểm được xác định từ căn cứ đã đối chiếu trước khi duyệt.');
       return;

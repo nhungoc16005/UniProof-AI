@@ -1,5 +1,11 @@
 # F06 — Minh chứng và lưu trữ tệp
 
+## Phần 2 · 14/12/2026 · Tiêu chí nghiệm thu
+
+Trả phiếu giữ yêu cầu bổ sung đang mở, bỏ khóa duyệt cũ. Bổ sung lúc phiếu đang được trả chuyển sang chờ người duyệt. Kiểm hạn riêng khi nộp lại.
+
+Áp dụng [DEC-019](../DECISIONS.md#dec-019) cho luồng mới. [Kết quả và phần còn chờ nghiệm thu](../TEST_PLAN.md#bl043-050).
+
 | Thuộc tính | Giá trị |
 |---|---|
 | Phiên bản / đối chiếu | 1.1 / 2026-11-15, đã sửa BL-007 và bổ sung đối chứng race condition BL-026 |

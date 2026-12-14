@@ -1350,3 +1350,31 @@ describe('BL-038–042: quyền theo kỳ, hồ sơ và revision', () => {
     await assert.rejects(service.assertReviewWindow(db,'t',['s'],false), /hết hạn chấm/);
   });
 });
+
+test('BL-043/046: newest extension wins within scope, exact submission instant remains open', async () => {
+  const deadline = new Date('2030-01-02T10:00:00Z');
+  const db = {
+    term: { findUniqueOrThrow: async () => ({ workflowEnabled:true, status:'ACTIVE', reviewDeadline:deadline }) },
+    assessmentHandoff: { findMany: async () => [{studentId:'s',classId:'c',status:'WORKING'}] },
+    assessmentDeadlineExtension: { findMany: async () => [
+      {type:'SUBMISSION',targetType:'CLASS',targetId:'c',deadline:new Date(0)},
+      {type:'SUBMISSION',targetType:'STUDENT',targetId:'s',deadline},
+      {type:'SUBMISSION',targetType:'STUDENT',targetId:'s',deadline:new Date(1)},
+    ] },
+  };
+  const service = new WorkflowService(db);
+  const window = (await service.reviewWindows(db,'t',['s'])).get('s');
+  assert.equal(window.submissionDeadline,deadline);
+  assert.ok(service.absenceBlocker('WORKING','DRAFT',deadline,deadline));
+  assert.equal(service.absenceBlocker('WORKING','DRAFT',deadline,new Date(+deadline+1)),null);
+  assert.ok(service.absenceBlocker('WORKING','RETURNED',deadline,new Date(+deadline+1)));
+});
+
+test('BL-047: verification required, zero points remain valid', () => {
+  const {criterionReady,criterionComplete} = require('../src/evaluation-workflow/evaluation-policy');
+  const row = {status:'READY_FOR_REVIEW',suggestedScore:0,verificationNote:'  '};
+  assert.equal(criterionReady(row),false);
+  row.verificationNote='Đã xác minh';
+  assert.equal(criterionReady(row),true);
+  assert.equal(criterionComplete({...row,status:'FINALIZED',officialScore:0}),true);
+});

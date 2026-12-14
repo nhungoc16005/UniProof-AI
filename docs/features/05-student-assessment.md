@@ -1,5 +1,11 @@
 # F05 — Tự đánh giá của sinh viên
 
+## Phần 2 · 14/12/2026 · Tiêu chí nghiệm thu
+
+Xác nhận trước nộp kèm tổng tự chấm, số minh chứng và cảnh báo. Chặn xác nhận lặp khi đang gửi. Khôi phục không nộp giữ nháp, vẫn khóa nộp khi quá hạn.
+
+Áp dụng [DEC-019](../DECISIONS.md#dec-019) cho luồng mới. [Kết quả và phần còn chờ nghiệm thu](../TEST_PLAN.md#bl043-050).
+
 | Thuộc tính | Giá trị |
 |---|---|
 | Phiên bản / đối chiếu | 1.0 / 2026-11-15, mã nguồn tại baseline `93fb66c` |

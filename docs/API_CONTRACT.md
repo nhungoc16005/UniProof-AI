@@ -1,5 +1,14 @@
 # Hợp đồng API EduPoint
 
+## Phần 2 · [DEC-019](DECISIONS.md#dec-019)
+
+Các đường dẫn sau tương đối với `/api/evaluation-workflow/:termId`.
+
+- GET danh sách bổ sung `reviewWindow.submissionDeadline/finalizeReason`, canReview, canVerify, canFinalize (quyền theo thời gian), batchBlockers, canSend, requiresFeedback, canRecordNotSubmitted, canRestore, pendingSupplements, stage và stageCounts trên toàn bộ kết quả lọc. Giữ state cũ. Query state nhận thêm SUBMISSION_OVERDUE, RESUBMISSION_OVERDUE, WAITING_SUPPLEMENT, TO_FINALIZE.
+- STAFF POST `not-submitted/preview` nhận `{classId,studentIds}` từ 1 đến 100 phần tử. POST `not-submitted/batch` thêm reason bắt buộc. Kiểm lại dưới khóa kỳ, trả recorded và results gồm studentId, deadline nếu đúng phạm vi, blocker và recorded từng dòng. ADMIN POST `students/:studentId/restore` khôi phục cả ghi nhận không nộp trước công bố.
+- ADMIN POST `students/:studentId/return` nhận reason và revision tùy chọn. STAFF POST `send` nhận studentIds và replies tùy chọn gồm studentId, revision, feedback tối đa 2000 ký tự. Phiếu CTSV trả trước công bố bắt buộc có phản hồi. 400 nếu thiếu, 409 nếu phiên bản đã đổi. SENT gửi lặp không tăng revision. GET lịch sử giữ phản hồi trong newValue.
+- GET phiếu cán bộ bổ sung quyền xác minh, chốt, yêu cầu phản hồi. Phiếu sinh viên có handoff.recordedAbsent và ẩn lý do CTSV trả Khoa. Hàng đợi mặc định có termId lọc phiếu đã nộp ở kỳ bật workflow.
+
 ## Thay đổi Phần 1 · [DEC-018](DECISIONS.md#dec-018)
 
 - POST `/api/evaluation-workflow/:termId/publish` nhận `{}` hoặc không truyền body. Truyền `facultyId` bị trả 400. Kiểm toàn trường trong transaction. `conditions.publishBlockers` bổ sung số hồ sơ chưa hoàn thành theo Khoa.

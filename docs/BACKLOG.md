@@ -1,5 +1,19 @@
 # Backlog dự án
 
+## Phần 2 · 14/12/2026
+
+Ready for verification theo [DEC-019](DECISIONS.md#dec-019). [Kiểm thử và giới hạn](TEST_PLAN.md#bl043-050). Chờ nghiệm thu thao tác trên trình duyệt.
+
+| Đợt | ID | Thay đổi |
+|---|---|---|
+| 2.1 | BL-043 | Tách duyệt sớm khỏi chốt và gửi |
+| 2.2 | BL-044, BL-045 | Xác nhận nộp, trả toàn phiếu và bổ sung riêng |
+| 2.3 | BL-046 | Ghi nhận không nộp theo lớp và khôi phục nháp |
+| 2.4 | BL-047 | Kiểm tra chốt từng mục, phiếu và hàng loạt |
+| 2.5 | BL-048, BL-049 | Bàn giao, trả và giải trình theo phiên bản |
+| 2.6 | BL-050 | Trạng thái công việc, thông báo và quá hạn |
+| 2.7 | BL-043–050 | Hồi quy xuyên vai trò và kiểm thử đồng thời |
+
 ## Phần 1 · 14/12/2026
 
 [Phân tích ban đầu](RA_SOAT_NGHIEP_VU_2026-12-15.md) và [kết quả test](TEST_PLAN.md#bl038-042). Trạng thái Ready for verification, chờ nghiệm thu trình duyệt thực và các tình huống đồng thời còn lại.

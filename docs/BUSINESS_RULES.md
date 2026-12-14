@@ -1,5 +1,12 @@
 # Sổ quy tắc nghiệp vụ
 
+## Phần 2 · [DEC-019](DECISIONS.md#dec-019)
+
+- R-06/07/11. Hạn theo cá nhân, lớp trong danh sách kỳ rồi kỳ. Tại đúng hạn vẫn được nộp. Trả cả phiếu giữ yêu cầu bổ sung riêng đang mở.
+- R-17/18. Khoa xác minh sớm phiếu SUBMITTED. Chốt và gửi thông thường trong khoảng SUBMISSION < hiện tại ≤ REVIEW. Chốt từng mục cần căn cứ, hết minh chứng chờ của mục và hết đơn chờ. Chốt cả phiếu kiểm tất cả mục. Điểm 0 hợp lệ, giữ điểm đã chốt.
+- BL-046. Chỉ hồ sơ WORKING chưa từng nộp thuộc phạm vi Khoa mới được ghi nhận sau hạn nộp và trước công bố. Không áp trần thời gian REVIEW cho thao tác này. Admin khôi phục giữ dữ liệu nháp, không sinh phiếu SUBMITTED.
+- BL-048/049. Gửi khóa sửa. CTSV chỉ trả thông thường khi còn hạn chấm và chưa công bố. Khoa giải trình đúng revision trước khi gửi lại. Lưu lý do, thay đổi điểm trong lịch sử nội bộ.
+
 ## Cập nhật theo [DEC-018](DECISIONS.md#dec-018) · BL-038–042
 
 - R-06/07/11. Phiếu thường dùng SUBMISSION, phiếu trả SV dùng REVIEW kể cả khi SUBMISSION còn dài hơn. Được thao tác đúng thời điểm hạn, quá hạn thì khóa. Khi trả và nộp lại, giữ NEEDS_SUPPLEMENT. Từng minh chứng nhận bổ sung đến mốc sớm hơn giữa hạn riêng và REVIEW hiệu lực. Để trống hạn riêng thì theo REVIEW.

@@ -1,5 +1,11 @@
 # F13 — Thông báo và liên kết nghiệp vụ
 
+## Phần 2 · 14/12/2026 · Tiêu chí nghiệm thu
+
+SV nhận thông báo nộp, ghi nhận không nộp và khôi phục theo kỳ. Admin nhận thông báo Khoa phản hồi. Kiểm gửi lặp và đường dẫn theo vai trò.
+
+Áp dụng [DEC-019](../DECISIONS.md#dec-019) cho luồng mới. [Kết quả và phần còn chờ nghiệm thu](../TEST_PLAN.md#bl043-050).
+
 | Thuộc tính | Giá trị |
 |---|---|
 | Phiên bản / đối chiếu | 1.0 / 2026-11-15, mã nguồn tại baseline `93fb66c` |

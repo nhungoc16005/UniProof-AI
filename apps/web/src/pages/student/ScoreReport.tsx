@@ -299,10 +299,12 @@ export const ScoreReport: React.FC = () => {
     }
   };
 
+  const submittingRef = useRef(false);
   const confirmSubmit = async () => {
-    if (!preflight?.canSubmit || !effectiveTermId || preflight.termId !== currentTermRef.current) return;
+    if (submittingRef.current || !preflight?.canSubmit || !effectiveTermId || preflight.termId !== currentTermRef.current) return;
     const generation = ++submitGenerationRef.current;
     const targetTermId = effectiveTermId;
+    submittingRef.current = true;
     setSubmittingAll(true); setLoadError(''); setNotice('');
     try {
       const result = await apiClient.submitSelfAssessment(targetTermId);
@@ -312,9 +314,10 @@ export const ScoreReport: React.FC = () => {
       setNotice(`Đã nộp phiếu và ${result.submittedEvidenceCount} minh chứng. Phiếu hiện đang chờ xử lý.`);
     } catch (error: any) {
       if (currentTermRef.current !== targetTermId || submitGenerationRef.current !== generation) return;
-      const message = error.response?.data?.message || 'Không nộp được phiếu.';
+      setPreflight(null);
+      const message = error.response?.data?.error?.message || error.response?.data?.message || 'Không nộp được phiếu.';
       setLoadError(Array.isArray(message) ? message.join(' ') : message);
-    } finally { setSubmittingAll(false); }
+    } finally { submittingRef.current = false; setSubmittingAll(false); }
   };
 
   useEffect(() => {
@@ -1209,7 +1212,13 @@ export const ScoreReport: React.FC = () => {
           {!filteredCategories.length && <div className="rounded-xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-500">Không tìm thấy tiêu chí phù hợp.</div>}
         </>
       )}
-      {preflight && <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/50 p-4"><div role="dialog" aria-modal="true" aria-labelledby="preflight-title" className="w-full max-w-lg rounded-2xl bg-white p-5 shadow-2xl space-y-4"><div><h2 id="preflight-title" className="text-lg font-bold text-slate-900">Kiểm tra trước khi nộp</h2><p className="mt-1 text-sm text-slate-600">Đã hoàn thành {preflight.completedCriteria}/{preflight.totalCriteria} tiêu chí{preflight.effectiveDeadline ? ` · Hạn ${new Date(preflight.effectiveDeadline).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}` : ''}.</p></div>{preflight.blockers.length > 0 && <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800"><strong>Chưa thể nộp:</strong><ul className="mt-2 list-disc pl-5">{preflight.blockers.map(item => <li key={item}>{item}</li>)}</ul></div>}{preflight.warnings.length > 0 && <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"><strong>Cần lưu ý:</strong><ul className="mt-2 list-disc pl-5">{preflight.warnings.map(item => <li key={item}>{item}</li>)}</ul></div>}<div className="flex justify-end gap-2"><button type="button" onClick={() => setPreflight(null)} className="px-4 py-2 text-sm font-semibold text-slate-600">Quay lại chỉnh sửa</button>{preflight.canSubmit && <button type="button" disabled={submittingAll} onClick={() => void confirmSubmit()} className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{submittingAll ? 'Đang nộp…' : preflight.warnings.length ? 'Đã hiểu và nộp phiếu' : 'Xác nhận nộp phiếu'}</button>}</div></div></div>}
+      {preflight && <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/50 p-4"><div role="dialog" aria-modal="true" aria-labelledby="preflight-title" className="w-full max-w-lg max-h-[90vh] overflow-auto rounded-2xl bg-white p-5 shadow-2xl space-y-4"><div><h2 id="preflight-title" className="text-lg font-bold text-slate-900">Kiểm tra trước khi nộp</h2><p className="mt-1 text-sm text-slate-600">Đã hoàn thành {preflight.completedCriteria}/{preflight.totalCriteria} tiêu chí{preflight.effectiveDeadline ? ` · Hạn ${new Date(preflight.effectiveDeadline).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}` : ''}.</p></div>
+        <div className="rounded-xl bg-blue-50 p-3 text-sm text-blue-950">
+          <strong>Tự đánh giá · {selfTotal}/100 điểm</strong>
+          <p>{evidences.filter(e => e.status === 'DRAFT').length} minh chứng nháp sẽ được nộp cùng phiếu.</p>
+          <p className="mt-1">Sau khi nộp, bạn chỉ sửa được phiếu khi Khoa trả lại. Yêu cầu bổ sung từng minh chứng vẫn có hạn riêng.</p>
+        </div>
+        {preflight.blockers.length > 0 && <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800"><strong>Chưa thể nộp:</strong><ul className="mt-2 list-disc pl-5">{preflight.blockers.map(item => <li key={item}>{item}</li>)}</ul></div>}{preflight.warnings.length > 0 && <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"><strong>Cần lưu ý:</strong><ul className="mt-2 list-disc pl-5">{preflight.warnings.map(item => <li key={item}>{item}</li>)}</ul></div>}<div className="flex justify-end gap-2"><button type="button" disabled={submittingAll} onClick={() => setPreflight(null)} className="px-4 py-2 text-sm font-semibold text-slate-600">Quay lại chỉnh sửa</button>{preflight.canSubmit && <button type="button" disabled={submittingAll} onClick={() => void confirmSubmit()} className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{submittingAll ? 'Đang nộp…' : preflight.warnings.length ? 'Đã hiểu và nộp phiếu' : 'Xác nhận nộp phiếu'}</button>}</div></div></div>}
 
       {/* Sticky Summary Bar */}
       {!loading && rubric?.rubricVersion && (

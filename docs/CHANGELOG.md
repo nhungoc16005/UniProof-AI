@@ -2,6 +2,11 @@
 
 Mỗi công việc trong dự án thêm mục mới ở đầu với ngày, phạm vi, feature/bug/quyết định liên quan, thay đổi thực tế, kiểm tra đã chạy và giới hạn. Không ghi test dự kiến như đã Passed, không ghi credential hoặc dữ liệu sinh viên.
 
+## 2026-12-14 — Phần 2 · BL-043–050 · DEC-019
+
+- Tạo commit Phần 1 `1913cf0` trước Đợt 2.1. Cập nhật workflow, assessments, evidence, reviews và các màn hình SV, Khoa, Admin. Tách hạn duyệt và chốt, thêm ghi nhận theo lớp, khôi phục nháp, xem trước chốt, giải trình khi gửi lại, nhãn quá hạn và thông báo. Giữ schema và công thức.
+- [Kiểm chứng từng đợt](TEST_PLAN.md#bl043-050). Cuối đợt TypeScript đạt, backend 89/89, PostgreSQL 29/29, Web 20/21. BL-029 tồn tại trước đó, còn nghiệm thu trình duyệt. Kiến trúc không đổi.
+
 ## 2026-12-14 — Phần 1 · BL-038–042 · DEC-018
 
 - Đổi quyền công bố, form phúc khảo, hạn nộp lại và bổ sung, khóa chấm/gửi sau hạn. Cập nhật backend, Web, test, spec F03/05–11/15, hợp đồng, quy tắc, backlog và quyết định. Giữ nguyên schema, rubric và AI.

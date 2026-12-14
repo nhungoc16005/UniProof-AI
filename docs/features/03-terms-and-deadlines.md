@@ -1,5 +1,11 @@
 # F03 — Kỳ đánh giá và gia hạn
 
+## Phần 2 · 14/12/2026 · Tiêu chí nghiệm thu
+
+Xét đúng thời điểm SUBMISSION và REVIEW của từng SV, kể cả gia hạn lớp và cá nhân. Thử đúng hạn và quá hạn 1 ms. Khóa chốt sớm, khóa gửi muộn.
+
+Áp dụng [DEC-019](../DECISIONS.md#dec-019) cho luồng mới. [Kết quả và phần còn chờ nghiệm thu](../TEST_PLAN.md#bl043-050).
+
 | Thuộc tính | Giá trị |
 |---|---|
 | Phiên bản / đối chiếu | 1.0 / 2026-11-15, mã nguồn tại baseline `93fb66c` |

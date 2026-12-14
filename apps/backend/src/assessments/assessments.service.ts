@@ -8,7 +8,7 @@ import { evaluateRubricCriterion } from '../criteria/rubric-scoring';
 import { DeadlineExtensionsService } from '../deadline-extensions/deadline-extensions.service';
 import { aggregateStudentActivitySources } from '../activities/activity-aggregator';
 import { assertF15Open } from '../grounding-import/f15-policy';
-import { studentWindowOpen, unresolvedEvidenceStatuses } from '../evaluation-workflow/evaluation-policy';
+import { criterionReady, criterionComplete, studentWindowOpen, unresolvedEvidenceStatuses } from '../evaluation-workflow/evaluation-policy';
 
 const EVIDENCE_REQUIRED_SCORING_KINDS = new Set([
   'activity_threshold',
@@ -282,7 +282,7 @@ export class AssessmentsService {
       rubricVersion: { id: version.id, version: version.version, status: version.status, source: version.source },
       term: version.term,
       submission,
-      handoff: handoff ? { status: handoff.status, returnReason: handoff.returnReason, revision: handoff.revision } : null,
+      handoff: handoff ? { status: handoff.status, recordedAbsent: !!handoff.notSubmittedReason, returnReason: staffView ? handoff.returnReason : null, revision: handoff.revision } : null,
       publication: publication ? { revision: publication.revision, publishedAt: publication.publishedAt } : null,
       permissions: {
         canReview: staffView && version.term?.status !== 'CLOSED' && submission?.status === 'SUBMITTED' && !['SENT', 'EXCLUDED'].includes(handoff?.status ?? ''),
@@ -447,6 +447,8 @@ export class AssessmentsService {
         `${codes}: Tiêu chí này bắt buộc phải nộp minh chứng hoặc có xác nhận hoạt động để được xét duyệt (${missingEvidenceCriteria.length} tiêu chí chưa có minh chứng).`,
       );
     }
+    const waiting = allEvidences.filter(e => e.status === EvidenceStatus.NEEDS_SUPPLEMENT);
+    for (const item of waiting) warnings.push('Còn yêu cầu bổ sung riêng cho ' + (item.declaredActivityName || 'minh chứng') + '. Nộp lại phiếu không thay thế bước bổ sung.');
     const totalCriteria = version.categories.reduce((total, category) => total + category.criteria.length, 0);
     return {
       version, drafts, isNewWorkflow,
@@ -496,6 +498,12 @@ export class AssessmentsService {
         }
       }
 
+      await tx.notification.create({ data: {
+        userId: studentId, type: 'ASSESSMENT_SUBMITTED', eventKey: 'ASSESSMENT_SUBMITTED',
+        dedupeKey: `submitted:${submission.id}:${submission.submittedAt?.getTime()}`,
+        title: 'Đã nhận phiếu rèn luyện', content: 'Phiếu đã được chuyển đến Khoa. Bạn có thể theo dõi trạng thái tại trang điểm.',
+        targetPath: `/student/scores?termId=${termId}`, metadata: { studentId, termId },
+      } });
       await tx.auditLog.create({ data: { userId: studentId, action: 'ASSESSMENT_SUBMITTED', entityType: 'AssessmentSubmission', entityId: submission.id, newValue: { status: 'SUBMITTED', rubricVersionId: version.id, evidenceCount: currentDrafts.length } } });
       return { submission, submittedEvidenceCount: currentDrafts.length };
     });
@@ -512,7 +520,7 @@ export class AssessmentsService {
       }
       await this.workflow.assertReviewWindow(tx, termId, [studentId], false);
       const current = await tx.assessmentSubmission.findUnique({ where: { id: submission.id } });
-      if (current?.status !== 'SUBMITTED') throw new ConflictException('Phiếu vừa thay đổi; hãy tải lại');
+      if (current?.status !== 'SUBMITTED' || current.updatedAt.getTime() !== submission.updatedAt.getTime()) throw new ConflictException('Phiếu vừa thay đổi; hãy tải lại');
       await tx.notification.create({ data: { userId: studentId, type: 'ASSESSMENT_RETURNED', eventKey: 'ASSESSMENT_RETURNED', dedupeKey: `assessment-return:${submission.id}:${current?.updatedAt.toISOString()}`, title: 'Phiếu rèn luyện cần chỉnh sửa', content: reason.trim(), targetPath: `/student/scores?termId=${termId}`, metadata: { studentId, termId } } });
       await tx.criterionAssessment.updateMany({ where: { studentId, termId }, data: { status: 'NEEDS_VERIFICATION', officialScore: null, officialReason: null, finalReviewerId: null, finalizedAt: null, suggestedScore: null, suggestionReason: null } });
       const returned = await tx.assessmentSubmission.update({ where: { id: submission.id }, data: { status: 'RETURNED', returnedAt: new Date(), returnReason: reason.trim(), returnedById: staff.id } });
@@ -523,8 +531,10 @@ export class AssessmentsService {
       })).map(e => e.id);
       if (evidenceIds.length) {
         await tx.aiProcessingJob.updateMany({ where: { evidenceId: { in: evidenceIds }, status: { in: ['QUEUED', 'PROCESSING'] } }, data: { status: 'CANCELLED', error: 'Hủy lượt xử lý để sinh viên bổ sung theo yêu cầu cán bộ.' } });
-        await tx.evidence.updateMany({ where: { id: { in: evidenceIds } }, data: { status: EvidenceStatus.DRAFT } });
+        await tx.evidence.updateMany({ where: { id: { in: evidenceIds } }, data: { status: EvidenceStatus.DRAFT, lockedById: null, lockedAt: null, version: { increment: 1 } } });
       }
+      await tx.evidence.updateMany({ where: { studentId, termId, status: 'NEEDS_SUPPLEMENT' },
+        data: { lockedById: null, lockedAt: null, version: { increment: 1 } } });
       return returned;
     });
   }
@@ -562,6 +572,7 @@ export class AssessmentsService {
     const sentSnapshot = handoff?.status === 'SENT' ? handoff.snapshot as any : null;
     const readiness = result.term?.workflowEnabled && staff.role === Role.STAFF ? await this.workflow.list(staff, termId, new WorkflowQueryDto(), true) : null;
     const row = readiness?.items.find(r => r.studentId === studentId);
+    const legacyReview = !result.term?.workflowEnabled && staff.role === Role.STAFF && !!result.permissions?.canReview;
     const clubGroundings = sentSnapshot ? [] : await this.prisma.clubLeadershipGrounding.findMany({
       where: { studentId, termId, status: 'ACTIVE' },
       select: { id: true, batchId: true, criterionCode: true, organizationName: true, roleTitle: true, source: true, note: true },
@@ -570,7 +581,7 @@ export class AssessmentsService {
 
     return {
       ...result,
-      permissions: { ...result.permissions, canReview: staff.role === 'STAFF' && result.permissions?.canReview && !row?.reviewWindow?.reason, reviewWindow: row?.reviewWindow, canSend: row?.ready ?? false, sendBlockers: row?.blockers ?? [] },
+      permissions: { ...result.permissions, canReview: legacyReview || !!row?.canReview, canVerify: legacyReview || !!row?.canVerify, canFinalize: legacyReview || !!row?.canFinalize, reviewWindow: row?.reviewWindow, requiresFeedback: row?.requiresFeedback, canSend: row?.canSend ?? false, sendBlockers: row?.blockers ?? [] },
       resultSource: sentSnapshot ? 'HANDOFF_SNAPSHOT' : 'WORKING',
       handoffRevision: handoff?.revision ?? null,
       categories: sentSnapshot ? sentSnapshot.categories.map((category: any) => ({ ...category, criteria: category.criteria.map((criterion: any) => ({ ...criterion, assessment: criterion.assessment ? { ...criterion.assessment, evidences: byCriterion.get(criterion.id)?.evidences ?? [] } : null })) })) : result.categories.map((category) => ({
@@ -677,7 +688,7 @@ export class AssessmentsService {
     const assessment = await this.prisma.criterionAssessment.findUnique({
       where: { studentId_termId_criterionId: { studentId, termId, criterionId } },
     });
-    if (!assessment || assessment.status !== CriterionAssessmentStatus.READY_FOR_REVIEW || assessment.suggestedScore === null) {
+    if (!assessment || !criterionReady(assessment) || assessment.suggestedScore === null) {
       throw new BadRequestException('Chưa có dữ liệu đã xác minh để đề xuất điểm');
     }
     const finalScore = body.score ?? assessment.suggestedScore;
@@ -686,6 +697,10 @@ export class AssessmentsService {
     if (adjusted && !body.reason?.trim()) throw new BadRequestException('Bắt buộc ghi lý do khi điều chỉnh điểm đề xuất');
     const finalized = await this.workflow.edit(staff, studentId, termId, async (tx) => {
       if (!await tx.assessmentSubmission.count({ where: { studentId, termId, status: 'SUBMITTED' } })) throw new BadRequestException('Sinh viên chưa nộp phiếu');
+      if (await tx.evidence.count({ where: { studentId, termId, criterionAssessmentId: assessment.id, status: { in: [...unresolvedEvidenceStatuses] as any } } })
+        || await tx.appeal.count({ where: { studentId, termId, status: 'PENDING' } })) {
+        throw new BadRequestException('Còn minh chứng của tiêu chí hoặc khiếu nại chưa xử lý');
+      }
       const changed = await tx.criterionAssessment.updateMany({
         where: { id: assessment.id, status: CriterionAssessmentStatus.READY_FOR_REVIEW, suggestedScore: assessment.suggestedScore, updatedAt: assessment.updatedAt },
         data: {
@@ -700,7 +715,7 @@ export class AssessmentsService {
       const result = await tx.criterionAssessment.findUniqueOrThrow({ where: { id: assessment.id }, include: { criterion: true } });
       await tx.auditLog.create({ data: { userId: staff.id, action: adjusted ? 'CRITERION_SCORE_ADJUSTED' : 'CRITERION_FINALIZED', entityType: 'CriterionAssessment', entityId: result.id, oldValue: { suggestedScore: assessment.suggestedScore, officialScore: assessment.officialScore }, newValue: { suggestedScore: assessment.suggestedScore, officialScore: finalScore, reason: result.officialReason, studentId, termId, criterionId } } });
       return result;
-    });
+    }, 'finalize');
     return finalized;
   }
 
@@ -732,7 +747,7 @@ export class AssessmentsService {
 
     const blockers: string[] = [];
     const window = (await this.workflow.reviewWindows(this.prisma, termId, [studentId])).get(studentId);
-    if (window?.reason) blockers.push(window.reason);
+    if (window?.finalizeReason) blockers.push(window.finalizeReason);
 
     if (!submission) {
       blockers.push('Sinh viên chưa nộp phiếu rèn luyện');
@@ -780,8 +795,8 @@ export class AssessmentsService {
       .sort((a, b) => a.code.localeCompare(b.code, 'vi', { numeric: true }))
       .map((criterion) => {
         const ca = byCriterionId.get(criterion.id);
-        const isFinalized = ca?.status === CriterionAssessmentStatus.FINALIZED;
-        const isReady = ca?.status === CriterionAssessmentStatus.READY_FOR_REVIEW && ca.suggestedScore !== null;
+        const isFinalized = criterionComplete(ca);
+        const isReady = criterionReady(ca);
         const currentOfficial = ca?.officialScore ?? null;
         const suggested = ca?.suggestedScore ?? null;
         const projectedScore = isFinalized ? currentOfficial : isReady ? suggested : null;
@@ -889,8 +904,8 @@ export class AssessmentsService {
       const notReadyCriteria: string[] = [];
       for (const criterion of version.criteria) {
         const ca = byCriterionId.get(criterion.id);
-        if (ca?.status === CriterionAssessmentStatus.FINALIZED) continue;
-        if (!ca || ca.status !== CriterionAssessmentStatus.READY_FOR_REVIEW || ca.suggestedScore === null) {
+        if (criterionComplete(ca)) continue;
+        if (!criterionReady(ca)) {
           notReadyCriteria.push(criterion.code);
         }
       }
@@ -945,7 +960,7 @@ export class AssessmentsService {
         officialTotalScore,
         message: `Đã chốt thành công ${finalizedCount} tiêu chí của sinh viên`,
       };
-    });
+    }, 'finalize');
   }
 
   /**
@@ -989,7 +1004,7 @@ export class AssessmentsService {
         // Mỗi phiếu xử lý trong một transaction độc lập (Rule 6)
         const outcome = await this.prisma.$transaction(
           async (tx) => {
-            await this.workflow.assertEditable(tx, staff, studentId, termId, false);
+            await this.workflow.assertEditable(tx, staff, studentId, termId, 'batch');
 
             const version = await tx.rubricVersion.findFirst({
               where: { termId, status: 'PUBLISHED' },
@@ -1040,8 +1055,8 @@ export class AssessmentsService {
             const notReady: string[] = [];
             for (const criterion of version.criteria) {
               const ca = byCriterionId.get(criterion.id);
-              if (ca?.status === CriterionAssessmentStatus.FINALIZED) continue;
-              if (!ca || ca.status !== CriterionAssessmentStatus.READY_FOR_REVIEW || ca.suggestedScore === null) {
+              if (criterionComplete(ca)) continue;
+              if (!criterionReady(ca)) {
                 notReady.push(criterion.code);
               }
             }

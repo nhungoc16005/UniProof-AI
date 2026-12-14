@@ -1,5 +1,15 @@
 # Quyết định và câu hỏi cần làm rõ
 
+<a id="dec-019"></a>
+
+## DEC-019 — Luồng đánh giá Phần 2 · 14/12/2026
+
+Theo kế hoạch được duyệt và điều chỉnh BL-046, Khoa được duyệt, xác minh sau nộp. Chốt thông thường và gửi cần qua SUBMISSION của chính SV và còn REVIEW. Ngoại lệ xử lý riêng theo [DEC-018](#dec-018).
+
+Ghi nhận không nộp là thao tác hành chính. Cho phép ngay sau SUBMISSION hiệu lực, kể cả đã quá REVIEW nếu kỳ vẫn ACTIVE và chưa công bố. Khôi phục trả về chưa nộp, giữ nháp và xét lại SUBMISSION. Gia hạn do Admin cấp riêng. Không tự chuyển hồ sơ trả lại quá hạn thành không nộp.
+
+Khoa phản hồi theo phiên bản khi CTSV trả trước công bố, có thể giữ nguyên điểm. Sau công bố dùng phúc khảo hoặc hiệu chỉnh. Xem [bằng chứng BL-043–050](TEST_PLAN.md#bl043-050).
+
 <a id="dec-018"></a>
 
 ## DEC-018 — Công bố toàn trường và hạn xử lý hồ sơ (14/12/2026)

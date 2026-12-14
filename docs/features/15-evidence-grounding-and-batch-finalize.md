@@ -1,5 +1,11 @@
 # F15 — Căn cứ chấm điểm, Import Excel và Chốt phiếu hàng loạt
 
+## Phần 2 · 14/12/2026 · Tiêu chí nghiệm thu
+
+Xem trước và chốt kiểm căn cứ đã xác minh, cho phép điểm 0. Xem trước theo dòng loại phiếu bị chặn. Khi xác nhận kiểm lại trong giao dịch từng SV và giữ điểm đã chốt.
+
+Áp dụng [DEC-019](../DECISIONS.md#dec-019) cho luồng mới. [Kết quả và phần còn chờ nghiệm thu](../TEST_PLAN.md#bl043-050).
+
 | Thuộc tính | Giá trị |
 |---|---|
 | Phiên bản / ngày | 1.1 / 2026-11-17 |

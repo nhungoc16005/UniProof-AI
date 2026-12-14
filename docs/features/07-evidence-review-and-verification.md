@@ -1,5 +1,11 @@
 # F07 — Duyệt minh chứng và chốt tiêu chí
 
+## Phần 2 · 14/12/2026 · Tiêu chí nghiệm thu
+
+Khoa được duyệt phiếu đã nộp trước hạn, cần xác nhận khi yêu cầu bổ sung hoặc trả cả phiếu. Hàng đợi mặc định theo kỳ loại phiếu chưa nộp hoặc đã khóa. Thử với SV còn gia hạn.
+
+Áp dụng [DEC-019](../DECISIONS.md#dec-019) cho luồng mới. [Kết quả và phần còn chờ nghiệm thu](../TEST_PLAN.md#bl043-050).
+
 | Thuộc tính | Giá trị |
 |---|---|
 | Phiên bản / đối chiếu | 1.0 / 2026-11-15, mã nguồn tại baseline `93fb66c` |

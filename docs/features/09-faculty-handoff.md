@@ -1,5 +1,11 @@
 # F09 — Thẩm định và bàn giao Khoa
 
+## Phần 2 · 14/12/2026 · Tiêu chí nghiệm thu
+
+Bảng theo lớp xem trước ghi nhận không nộp, chốt và gửi. Kiểm lại khi xác nhận. CTSV trả cần lý do, gửi lại cần phản hồi đúng phiên bản. Thử giữ nguyên điểm và gửi lặp.
+
+Áp dụng [DEC-019](../DECISIONS.md#dec-019) cho luồng mới. [Kết quả và phần còn chờ nghiệm thu](../TEST_PLAN.md#bl043-050).
+
 | Thuộc tính | Giá trị |
 |---|---|
 | Phiên bản / đối chiếu | 1.0 / 2026-11-15, mã nguồn tại baseline `93fb66c` |

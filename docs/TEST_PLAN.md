@@ -1,5 +1,22 @@
 # Kế hoạch kiểm chứng EduPoint
 
+<a id="bl043-050"></a>
+
+## Phần 2 · 14/12/2026 · BL-043–050
+
+Mốc Phần 1 `1913cf0`. Sau mỗi đợt kiểm tra tsc --noEmit của backend và Web, chạy node --test. Kết quả sau khi sửa lỗi trong từng đợt, tính cả test cha theo Node.
+
+| Đợt | TypeScript cả hai | Backend | PostgreSQL | Web |
+|---|---|---|---|---|
+| 2.1, 2.2 từng đợt | Đạt | 81/81 | 20/20 | 20/21 |
+| 2.3 đến 2.6 từng đợt | Đạt | 87/87 | 20/20 | 20/21 |
+| 2.7 | Đạt | 89/89 | 29/29 | 20/21 |
+
+- Backend gồm deadline-and-closure, evidence-and-term-selection, grounding-import-and-batch-finalize, activity-and-roles-scoring, thêm exclusion-and-restore từ 2.3. Kiểm biên hạn, ưu tiên gia hạn, điểm 0, căn cứ trắng.
+- PostgreSQL 17 pgvector trên localhost trong DB riêng hậu tố _test, nạp SQL migration, dữ liệu giả. workflow.integration kiểm quyền ba vai trò, hai lần ghi nhận đồng thời chỉ tạo một thông báo, khôi phục chưa có nháp và nháp 71 điểm, cấp và thu hồi gia hạn, từ chối phản hồi thiếu hoặc cũ, khóa sau công bố. Đợt 2.7 thêm grounding-db.integration và submission-concurrency.integration.
+- Web dùng deadline-dialog-and-access và score-report-and-evidence-list. Kiểm bảng xem trước loại 1 trong 3 dòng và hiển thị thất bại khi điều kiện thay đổi. BL-029 vẫn lỗi từ Phần 1 do test tìm thẻ ACTIVITY bị ẩn trong ImportGroundingData.
+- Chưa nghiệm thu trình duyệt thật. Cần thử đổi kỳ trong khi gửi, đối chiếu thông báo ba vai trò, hai cán bộ chốt đồng thời và tải lớn 100 phiếu. Chưa chạy triển khai Prisma, Storage hoặc AI thật.
+
 <a id="bl038-042"></a>
 
 ## 14/12/2026 · BL-038–042

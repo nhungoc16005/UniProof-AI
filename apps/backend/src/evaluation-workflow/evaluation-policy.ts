@@ -26,3 +26,11 @@ export function studentWindowOpen(status: string, returned: boolean, deadline: D
 export function supplementLimit(review: Date, requested?: Date | null) {
   return requested && requested < review ? requested : review;
 }
+
+export function criterionReady(row?: { status: string; suggestedScore: number | null; verificationNote: string | null }) {
+  return row?.status === 'READY_FOR_REVIEW' && row.suggestedScore != null && !!row.verificationNote?.trim();
+}
+
+export function criterionComplete(row?: { status: string; officialScore: number | null; verificationNote: string | null }) {
+  return row?.status === 'FINALIZED' && row.officialScore != null && !!row.verificationNote?.trim();
+}

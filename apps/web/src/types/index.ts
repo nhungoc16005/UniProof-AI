@@ -308,13 +308,16 @@ export interface RubricCategory {
 export interface RubricPayload {
   rubricVersion: { id: string; version: number; status: string; source?: string; publishedAt?: string | null } | null;
   term?: Pick<Term, 'id' | 'name' | 'status' | 'workflowEnabled' | 'evidenceBasisWorkflowEnabled' | 'appealDeadline' | 'submissionDeadline' | 'reviewDeadline'>;
-  handoff?: { status: string; returnReason?: string | null; revision: number } | null;
+  handoff?: { status: string; recordedAbsent?: boolean; returnReason?: string | null; revision: number } | null;
   publication?: { revision: number; publishedAt: string } | null;
   permissions?: {
     canReview: boolean;
     canAppeal: boolean;
     canEdit?: boolean;
-    reviewWindow?: { deadline: string; reason: string | null; reopened: string | null };
+    canFinalize?: boolean;
+    canVerify?: boolean;
+    reviewWindow?: { submissionDeadline: string; finalizeReason: string | null; deadline: string; reason: string | null; reopened: string | null };
+    requiresFeedback?: boolean;
     canSend?: boolean;
     sendBlockers?: string[];
     effectiveDeadlines?: {

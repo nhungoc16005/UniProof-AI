@@ -759,7 +759,9 @@ export class EvidenceService {
         if (storage) await tx.evidenceFile.create({ data: { evidenceId: id, ...storage } });
         await tx.supplementRequest.updateMany({ where: { evidenceId: id, resolvedAt: null }, data: { resolvedAt: new Date() } });
         await tx.aiProcessingJob.updateMany({ where: { evidenceId: id, status: { in: ['QUEUED', 'PROCESSING'] } }, data: { status: 'CANCELLED', error: 'Sinh viên đã bổ sung phiên bản mới', completedAt: new Date() } });
-        const aiMode = getAiMode();
+        // A worker cannot consume a returned sheet. Route this supplement to human review.
+        const returned = await tx.assessmentSubmission.count({where:{studentId, termId: evidence.termId, status:'RETURNED'}});
+        const aiMode = returned ? 'OFF' : getAiMode();
         await tx.evidence.update({ where: { id }, data: { status: aiMode === 'ASSIST' ? 'PROCESSING' : 'NEEDS_HUMAN_REVIEW', version: { increment: 1 }, lockedById: null, lockedAt: null, description: [current.description, dto.explanation?.trim(), dto.verificationUrl?.trim()].filter(Boolean).join('\n') } });
         if (current.criterionAssessmentId) await tx.criterionAssessment.update({ where: { id: current.criterionAssessmentId }, data: { status: 'NEEDS_VERIFICATION', officialScore: null, officialReason: null, finalReviewerId: null, finalizedAt: null, suggestedScore: null, suggestionReason: null } });
         if (aiMode !== 'OFF') await tx.aiProcessingJob.create({ data: { evidenceId: id } });
@@ -782,6 +784,7 @@ export class EvidenceService {
     return this.workflow.studentEdit(studentId, evidence.termId, async tx => {
       const current = await tx.evidence.findUniqueOrThrow({ where: { id } });
       this.assertNotSupplement(current.status);
+      if (current.status === 'APPROVED') throw new BadRequestException('Không thể rút minh chứng đã duyệt');
       return tx.evidence.update({ where: { id }, data: { status: EvidenceStatus.WITHDRAWN, version: { increment: 1 } } });
     });
   }

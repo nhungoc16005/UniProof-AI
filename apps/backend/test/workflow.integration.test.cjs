@@ -115,6 +115,7 @@ if (!url) {
         assert.equal(saved.categories[0].criteria[0].assessment.selfScore,80);
         const submitted=await okay(student,'POST','/assessments/me/submit?termId='+term.id);
         assert.equal(submitted.submission.status,'SUBMITTED');
+        assert.equal((await request(student,'POST','/assessments/me/submit?termId='+term.id)).status,400);
         const locked=await okay(student,'GET',`/assessments/me?termId=${term.id}`);
         assert.equal(locked.submission.status,'SUBMITTED');
         assert.equal(locked.permissions.canEdit,false);
@@ -125,6 +126,7 @@ if (!url) {
         assert.ok(visible,'submitted form appears in the faculty assessment list');
         assert.equal(visible.submissionStatus,'SUBMITTED');
         assert.equal(visible.state,'REVIEWING');
+        assert.equal(await prisma.notification.count({where:{userId:student.id,type:'ASSESSMENT_SUBMITTED'}}),1);
       }
       await okay(staffA,'PUT',`/assessments/students/${studentA.id}/${term.id}/return`,{reason:'Cần sinh viên rà soát phiếu'});
       await prisma.term.update({where:{id:term.id},data:{submissionDeadline:new Date(Date.now()-1000)}});
@@ -136,6 +138,9 @@ if (!url) {
       assert.equal((await request(absentA,'POST',`/assessments/me/submit?termId=${term.id}`)).status,400);
       const originalReviewDeadline=term.reviewDeadline;
       await prisma.term.update({where:{id:term.id},data:{reviewDeadline:new Date(Date.now()-1000)}});
+      const lateRows = await okay(staffA,'GET',`/evaluation-workflow/${term.id}?state=RESUBMISSION_OVERDUE`);
+      assert.deepEqual(lateRows.items.map(r=>r.studentId),[studentA.id]);
+      assert.equal(lateRows.items[0].canRecordNotSubmitted,false);
       assert.equal((await okay(studentA,'GET',`/assessments/me?termId=${term.id}`)).permissions.canEdit,false);
       assert.equal((await request(studentA,'POST',`/assessments/me/save?termId=${term.id}`,{scores:[{criterionId:criterion.id,score:85}]})).status,400);
       assert.equal((await request(studentA,'POST',`/assessments/me/submit?termId=${term.id}`)).status,400);
@@ -204,6 +209,7 @@ if (!url) {
       await okay(admin,'DELETE',`/deadline-extensions/${reviewExtension.id}`);
       const draft = await preflight();
       assert.equal(draft.effectiveDeadline,term.reviewDeadline.toISOString());
+      assert.ok(draft.warnings.some(w => w.includes('bổ sung riêng')));
       const open=await okay(studentA,'GET',`/evidence/${evidenceA.id}`);
       assert.equal(open.status,'NEEDS_SUPPLEMENT');
       assert.equal(open.supplementDeadline,term.submissionDeadline.toISOString());
@@ -377,6 +383,14 @@ if (!url) {
         }
         assert.deepEqual(await readState(), before);
       };
+      await rejectAll(staffA, 400, 201, /Chưa hết hạn nộp/);
+      const early = (await okay(staffA,'GET',`/assessments/students/${studentA.id}?termId=${term.id}`)).permissions;
+      assert.equal(early.canVerify,true);
+      assert.equal(early.canFinalize,false);
+      await prisma.term.update({where:{id:term.id},data:{submissionDeadline:new Date(Date.now()-1000)}});
+      const extra=await okay(admin,'POST','/deadline-extensions',{termId:term.id,targetType:'STUDENT',targetId:studentA.id,type:'SUBMISSION',deadline:term.submissionDeadline,reason:'Kiểm tra duyệt sớm'});
+      await rejectAll(staffA, 400, 201, /Chưa hết hạn nộp/);
+      await okay(admin,'DELETE',`/deadline-extensions/${extra.id}`);
       await rejectAll(admin, 403, 201, /Chỉ cán bộ Khoa/);
       await rejectAll(staffB, 403, 201, /ngoài Khoa/);
       await rejectAll(studentA, 403, 403);
@@ -434,7 +448,17 @@ if (!url) {
       const handoffView=await okay(admin,'GET',`/assessments/students/${studentA.id}?termId=${term.id}`);
       assert.equal(handoffView.resultSource,'HANDOFF_SNAPSHOT');
       await okay(admin,'POST',`/evaluation-workflow/${term.id}/students/${studentA.id}/return`,{reason:'Rà soát lại căn cứ'});
-      await okay(staffA,'POST',`/evaluation-workflow/${term.id}/send`,{studentIds:[studentA.id]});
+      const returnedView = await okay(studentA,'GET',`/assessments/me?termId=${term.id}`);
+      assert.equal(returnedView.handoff.returnReason,null);
+      const sendAgain = `/evaluation-workflow/${term.id}/send`;
+      const reply = revision => ({studentIds:[studentA.id], replies:[{studentId:studentA.id, revision, feedback:'Đã đối chiếu, giữ nguyên điểm'}]});
+      assert.equal((await request(staffA,'POST',sendAgain,{studentIds:[studentA.id]})).status,400);
+      assert.equal((await request(staffA,'POST',sendAgain,reply(0))).status,409);
+      await okay(staffA,'POST',sendAgain,reply(1));
+      assert.equal(await prisma.notification.count({where:{userId:admin.id,type:'FACULTY_RESUBMITTED'}}),1);
+      assert.equal((await request(admin,'POST',`/evaluation-workflow/${term.id}/students/${studentA.id}/return`,{reason:'Màn hình cũ',revision:1})).status,409);
+      const history = await okay(admin,'GET',`/evaluation-workflow/${term.id}/students/${studentA.id}/history`);
+      assert.ok(history.some(h => h.newValue?.feedback === 'Đã đối chiếu, giữ nguyên điểm' && h.newValue.revision === 2));
       assert.equal((await request(staffA,'PUT',`/assessments/students/${studentA.id}/${term.id}/${criterion.id}/verification`,{data:{officialScore:95},note:'Sửa sau gửi'})).status,400);
       await prisma.term.update({where:{id:term.id},data:{reviewDeadline:new Date(Date.now()-1000)}});
       assert.equal((await request(staffB,'POST',`/evaluation-workflow/${term.id}/send`,{studentIds:[studentB.id]})).status,400);
@@ -442,10 +466,49 @@ if (!url) {
       await okay(staffB,'POST',`/evaluation-workflow/${term.id}/send`,{studentIds:[studentB.id]});
       assert.equal((await okay(admin,'GET',`/evaluation-workflow/${term.id}/conditions`)).canPublish,false);
       await prisma.term.update({where:{id:term.id},data:{submissionDeadline:new Date(Date.now()-1000)}});
+      const root = '/evaluation-workflow/'+term.id;
+      const missing = {classId:clsA.id,studentIds:[absentA.id,studentA.id,studentB.id]};
+      const preview=await okay(staffA,'POST',root+'/not-submitted/preview',missing);
+      assert.deepEqual(preview.results.map(r=>!!r.blocker),[false,true,true]);
+      const record=()=>okay(staffA,'POST',root+'/not-submitted/batch',{...missing,reason:'Quá hạn nộp phiếu'});
+      const extend=()=>okay(admin,'POST','/deadline-extensions',{termId:term.id,type:'SUBMISSION',targetType:'STUDENT',targetId:absentA.id,deadline:term.submissionDeadline,reason:'Mở cửa sổ nộp'});
+      const concurrent = await Promise.all([record(),record()]);
+      assert.deepEqual(concurrent.map(r=>r.recorded).sort(),[0,1]);
+      assert.equal(await prisma.notification.count({where:{userId:absentA.id,type:'NON_SUBMISSION_RECORDED'}}),1);
+      await okay(admin,'POST',root+'/students/'+absentA.id+'/restore');
+      const emptyRow=(await okay(staffA,'GET',root)).items.find(r=>r.studentId===absentA.id);
+      assert.equal(emptyRow.state,'NOT_SUBMITTED');
+      assert.equal(emptyRow.canFinalize,false);
+      assert.equal(emptyRow.canSend,false);
+      assert.equal((await request(absentA,'POST','/assessments/me/submit?termId='+term.id)).status,400);
+      const ext = await extend();
+      assert.equal((await record()).recorded,0);
+      await okay(absentA,'POST','/assessments/me/save?termId='+term.id,{scores:[{criterionId:criterion.id,score:71}]});
+      await okay(admin,'DELETE','/deadline-extensions/'+ext.id);
+      await prisma.term.update({where:{id:term.id},data:{reviewDeadline:new Date(Date.now()-100)}});
+      assert.equal((await record()).recorded,1);
+      assert.equal((await record()).recorded,0);
+      const restore=root+'/students/'+absentA.id+'/restore';
+      await okay(admin,'POST',restore);
+      assert.equal((await request(admin,'POST',restore)).status,400);
+      const mine=()=>okay(absentA,'GET','/assessments/me?termId='+term.id);
+      const restored=await mine();
+      assert.equal(restored.permissions.canEdit,false);
+      assert.equal(restored.categories[0].criteria[0].assessment.selfScore,71);
+      const row=(await okay(staffA,'GET',root)).items.find(r=>r.studentId===absentA.id);
+      assert.equal(row.state,'NOT_SUBMITTED');
+      assert.equal(row.canFinalize,false);
+      assert.equal(row.ready,false);
+      const reopened = await extend();
+      assert.equal((await mine()).permissions.canEdit,true);
+      await okay(admin,'DELETE','/deadline-extensions/'+reopened.id);
+      await prisma.term.update({where:{id:term.id},data:{reviewDeadline:term.reviewDeadline}});
       await okay(staffA,'POST',`/evaluation-workflow/${term.id}/students/${absentA.id}/not-submitted`,{reason:'Quá hạn không nộp'});
       assert.equal((await request(admin,'POST',`/evaluation-workflow/${term.id}/publish`,{facultyId:staffA.facultyId})).status,400);
       assert.equal((await okay(admin,'POST',`/evaluation-workflow/${term.id}/publish`)).published,2);
       assert.equal((await okay(admin,'POST',`/evaluation-workflow/${term.id}/publish`)).published,0);
+      assert.equal((await request(admin,'POST',restore)).status,400);
+      assert.equal((await request(admin,'POST',root+'/students/'+studentA.id+'/return',{reason:'Đã công bố'})).status,400);
       assert.equal(await prisma.notification.count({where:{userId:studentA.id,type:'RESULT_PUBLISHED'}}),1);
       const report=await okay(staffA,'GET',`/reports/results?termId=${term.id}&pageSize=1`);
       assert.equal(report.items.length,1); assert.equal(report.totalEvaluated,1); assert.equal(report.pendingStudents,1); assert.equal(report.averageScore,85); assert.equal(report.distribution.YEU,0);
@@ -467,7 +530,7 @@ if (!url) {
       const effective = async () => (await okay(studentA, 'GET', `/assessments/me?termId=${term.id}`)).permissions.effectiveDeadlines.appeal;
       assert.deepEqual(await effective(), { source: 'STUDENT', deadline: forStudent.deadline, extensionId: forStudent.id });
       const notices = await prisma.notification.findMany({ where: { userId: studentA.id, type: 'DEADLINE_EXTENDED' } });
-      assert.equal(notices.length, 3); // One REVIEW extension and two APPEAL extensions.
+      assert.equal(notices.length, 4); // SUBMISSION, REVIEW and two APPEAL extensions.
       assert.ok(notices.every(row => row.targetPath === link && row.metadata.termId === term.id));
       await okay(admin, 'DELETE', `/deadline-extensions/${forStudent.id}`);
       assert.deepEqual(await effective(), { source: 'CLASS', deadline: forClass.deadline, extensionId: forClass.id });
