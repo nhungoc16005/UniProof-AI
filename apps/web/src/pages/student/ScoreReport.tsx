@@ -494,6 +494,9 @@ export const ScoreReport: React.FC = () => {
             </button>
           )}
           <button type="button" disabled={!canWrite || savingAll || submittingAll} onClick={() => void saveAllScores()} className="inline-flex items-center gap-2 rounded-lg border border-blue-200 bg-white px-3.5 py-2 text-sm font-semibold text-blue-800 disabled:opacity-50"><Save className="h-4 w-4" />{savingAll ? 'Đang lưu…' : 'Lưu'}</button>
+          {access.isReturned && rubric?.permissions?.effectiveDeadlines?.review && (
+            <span className="text-xs font-semibold text-amber-800">Hạn nộp lại phiếu · {new Date(rubric.permissions.effectiveDeadlines.review.deadline).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</span>
+          )}
           <button type="button" disabled={!canWrite || savingAll || submittingAll} onClick={() => void submitAll()} className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-3.5 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50"><Check className="h-4 w-4" />{submittingAll ? 'Đang nộp…' : access.isReturned ? 'Nộp lại phiếu' : 'Nộp phiếu'}</button>
           <button onClick={() => window.print()} className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700"><Printer className="h-4 w-4" /> In phiếu</button>
         </div>
@@ -764,6 +767,7 @@ export const ScoreReport: React.FC = () => {
                             <div className="min-w-0 flex-1">
                               <h4 className="truncate text-sm font-semibold text-slate-900" title={evidence.declaredActivityName || 'Chưa đặt tên'}>
                                 #{index + 1} · {evidence.declaredActivityName || 'Chưa đặt tên'}
+                                {evidence.supplementDeadline && <span className="block text-amber-800 whitespace-normal">Hạn bổ sung · {new Date(evidence.supplementDeadline).toLocaleString('vi-VN', {timeZone:'Asia/Ho_Chi_Minh'})}</span>}
                               </h4>
                               <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
                                 <span className={`inline-block rounded border px-1.5 py-0.5 text-[10px] font-semibold leading-none ${evidenceBadgeTone(evidence.status)}`}>
@@ -804,7 +808,7 @@ export const ScoreReport: React.FC = () => {
                               )}
                               <button
                                 type="button"
-                                disabled={!canWrite || evidence.status === 'APPROVED'}
+                                disabled={!canWrite || ['APPROVED','NEEDS_SUPPLEMENT'].includes(evidence.status)}
                                 onClick={() => {
                                   if (isEditingThis) {
                                     setEditingEvidence(null);
@@ -821,7 +825,7 @@ export const ScoreReport: React.FC = () => {
                               </button>
                               <button
                                 type="button"
-                                disabled={!canWrite || evidence.status === 'APPROVED'}
+                                disabled={!canWrite || ['APPROVED','NEEDS_SUPPLEMENT'].includes(evidence.status)}
                                 onClick={() => void removeEvidence(evidence)}
                                 className="rounded-md border border-rose-200 bg-white p-1 text-rose-700 hover:bg-rose-50 disabled:opacity-40"
                                 title="Xóa minh chứng"
@@ -857,7 +861,7 @@ export const ScoreReport: React.FC = () => {
                                       <span className="max-w-[180px] truncate text-slate-600">{file.fileName || 'Tệp minh chứng'}</span>
                                     )}
                                     {file.fileSize ? <span className="text-[10px] text-slate-400">{(file.fileSize / 1024 / 1024).toFixed(1)}MB</span> : null}
-                                    {canWrite && evidence.status !== 'APPROVED' && (
+                                    {canWrite && !['APPROVED','NEEDS_SUPPLEMENT'].includes(evidence.status) && (
                                       <button type="button" onClick={() => void removeEvidenceFile(evidence, file.id)} className="text-rose-600 hover:text-rose-800" aria-label="Xóa tệp">
                                         <X className="h-3 w-3" />
                                       </button>
@@ -1205,7 +1209,7 @@ export const ScoreReport: React.FC = () => {
           {!filteredCategories.length && <div className="rounded-xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-500">Không tìm thấy tiêu chí phù hợp.</div>}
         </>
       )}
-      {preflight && <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/50 p-4"><div role="dialog" aria-modal="true" aria-labelledby="preflight-title" className="w-full max-w-lg rounded-2xl bg-white p-5 shadow-2xl space-y-4"><div><h2 id="preflight-title" className="text-lg font-bold text-slate-900">Kiểm tra trước khi nộp</h2><p className="mt-1 text-sm text-slate-600">Đã hoàn thành {preflight.completedCriteria}/{preflight.totalCriteria} tiêu chí{preflight.effectiveDeadline ? ` · Hạn ${new Date(preflight.effectiveDeadline).toLocaleString('vi-VN')}` : ''}.</p></div>{preflight.blockers.length > 0 && <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800"><strong>Chưa thể nộp:</strong><ul className="mt-2 list-disc pl-5">{preflight.blockers.map(item => <li key={item}>{item}</li>)}</ul></div>}{preflight.warnings.length > 0 && <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"><strong>Cần lưu ý:</strong><ul className="mt-2 list-disc pl-5">{preflight.warnings.map(item => <li key={item}>{item}</li>)}</ul></div>}<div className="flex justify-end gap-2"><button type="button" onClick={() => setPreflight(null)} className="px-4 py-2 text-sm font-semibold text-slate-600">Quay lại chỉnh sửa</button>{preflight.canSubmit && <button type="button" disabled={submittingAll} onClick={() => void confirmSubmit()} className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{submittingAll ? 'Đang nộp…' : preflight.warnings.length ? 'Đã hiểu và nộp phiếu' : 'Xác nhận nộp phiếu'}</button>}</div></div></div>}
+      {preflight && <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/50 p-4"><div role="dialog" aria-modal="true" aria-labelledby="preflight-title" className="w-full max-w-lg rounded-2xl bg-white p-5 shadow-2xl space-y-4"><div><h2 id="preflight-title" className="text-lg font-bold text-slate-900">Kiểm tra trước khi nộp</h2><p className="mt-1 text-sm text-slate-600">Đã hoàn thành {preflight.completedCriteria}/{preflight.totalCriteria} tiêu chí{preflight.effectiveDeadline ? ` · Hạn ${new Date(preflight.effectiveDeadline).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}` : ''}.</p></div>{preflight.blockers.length > 0 && <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800"><strong>Chưa thể nộp:</strong><ul className="mt-2 list-disc pl-5">{preflight.blockers.map(item => <li key={item}>{item}</li>)}</ul></div>}{preflight.warnings.length > 0 && <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"><strong>Cần lưu ý:</strong><ul className="mt-2 list-disc pl-5">{preflight.warnings.map(item => <li key={item}>{item}</li>)}</ul></div>}<div className="flex justify-end gap-2"><button type="button" onClick={() => setPreflight(null)} className="px-4 py-2 text-sm font-semibold text-slate-600">Quay lại chỉnh sửa</button>{preflight.canSubmit && <button type="button" disabled={submittingAll} onClick={() => void confirmSubmit()} className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{submittingAll ? 'Đang nộp…' : preflight.warnings.length ? 'Đã hiểu và nộp phiếu' : 'Xác nhận nộp phiếu'}</button>}</div></div></div>}
 
       {/* Sticky Summary Bar */}
       {!loading && rubric?.rubricVersion && (

@@ -1,3 +1,4 @@
+import { appealBlocker } from '../evaluation-workflow/evaluation-policy';
 import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../common/prisma/prisma.service';
 import { CreateAppealDto, ResolveAppealDto } from './dto/appeal.dto';
@@ -100,7 +101,10 @@ export class AppealsService {
       const effective = await this.deadlines.resolve(termId, studentId, DeadlineExtensionType.APPEAL, tx);
       if (term.status === 'CLOSED' || term.status === 'UPCOMING' || new Date() > effective.deadline) throw new BadRequestException('Kỳ không nhận phúc khảo hoặc đã hết hạn');
       const publication = term.workflowEnabled ? await tx.assessmentPublication.findFirst({ where: { studentId, termId }, orderBy: { revision: 'desc' } }) : null;
-      if (term.workflowEnabled && (!publication || !assessment)) throw new BadRequestException('Chỉ phúc khảo tiêu chí có kết quả đã được CTSV công bố');
+      if (term.workflowEnabled) {
+        const reason = appealBlocker(term.status, effective.deadline, publication?.snapshot, assessment?.id);
+        if (reason) throw new BadRequestException(reason);
+      }
       if (!dto.content?.trim()) throw new BadRequestException('Cần nhập giải trình');
       const target = assessment ? { criterionAssessmentId: assessment.id } : { evidenceId: evidence!.id };
       if (await tx.appeal.count({ where: { studentId, termId, ...target, status: 'PENDING' } })) throw new BadRequestException('Nội dung đang có đơn phúc khảo chờ xử lý');

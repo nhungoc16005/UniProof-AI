@@ -100,3 +100,7 @@ Không tự suy luận sinh viên EXCLUDED là đã bàn giao hoặc đã đư�
 
 Đợt khởi tạo tài liệu không thay đổi application code, schema hoặc dữ liệu và không tự thực hiện gợi ý sửa trong audit.
 
+
+## Bổ sung F09 theo [DEC-018](../DECISIONS.md#dec-018)
+
+Hiển thị lý do khóa gửi và nhãn mở lại. Thử gửi quá REVIEW với phiếu thường và hồ sơ hiệu chỉnh đúng revision. Nghiệm thu khi Web và API cùng áp dụng quy tắc. Xem [kiểm chứng và giới hạn](../TEST_PLAN.md#bl038-042).

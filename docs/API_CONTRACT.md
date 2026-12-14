@@ -1,5 +1,12 @@
 # Hợp đồng API EduPoint
 
+## Thay đổi Phần 1 · [DEC-018](DECISIONS.md#dec-018)
+
+- POST `/api/evaluation-workflow/:termId/publish` nhận `{}` hoặc không truyền body. Truyền `facultyId` bị trả 400. Kiểm toàn trường trong transaction. `conditions.publishBlockers` bổ sung số hồ sơ chưa hoàn thành theo Khoa.
+- GET `/api/assessments/me/preflight` trả `effectiveDeadline` và `deadlineSource` theo SUBMISSION hoặc REVIEW khi RETURNED. Dữ liệu tiêu chí SV có `assessment.appealPending`. Web gửi POST `/api/appeals` với `criterionAssessmentId` và `content`, bỏ `requestedScore` khi không nhập.
+- Chi tiết minh chứng có `permissions.canAppeal`, `appealReason`, `canSupplement`, `reviewDeadline`, `reviewReason` trong permissions. `supplementDeadline` ở cấp minh chứng trong danh sách và chi tiết là hạn hiệu lực hoặc null. Gửi yêu cầu bổ sung có thể bỏ hạn riêng hoặc dùng ISO có múi giờ, sau hiện tại và không vượt REVIEW.
+- Dòng workflow và `permissions` của phiếu Khoa có `reviewWindow` gồm `deadline`, `reason`, `reopened` khi có snapshot. Kiểm lại quyền trên server khi ghi. Chốt lô trả lỗi từng phiếu.
+
 Đối chiếu mã nguồn ngày 2026-11-15, baseline `93fb66c`. Có **121 route khai báo**, **45 lớp tên kết thúc Dto** (gồm body/query, cả DTO kế thừa). Danh mục được trích từ AST controller; không đồng nghĩa mọi route đều cho phép thao tác. Không khởi động Swagger/backend trong đợt tài liệu.
 
 ## Giao tiếp và xác thực

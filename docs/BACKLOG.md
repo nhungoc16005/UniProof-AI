@@ -1,5 +1,19 @@
 # Backlog dự án
 
+## Phần 1 · 14/12/2026
+
+[Phân tích ban đầu](RA_SOAT_NGHIEP_VU_2026-12-15.md) và [kết quả test](TEST_PLAN.md#bl038-042). Trạng thái Ready for verification, chờ nghiệm thu trình duyệt thực và các tình huống đồng thời còn lại.
+
+| ID | Mức | Kết quả |
+|---|---|---|
+| BL-038 | P0 Confirmed | Chỉ công bố toàn trường, từ chối facultyId kể cả khi đã đủ hồ sơ |
+| BL-039 | P1 Confirmed | Phúc khảo đúng bản công bố, bỏ tự điền điểm AI |
+| BL-040 | P1 Confirmed | Thống nhất hạn nộp lại theo REVIEW |
+| BL-041 | P1 Chính sách đã chốt | Giữ yêu cầu bổ sung và hạn riêng khi trả phiếu |
+| BL-042 | P1 Thay đổi nghiệp vụ | Khóa chấm, gửi sau REVIEW và kiểm ngoại lệ theo revision |
+
+BL-029 còn một ca Web cần đối chiếu lại phạm vi chọn ACTIVITY trên màn nhập căn cứ. Không thay đổi trạng thái nghiệm thu lịch sử.
+
 Ngày đối chiếu: 2026-11-15. Nguồn finding: [audit](BUSINESS_LOGIC_AUDIT.md). Chưa có bug nào được sửa trong đợt tài liệu.
 
 ## Quy trình trạng thái

@@ -13,7 +13,7 @@ export const evaluationStateLabels: Record<string, string> = {
   READY: 'Hoàn tất chấm', SENT: 'Đã gửi CTSV', PUBLISHED: 'Đã công bố tạm',
   FACULTY_RETURNED: 'CTSV trả lại', NOT_SUBMITTED_RECORDED: 'Đã ghi nhận không nộp',
 };
-export type EvaluationRow = { studentId: string; student?: { fullName: string; studentCode: string }; classId: string; class?: { id: string; code: string; name?: string }; facultyId: string; faculty?: { id: string; name: string }; state: string; ready: boolean; blockers: string[]; finalizedCriteria: number; totalCriteria: number; pendingAppeals: number; pendingEvidence: number; returnReason?: string; notSubmittedReason?: string; exclusionReason?: string; revision: number; officialScore?: number | null; classification?: string; publicationRevision?: number | null };
+export type EvaluationRow = { reviewWindow?: { deadline: string; reason: string | null; reopened: string | null }; studentId: string; student?: { fullName: string; studentCode: string }; classId: string; class?: { id: string; code: string; name?: string }; facultyId: string; faculty?: { id: string; name: string }; state: string; ready: boolean; blockers: string[]; finalizedCriteria: number; totalCriteria: number; pendingAppeals: number; pendingEvidence: number; returnReason?: string; notSubmittedReason?: string; exclusionReason?: string; revision: number; officialScore?: number | null; classification?: string; publicationRevision?: number | null };
 export type ClassProgressRow = { id: string; code?: string; name?: string; facultyId: string; facultyName?: string; total: number; notSubmitted: number; reviewing: number; ready: number; sent: number; published: number; recordedNotSubmitted: number; pendingAppeals: number; pendingEvidence: number };
 export type EvaluationData = { items: EvaluationRow[]; summary: Record<string, number>; updatedAt: string; total: number; page: number; pageSize: number; facultyProgress: { id: string; name: string; total: number; sent: number; published: number; pendingAppeals: number }[]; classProgress?: ClassProgressRow[]; filters: { classes: { id: string; code: string; name?: string }[]; faculties: { id: string; name: string }[] }; term: { id: string; name: string; status: string; workflowEnabled: boolean; evidenceBasisWorkflowEnabled?: boolean; submissionDeadline: string; appealDeadline: string; reviewDeadline?: string } };
 export type PublicationConditions = { canPublish: boolean; canClose: boolean; publishBlockers: string[]; closeBlockers: string[] };
@@ -182,7 +182,7 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
               <>
                 {canBatchFinalize && <button
                   type="button"
-                  disabled={loading || busy || !selected.length}
+                  disabled={loading || busy || !selected.length || data.items.some(r => selected.includes(r.studentId) && r.reviewWindow && Date.parse(r.reviewWindow.deadline) < Date.now())}
                   onClick={handleOpenBatchFinalize}
                   className="rounded-lg border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 px-3.5 py-2 text-xs sm:text-sm font-bold text-emerald-800 disabled:opacity-40 transition-colors shadow-2xs"
                 >
@@ -289,18 +289,8 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
           </p>
           <div className="flex flex-wrap items-center gap-3 pt-1">
             <button disabled={loading || busy || !conditions.canPublish || closed} onClick={() => { setPublishConfirm(''); setShowPublish(true); }} className="rounded-[6px] bg-[#1D6FC2] px-4 py-2 text-xs font-semibold text-white hover:bg-[#175A9E] disabled:opacity-40">
-              {facultyId ? 'Công bố theo Khoa đã chọn' : 'Công bố tạm toàn trường'}
+              Công bố kết quả toàn trường
             </button>
-            {facultyId && (
-              <button
-                type="button"
-                disabled={loading || busy || closed}
-                onClick={() => { setPublishConfirm(''); setShowPublish(true); }}
-                className="rounded-[6px] border border-[#1D6FC2] bg-white px-3.5 py-2 text-xs font-semibold text-[#1D6FC2] hover:bg-blue-50 disabled:opacity-40"
-              >
-                Công bố riêng Khoa này
-              </button>
-            )}
             <button
               type="button"
               disabled={loading || busy || closed}
@@ -425,8 +415,8 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
                   <input
                     type="checkbox"
                     aria-label="Chọn kết quả trên trang"
-                    checked={data.items.some(r => !['SENT', 'PUBLISHED', 'NOT_SUBMITTED_RECORDED'].includes(r.state)) && data.items.filter(r => !['SENT', 'PUBLISHED', 'NOT_SUBMITTED_RECORDED'].includes(r.state)).every(r => selected.includes(r.studentId))}
-                    onChange={e => setSelected(e.target.checked ? data.items.filter(r => !['SENT', 'PUBLISHED', 'NOT_SUBMITTED_RECORDED'].includes(r.state)).map(r => r.studentId) : [])}
+                    checked={data.items.some(r => !r.reviewWindow?.reason && !['SENT', 'PUBLISHED', 'NOT_SUBMITTED_RECORDED'].includes(r.state)) && data.items.filter(r => !r.reviewWindow?.reason && !['SENT', 'PUBLISHED', 'NOT_SUBMITTED_RECORDED'].includes(r.state)).every(r => selected.includes(r.studentId))}
+                    onChange={e => setSelected(e.target.checked ? data.items.filter(r => !r.reviewWindow?.reason && !['SENT', 'PUBLISHED', 'NOT_SUBMITTED_RECORDED'].includes(r.state)).map(r => r.studentId) : [])}
                     className="rounded border-[#CBD5E1] text-[#1D6FC2] focus:ring-[#1D6FC2] cursor-pointer"
                   />
                 </th>
@@ -446,7 +436,7 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
                     <input
                       type="checkbox"
                       aria-label={'Chọn ' + r.student?.fullName}
-                      disabled={['SENT', 'PUBLISHED', 'NOT_SUBMITTED_RECORDED'].includes(r.state) || closed || busy}
+                      disabled={!!r.reviewWindow?.reason || ['SENT', 'PUBLISHED', 'NOT_SUBMITTED_RECORDED'].includes(r.state) || closed || busy}
                       checked={selected.includes(r.studentId)}
                       onChange={e => setSelected(old => e.target.checked ? [...old, r.studentId] : old.filter(id => id !== r.studentId))}
                       className="rounded border-[#CBD5E1] text-[#1D6FC2] focus:ring-[#1D6FC2] cursor-pointer disabled:opacity-40"
@@ -482,6 +472,9 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
                   }`}>
                     {data.term.status === 'CLOSED' && r.state === 'PUBLISHED' ? 'Đã chốt chính thức' : evaluationStateLabels[r.state]}
                   </span>
+                  {!admin && r.reviewWindow && !['PUBLISHED','SENT','NOT_SUBMITTED_RECORDED'].includes(r.state) && (
+                    <p className="mt-1 text-xs text-amber-800">{r.reviewWindow.reason || r.reviewWindow.reopened}</p>
+                  )}
                   {r.returnReason && <p className="text-xs text-[#DC2626] font-semibold mt-1">{r.returnReason}</p>}
                   {r.notSubmittedReason && <p className="text-xs text-[#64748B] mt-1">{r.notSubmittedReason}</p>}
                   {r.pendingAppeals > 0 && <p className="text-xs text-[#D97706] font-bold mt-1">{r.pendingAppeals} phúc khảo chờ</p>}
@@ -571,7 +564,7 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
     </section>
 
     {reasonAction && data && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0A0A0A]/40 backdrop-blur-xs p-4"><form onSubmit={e => { e.preventDefault(); const operations = { return: () => apiClient.returnFacultyResult(termId, reasonAction.row.studentId, reason), 'not-submitted': () => apiClient.recordNonSubmission(termId, reasonAction.row.studentId, reason), correction: () => apiClient.requestPublicationCorrection(termId, reasonAction.row.studentId, reason), exclude: () => apiClient.excludeStudentFromTerm(termId, reasonAction.row.studentId, reason) }; void act(operations[reasonAction.type], 'Đã ghi nhận và lưu lịch sử.'); }} role="dialog" aria-modal="true" aria-label="Nhập lý do" className="w-full max-w-lg space-y-4 rounded-[12px] bg-[#FFFFFF] border border-[#E8E8EC] p-5 shadow-xl"><h2 className="font-bold font-heading text-sm sm:text-base text-[#0A0A0A]">{{ return: 'Trả kết quả cho Khoa', 'not-submitted': 'Ghi nhận không nộp', correction: 'Yêu cầu Khoa điều chỉnh sau công bố', exclude: 'Loại trừ sinh viên khỏi kỳ' }[reasonAction.type]} · {reasonAction.row.student?.fullName}</h2><textarea autoFocus required value={reason} onChange={e => setReason(e.target.value)} aria-label="Lý do bắt buộc" rows={3} className="w-full rounded-[6px] border border-[#E8E8EC] p-3 text-xs sm:text-sm text-[#0A0A0A] focus:outline-none focus:border-[#1D6FC2] focus:ring-2 focus:ring-[#1D6FC2]/15" /><div className="flex justify-end gap-3"><button type="button" disabled={loading || busy} onClick={() => setReasonAction(null)} className="px-3.5 py-2 text-xs font-medium text-[#6B6B6B] hover:text-[#0A0A0A]">Hủy</button><button disabled={loading || busy || !reason.trim()} className="rounded-[6px] bg-[#1D6FC2] hover:bg-[#175A9E] px-4 py-2 text-xs font-semibold text-white disabled:opacity-40 transition-colors btn-primary-lift">Xác nhận</button></div></form></div>}
-    {showPublish && data && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"><div role="dialog" aria-modal="true" className="w-full max-w-lg rounded-2xl bg-white p-5 space-y-4"><h2 className="font-bold text-slate-900">Xác nhận công bố kết quả {facultyId ? `(${options.faculties.find(f => f.id === facultyId)?.name || 'Khoa đang chọn'})` : 'toàn trường'}</h2><p className="text-sm text-slate-600">Hệ thống sẽ tạo revision mới cho các kết quả chưa công bố và gửi thông báo đến sinh viên. Nhập <strong>CÔNG BỐ</strong> để tiếp tục.</p><input autoFocus value={publishConfirm} onChange={e => setPublishConfirm(e.target.value)} className="w-full rounded-lg border p-3 font-semibold" placeholder="CÔNG BỐ"/><div className="flex justify-end gap-2"><button onClick={() => setShowPublish(false)} className="px-3 py-2 text-sm">Hủy</button><button disabled={publishConfirm !== 'CÔNG BỐ' || busy} onClick={() => void act(() => apiClient.publishResults(termId, facultyId || undefined), facultyId ? 'Đã công bố kết quả cho Khoa đang chọn.' : 'Đã công bố kết quả toàn trường.').then(() => setShowPublish(false))} className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">Công bố</button></div></div></div>}
+    {showPublish && data && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"><div role="dialog" aria-modal="true" className="w-full max-w-lg rounded-2xl bg-white p-5 space-y-4"><h2 className="font-bold text-slate-900">Xác nhận công bố kết quả toàn trường</h2><p className="text-sm text-slate-600">Hệ thống sẽ công bố các phiên bản mới của các kết quả chưa công bố và gửi thông báo đến sinh viên. Nhập <strong>CÔNG BỐ</strong> để tiếp tục.</p><input autoFocus value={publishConfirm} onChange={e => setPublishConfirm(e.target.value)} className="w-full rounded-lg border p-3 font-semibold" placeholder="CÔNG BỐ"/><div className="flex justify-end gap-2"><button onClick={() => setShowPublish(false)} className="px-3 py-2 text-sm">Hủy</button><button disabled={publishConfirm !== 'CÔNG BỐ' || busy} onClick={() => void act(() => apiClient.publishResults(termId), 'Đã công bố kết quả toàn trường.').then(() => setShowPublish(false))} className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">Công bố</button></div></div></div>}
 
     {/* Modal Chốt Phiếu Hàng Loạt */}
     {showBatchFinalize && canBatchFinalize && (

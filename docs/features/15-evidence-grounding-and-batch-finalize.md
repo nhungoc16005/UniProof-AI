@@ -157,3 +157,7 @@ BL-030/032 đạt trong regression PostgreSQL và Web. Đã kiểm quyền ghi t
 - Không triển khai nhận diện OCR hoặc tích hợp mô hình AI mới.
 - Không kết nối API trực tiếp tới hệ thống quản lý đào tạo ngoài.
 - Không tự động gửi kết quả lên CTSV sau khi chốt phiếu.
+
+## Bổ sung F15 theo [DEC-018](../DECISIONS.md#dec-018)
+
+Kiểm REVIEW khi ghi, thu hồi căn cứ và chốt lô. Thử lô có SV hết hạn, xác nhận ngoại lệ mở lại chỉ dùng để chấm từng hồ sơ. Nghiệm thu khi Web và API cùng áp dụng quy tắc. Xem [kiểm chứng và giới hạn](../TEST_PLAN.md#bl038-042).

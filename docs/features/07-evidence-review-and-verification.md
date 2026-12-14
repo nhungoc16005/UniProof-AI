@@ -109,3 +109,7 @@ Chấm lớp qua route /class hiện bị từ chối; AI không có quyền ch�
 
 Đợt khởi tạo tài liệu không thay đổi application code, schema hoặc dữ liệu và không tự thực hiện gợi ý sửa trong audit.
 
+
+## Bổ sung F07 theo [DEC-018](../DECISIONS.md#dec-018)
+
+Khoa có thể duyệt sau khi nộp. Phiếu chờ bổ sung giữ yêu cầu khi trả. Hạn riêng tùy chọn, phải còn thời gian và không vượt REVIEW. Thử yêu cầu quá hạn và kiểm rollback. Nghiệm thu khi Web và API cùng áp dụng quy tắc. Xem [kiểm chứng và giới hạn](../TEST_PLAN.md#bl038-042).

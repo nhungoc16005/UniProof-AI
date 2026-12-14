@@ -72,14 +72,12 @@ export const SupplementEvidence: React.FC = () => {
     if (!evidence || evidence.status !== 'NEEDS_SUPPLEMENT' || !activeRequest || activeRequest.resolvedAt) {
       return { hasOpenRequest: false, isExpired: false, deadlineText: '', deadlineWarning: '' };
     }
-    const deadline = activeRequest.deadline ? new Date(activeRequest.deadline) : (evidence.term?.reviewDeadline ? new Date(evidence.term.reviewDeadline) : null);
-    if (!deadline) {
-      return { hasOpenRequest: true, isExpired: false, deadlineText: 'Không đặt hạn riêng (áp dụng hạn rà soát của kỳ)', deadlineWarning: '' };
-    }
+    const deadline = evidence.supplementDeadline && new Date(evidence.supplementDeadline);
+    if (!deadline) return { hasOpenRequest: false, isExpired: true, deadlineText: '', deadlineWarning: '' };
     const now = new Date();
-    const isPast = now > deadline;
-    const dateFormatted = deadline.toLocaleDateString('vi-VN');
-    const timeFormatted = deadline.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+    const isPast = now > deadline || !evidence.permissions?.canSupplement;
+    const dateFormatted = deadline.toLocaleDateString('vi-VN', {timeZone:'Asia/Ho_Chi_Minh'});
+    const timeFormatted = deadline.toLocaleTimeString('vi-VN', { timeZone:'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit' });
     const fullText = `${timeFormatted} ngày ${dateFormatted}`;
     const diffMs = deadline.getTime() - now.getTime();
     const diffDays = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
@@ -87,7 +85,7 @@ export const SupplementEvidence: React.FC = () => {
     return {
       hasOpenRequest: true,
       isExpired: isPast,
-      deadlineText: activeRequest.deadline ? fullText : `Không đặt hạn riêng (áp dụng hạn rà soát của kỳ: ${fullText})`,
+      deadlineText: fullText,
       deadlineWarning: warning,
     };
   }, [evidence, activeRequest]);

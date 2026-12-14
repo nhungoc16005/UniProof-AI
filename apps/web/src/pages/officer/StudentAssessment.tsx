@@ -876,6 +876,12 @@ export const StudentAssessment: React.FC = () => {
         </div>
       )}
 
+      {payload?.permissions?.reviewWindow && (
+        <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+          Hạn chấm · {new Date(payload.permissions.reviewWindow.deadline).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})}
+          {' '}{payload.permissions.reviewWindow.reason || payload.permissions.reviewWindow.reopened}
+        </p>
+      )}
       {payload?.permissions?.sendBlockers?.length && !isReadOnly ? (
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900 flex items-start gap-2.5">
           <AlertCircle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
@@ -925,7 +931,7 @@ export const StudentAssessment: React.FC = () => {
               <span>Chốt phiếu sinh viên</span>
             </button>}
             <button
-              disabled={busy || !returnReason.trim()}
+              disabled={busy || !returnReason.trim() || !!payload?.permissions?.reviewWindow?.reopened}
               onClick={() => void act(() => apiClient.returnSelfAssessment(studentId, termId, returnReason))}
               className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100 disabled:opacity-40 disabled:pointer-events-none transition-colors"
             >

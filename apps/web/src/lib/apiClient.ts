@@ -161,8 +161,8 @@ export const apiClient = {
   async syncWorkflowRoster(termId: string): Promise<{ added: number }> {
     return (await http.post(`/evaluation-workflow/${termId}/sync-roster`)).data.data;
   },
-  async publishResults(termId: string, facultyId?: string) {
-    return (await http.post('/evaluation-workflow/' + termId + '/publish', facultyId ? { facultyId } : {})).data.data;
+  async publishResults(termId: string) {
+    return (await http.post('/evaluation-workflow/' + termId + '/publish', {})).data.data;
   },
   async getAssessmentHistory(termId: string, studentId: string) {
     return (await http.get('/evaluation-workflow/' + termId + '/students/' + studentId + '/history')).data.data;

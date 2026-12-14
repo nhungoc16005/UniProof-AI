@@ -160,6 +160,8 @@ function loadRealComponent(filePath, mockModules = {}, transformSource = value =
     for (const [key, val] of Object.entries(mockModules)) {
       if (request.endsWith(key) || request === key) return val;
     }
+    if (request.endsWith('/Toast')) return { toast: { success() {}, error() {}, info() {}, warning() {} } };
+    if (request.endsWith('/BatchEvidenceUploadModal')) return { BatchEvidenceUploadModal: () => null };
     if (request.endsWith('criterionEvidencePolicy')) {
       return loadRealComponent('../src/lib/criterionEvidencePolicy.ts', {});
     }
@@ -782,6 +784,7 @@ describe('BL-019 (Web): EvidenceList — Đồng bộ URL ?termId=... và tự �
     ];
 
     const mockApiClient = {
+      getRubric: async () => ({categories: []}),
       getEvidencesPage: async () => ({
         items: [],
         total: 0,
@@ -834,6 +837,7 @@ describe('BL-019 (Web): EvidenceList — Đồng bộ URL ?termId=... và tự �
 
     const requestedTerms = [];
     const mockApiClient = {
+      getRubric: async () => ({categories: []}),
       getEvidencesPage: async ({ termId, page }) => {
         requestedTerms.push({ termId, page });
         return {
@@ -948,4 +952,36 @@ describe('Quy tắc hiển thị minh chứng theo 16 tiêu chí (ScoreReport)',
       assert.equal(policy.badgeLabel, 'Bắt buộc minh chứng');
     }
   });
+});
+
+
+test('BL-039: appeal opens the requested publication and sends only the selected criterion and explanation', async () => {
+  const calls = [];
+  const term = { id: 'published', status: 'ACTIVE', name: 'Kỳ đã có kết quả' };
+  const { Appeals } = loadRealComponent('../src/pages/student/Appeals.tsx', {
+    AuthContext: { useAuth: () => ({ activeTerm: { id: 'other' }, terms: [term] }) },
+    'react-router-dom': { useSearchParams: () => [new URLSearchParams({termId: term.id, assessmentId: 'ca-2'})] },
+    PageHeader: { PageHeader: () => null }, InsightPanel: { InsightPanel: () => null },
+    apiClient: { apiClient: {
+      getAppeals: async () => [],
+      getMyAssessments: async id => {
+        assert.equal(id, term.id);
+        return {permissions: {canAppeal: true}, categories: [{criteria: [
+          {id:'1', assessment: {id:'ca-1', officialScore: 3, appealPending: true}},
+          {id:'2', assessment: {id:'ca-2', officialScore: 0, suggestedScore: 5}},
+        ]}]};
+      },
+      createAppeal: async body => calls.push(body),
+    }},
+  });
+  const h = createReactHarness();
+  h.mount(() => Appeals({}));
+  await h.flush();
+  assert.equal(findElement(h.getVdom(), n => n.type === 'select').props.value, 'ca-2');
+  assert.equal(findElement(h.getVdom(), n => n.type === 'option' && n.props.value === 'ca-1').props.disabled, true);
+  findElement(h.getVdom(), n => n.type === 'textarea').props.onChange({target:{value:'  Xin kiểm tra lại  '}});
+  await h.flush();
+  await findElement(h.getVdom(), n => n.type === 'form').props.onSubmit({preventDefault(){}});
+  assert.deepEqual(calls, [{criterionAssessmentId:'ca-2', content:'Xin kiểm tra lại'}]);
+  h.unmount();
 });

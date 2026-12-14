@@ -579,6 +579,7 @@ export class GroundingImportService {
           throw new BadRequestException('Không có dòng dữ liệu nào hợp lệ để nhập vào hệ thống');
         }
 
+        await this.workflow.assertReviewWindow(tx, dto.termId, [...affectedStudentIds], false);
         const facultyId = actor.role === Role.STAFF ? actor.facultyId! : (await tx.faculty.findFirst())!.id;
         const batch = await tx.importBatch.create({
           data: {
@@ -753,6 +754,7 @@ export class GroundingImportService {
           });
 
           const studentIds = [...new Set(groundings.map((g) => g.studentId))];
+          await this.workflow.assertReviewWindow(tx, batch.termId, studentIds, false);
 
           // 1. Kiểm tra phiếu SENT hoặc EXCLUDED
           const handoffs = await tx.assessmentHandoff.findMany({
@@ -834,6 +836,7 @@ export class GroundingImportService {
           });
 
           const studentIds = [...new Set(participants.map((p) => p.studentId))];
+          await this.workflow.assertReviewWindow(tx, batch.termId, studentIds, false);
           const activityMap = new Map<string, { id: string; termId: string | null; criterionId: string | null }>();
           for (const p of participants) {
             if (p.activity) activityMap.set(p.activity.id, p.activity);
@@ -910,6 +913,7 @@ export class GroundingImportService {
           });
 
           const studentIds = [...new Set(groundings.map((g) => g.studentId))];
+          await this.workflow.assertReviewWindow(tx, batch.termId, studentIds, false);
 
           const handedOff = await tx.assessmentHandoff.count({
             where: { termId: batch.termId, studentId: { in: studentIds }, status: { in: ['SENT', 'EXCLUDED'] } },

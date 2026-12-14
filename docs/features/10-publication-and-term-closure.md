@@ -103,3 +103,7 @@ Tự mở lại CLOSED hoặc cập nhật trực tiếp publication cũ.
 
 Đợt khởi tạo tài liệu không thay đổi application code, schema hoặc dữ liệu và không tự thực hiện gợi ý sửa trong audit.
 
+
+## Bổ sung F10 theo [DEC-018](../DECISIONS.md#dec-018)
+
+Admin chỉ công bố toàn trường, lọc Khoa không thay phạm vi ghi. Thử hai Khoa lệch tiến độ, gửi facultyId, rồi công bố lặp khi đủ điều kiện. Nghiệm thu khi Web và API cùng áp dụng quy tắc. Xem [kiểm chứng và giới hạn](../TEST_PLAN.md#bl038-042).

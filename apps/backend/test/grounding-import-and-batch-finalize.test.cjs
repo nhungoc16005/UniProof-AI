@@ -207,7 +207,9 @@ describe('Phase 1: Căn cứ chấm điểm, Import Excel & Chốt phiếu hàng
           return { id: `job-${Math.random()}`, ...jobData };
         },
       },
+      assessmentDeadlineExtension: { findMany: async () => [] },
       appeal: {
+        findMany: async ({where}) => [...data.appeals.values()].filter(a => a.studentId === where.studentId && a.termId === where.termId && a.status === where.status),
         count: async ({ where }) => {
           return [...data.appeals.values()].filter(a => a.studentId === where.studentId && a.termId === where.termId && a.status === where.status).length;
         },
@@ -229,7 +231,7 @@ describe('Phase 1: Căn cứ chấm điểm, Import Excel & Chốt phiếu hàng
         findUniqueOrThrow: async ({ where }) => {
           const b = data.importBatches.get(where.id);
           if (!b) throw new Error('Batch not found');
-          return b;
+          return { importedBy: {role: Role.STAFF}, ...b };
         },
         findMany: async ({ where }) => {
           return [...data.importBatches.values()].filter(b => {
@@ -381,7 +383,7 @@ describe('Phase 1: Căn cứ chấm điểm, Import Excel & Chốt phiếu hàng
     data.users.set('sv-1', { id: 'sv-1', studentCode: '0102210001', fullName: 'Nguyễn Văn Zero', role: 'STUDENT', class: { facultyId: 'fac-cntt' } });
     data.handoffs.set('sv-1:term-1', { studentId: 'sv-1', termId: 'term-1', facultyId: 'fac-cntt', status: 'WORKING' });
 
-    const mockWorkflow = { scope: async () => {} };
+    const mockWorkflow = { scope: async () => {}, assertReviewWindow: async () => {} };
     const mockActivities = {};
     const service = new GroundingImportService(prisma, mockWorkflow, mockActivities);
 
@@ -421,7 +423,7 @@ describe('Phase 1: Căn cứ chấm điểm, Import Excel & Chốt phiếu hàng
     data.users.set('sv-1', { id: 'sv-1', studentCode: '102210001', fullName: 'Trần Văn A', role: 'STUDENT', class: { facultyId: 'fac-cntt' } });
     data.handoffs.set('sv-1:term-1', { studentId: 'sv-1', termId: 'term-1', facultyId: 'fac-cntt', status: 'WORKING' });
 
-    const service = new GroundingImportService(prisma, {}, {});
+    const service = new GroundingImportService(prisma, {assertReviewWindow: async () => {}}, {});
 
     // Row có examBans là chuỗi thay vì số không âm
     const preview = await service.preview(
@@ -460,7 +462,7 @@ describe('Phase 1: Căn cứ chấm điểm, Import Excel & Chốt phiếu hàng
     data.users.set('sv-ck', { id: 'sv-ck', studentCode: '103210001', fullName: 'Lê Cơ Khí', role: 'STUDENT', class: { facultyId: 'fac-ck' } });
     data.handoffs.set('sv-ck:term-1', { studentId: 'sv-ck', termId: 'term-1', facultyId: 'fac-ck', status: 'WORKING' });
 
-    const service = new GroundingImportService(prisma, {}, {});
+    const service = new GroundingImportService(prisma, {assertReviewWindow: async () => {}}, {});
 
     // Cán bộ Khoa CNTT (fac-cntt) preview sinh viên Khoa Cơ khí
     const preview = await service.preview(
@@ -490,7 +492,7 @@ describe('Phase 1: Căn cứ chấm điểm, Import Excel & Chốt phiếu hàng
     data.users.set('sv-1', { id: 'sv-1', studentCode: '102210001', fullName: 'Nguyễn Văn A', role: 'STUDENT', class: { facultyId: 'fac-cntt' } });
     data.handoffs.set('sv-1:term-1', { studentId: 'sv-1', termId: 'term-1', facultyId: 'fac-cntt', status: 'WORKING' });
 
-    const service = new GroundingImportService(prisma, {}, {});
+    const service = new GroundingImportService(prisma, {assertReviewWindow: async () => {}}, {});
 
     const preview = await service.preview(
       { id: 'staff-1', role: Role.STAFF, facultyId: 'fac-cntt' },
@@ -523,7 +525,7 @@ describe('Phase 1: Căn cứ chấm điểm, Import Excel & Chốt phiếu hàng
     data.users.set('sv-1', { id: 'sv-1', studentCode: '102210001', fullName: 'Nguyễn Văn A', role: 'STUDENT', class: { facultyId: 'fac-cntt' } });
     data.handoffs.set('sv-1:term-1', { studentId: 'sv-1', termId: 'term-1', facultyId: 'fac-cntt', status: 'WORKING' });
 
-    const service = new GroundingImportService(prisma, {}, {});
+    const service = new GroundingImportService(prisma, {assertReviewWindow: async () => {}}, {});
 
     await service.preview(
       { id: 'staff-1', role: Role.STAFF, facultyId: 'fac-cntt' },
@@ -553,7 +555,7 @@ describe('Phase 1: Căn cứ chấm điểm, Import Excel & Chốt phiếu hàng
     data.handoffs.set('sv-1:term-1', { studentId: 'sv-1', termId: 'term-1', facultyId: 'fac-cntt', status: 'WORKING' });
 
     const mockAssessments = { syncStudentGrounding: async () => {} };
-    const service = new GroundingImportService(prisma, {}, {}, mockAssessments);
+    const service = new GroundingImportService(prisma, {assertReviewWindow: async () => {}}, {}, mockAssessments);
 
     const firstRun = await service.confirm(
       { id: 'staff-1', role: Role.STAFF, facultyId: 'fac-cntt' },
@@ -656,7 +658,7 @@ describe('Phase 1: Căn cứ chấm điểm, Import Excel & Chốt phiếu hàng
     data.handoffs.set('sv-1:term-1', { studentId: 'sv-1', termId: 'term-1', facultyId: 'fac-cntt', status: 'WORKING' });
 
     const assessmentsService = new AssessmentsService(prisma, {}, {});
-    const groundingImportService = new GroundingImportService(prisma, {}, {}, assessmentsService);
+    const groundingImportService = new GroundingImportService(prisma, {assertReviewWindow: async () => {}}, {}, assessmentsService);
 
     // Confirm import dữ liệu: cấm thi 0, nhắc nhở 1 lần -> Điểm đề xuất = 6 - 1 = 5 điểm
     await groundingImportService.confirm(
@@ -977,7 +979,7 @@ describe('Phase 1: Căn cứ chấm điểm, Import Excel & Chốt phiếu hàng
     });
 
     const assessmentsService = new AssessmentsService(prisma, {}, {});
-    const groundingImportService = new GroundingImportService(prisma, {}, {}, assessmentsService);
+    const groundingImportService = new GroundingImportService(prisma, {assertReviewWindow: async () => {}}, {}, assessmentsService);
 
     const revokeRes = await groundingImportService.revokeBatch(
       { id: 'staff-1', role: Role.STAFF, facultyId: 'fac-cntt' },
@@ -1019,7 +1021,7 @@ describe('Phase 1: Căn cứ chấm điểm, Import Excel & Chốt phiếu hàng
     });
     data.handoffs.set('sv-1:term-1', { studentId: 'sv-1', termId: 'term-1', facultyId: 'fac-cntt', status: 'WORKING', student: { studentCode: '102210001', fullName: 'Nguyễn Văn A' } });
 
-    const groundingImportService = new GroundingImportService(prisma, {}, {}, {});
+    const groundingImportService = new GroundingImportService(prisma, {assertReviewWindow: async () => {}}, {}, {});
 
     await assert.rejects(
       async () => {
@@ -1056,7 +1058,7 @@ describe('Phase 1: Căn cứ chấm điểm, Import Excel & Chốt phiếu hàng
       student: { studentCode: '102210001', fullName: 'Nguyễn Văn A' },
     });
 
-    const groundingImportService = new GroundingImportService(prisma, {}, {}, {});
+    const groundingImportService = new GroundingImportService(prisma, {assertReviewWindow: async () => {}}, {}, {});
 
     await assert.rejects(
       async () => {
@@ -1270,6 +1272,7 @@ describe('Phase 1: Căn cứ chấm điểm, Import Excel & Chốt phiếu hàng
     data.handoffs.set('sv-3:term-1', { id: 'h-3', studentId: 'sv-3', termId: 'term-1', facultyId: 'fac-cntt', status: 'WORKING' });
 
     const mockWorkflow = {
+      assertReviewWindow: async () => {},
       lock: async () => data.terms.get('term-1'),
     };
     const mockAssessments = {
@@ -1369,7 +1372,7 @@ describe('Phase 1: Căn cứ chấm điểm, Import Excel & Chốt phiếu hàng
       status: 'CONFIRMED',
     });
 
-    const groundingService = new GroundingImportService(prisma, {}, {}, {});
+    const groundingService = new GroundingImportService(prisma, {assertReviewWindow: async () => {}}, {}, {});
     const actor = { id: 'staff-cntt', role: Role.STAFF, facultyId: 'fac-cntt' };
 
     const revokeRes = await groundingService.revokeBatch(actor, 'batch-act-1', {

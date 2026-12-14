@@ -1,3 +1,4 @@
+import { appealBlocker, supplementLimit } from '../evaluation-workflow/evaluation-policy';
 import { Injectable, NotFoundException, BadRequestException, ForbiddenException, ServiceUnavailableException } from '@nestjs/common';
 import { PrismaService } from '../common/prisma/prisma.service';
 import { getAiMode } from './ai-mode';
@@ -151,9 +152,19 @@ export class EvidenceService {
     ]);
 
     const aiMode = getAiMode();
+    const deadlines = new Map<string, Promise<Date>>();
+    const reviewLimit = (student: string, period: string) => {
+      const key = student + ':' + period;
+      if (!deadlines.has(key)) deadlines.set(key,
+        this.workflow.effectiveReviewOrAppeal(student, period, 'REVIEW').then(window => window.deadline));
+      return deadlines.get(key)!;
+    };
     return {
       items: await Promise.all(items.map(async (item) => {
-        const signed = await this.withSignedFiles(item);
+        const open = item.status === 'NEEDS_SUPPLEMENT' && item.supplementRequests.find(r => !r.resolvedAt);
+        const supplementDeadline = open ? supplementLimit(
+          await reviewLimit(item.studentId, item.termId), open.deadline) : null;
+        const signed = { ...await this.withSignedFiles(item), supplementDeadline };
         return aiMode === 'ASSIST' ? { ...signed, aiMode } : { ...signed, aiMode, ocrResults: [], aiSuggestions: [], aiProcessingJobs: [] };
       })),
       total,
@@ -227,13 +238,26 @@ export class EvidenceService {
       ? { ...evidence, activity: { ...evidence.activity, participants: activityParticipants } }
       : evidence;
     const canReview = user.role === Role.STAFF && ['ACTIVE', 'REVIEWING'].includes(evidence.term.status) && !['DRAFT', 'WITHDRAWN', 'APPROVED', 'REJECTED'].includes(evidence.status) && !['SENT', 'EXCLUDED'].includes(handoff?.status ?? '') && (!evidence.term.workflowEnabled || !!handoff && submitted > 0);
+    const { studentId, termId, criterionAssessmentId } = evidence;
+    const studentView = user.role === Role.STUDENT && user.id === studentId;
+    const appealReason = studentView ? appealBlocker(evidence.term.status,
+      (await this.workflow.effectiveReviewOrAppeal(studentId, termId, 'APPEAL')).deadline,
+      (await this.workflow.publication(studentId, termId))?.snapshot, criterionAssessmentId,
+      !!criterionAssessmentId && !!await this.prisma.appeal.count({ where: { studentId, termId, criterionAssessmentId, status: 'PENDING' } })) : null;
+    const reviewDeadline = (await this.workflow.effectiveReviewOrAppeal(studentId, termId, 'REVIEW')).deadline;
+    const open = evidence.status === 'NEEDS_SUPPLEMENT' && evidence.supplementRequests.find(r => !r.resolvedAt);
+    const supplementDeadline = open ? supplementLimit(reviewDeadline, open.deadline) : null;
+    const canSupplement = studentView && !!supplementDeadline && new Date() <= supplementDeadline
+      && ['ACTIVE','REVIEWING'].includes(evidence.term.status) && !['SENT','EXCLUDED'].includes(handoff?.status ?? '');
+    const window = user.role === Role.STAFF ? (await this.workflow.reviewWindows(this.prisma, termId, [studentId])).get(studentId) : null;
+    const permissions = { canReview: canReview && !window?.reason, reviewReason: window?.reason, canSupplement, reviewDeadline, canAppeal: studentView && !appealReason, appealReason };
     const signed = await this.withSignedFiles(evidenceWithParticipants);
     const latestRun = evidence.aiProcessingJobs?.[0]?.pipelineRuns?.[0];
     const currentRubric = evidence.criterionAssessment?.criterion?.rubricVersionId;
     const aiIsCurrent = latestRun?.status === 'COMPLETED' && latestRun.inputVersion === evidence.version && latestRun.rubricVersionId === currentRubric;
     const aiMode = getAiMode();
-    if (aiMode !== 'ASSIST') return { ...signed, permissions: { canReview }, aiMode, aiSuggestions: [], ocrResults: [], aiProcessingJobs: [], aiAnalysisStatus: 'NOT_STARTED' };
-    return { ...signed, permissions: { canReview }, aiMode, aiSuggestions: aiIsCurrent ? signed.aiSuggestions : [], aiAnalysisStatus: latestRun && !aiIsCurrent && latestRun.status === 'COMPLETED' ? 'STALE' : latestRun?.status ?? 'NOT_STARTED' };
+    if (aiMode !== 'ASSIST') return { ...signed, supplementDeadline, permissions, aiMode, aiSuggestions: [], ocrResults: [], aiProcessingJobs: [], aiAnalysisStatus: 'NOT_STARTED' };
+    return { ...signed, supplementDeadline, permissions, aiMode, aiSuggestions: aiIsCurrent ? signed.aiSuggestions : [], aiAnalysisStatus: latestRun && !aiIsCurrent && latestRun.status === 'COMPLETED' ? 'STALE' : latestRun?.status ?? 'NOT_STARTED' };
   }
 
   private async withSignedFiles<T extends { files?: Array<{ fileUrl: string; signedUrlAvailable?: boolean }> }>(value: T): Promise<T> {
@@ -384,6 +408,7 @@ export class EvidenceService {
     if (evidence.status !== EvidenceStatus.DRAFT) throw new BadRequestException('Chỉ có thể chạy thử AI trên minh chứng nháp');
     if (!evidence.criterionAssessment?.criterion) throw new BadRequestException('Minh chứng cần được gắn với một tiêu chí trước khi chạy thử AI');
     if (!evidence.files.length) throw new BadRequestException('Hãy tải ít nhất một tệp minh chứng trước khi chạy thử AI');
+    this.assertNotSupplement(evidence.status);
     await this.prisma.$transaction(tx => this.workflow.assertStudentEditable(tx, studentId, evidence.termId));
 
     const pipelineUrl = process.env.AI_PIPELINE_URL;
@@ -710,7 +735,8 @@ export class EvidenceService {
       const current = await tx.evidence.findUniqueOrThrow({ where: { id } });
       const request = await tx.supplementRequest.findFirst({ where: { evidenceId: id, resolvedAt: null }, orderBy: { createdAt: 'desc' } });
       const handoff = await tx.assessmentHandoff.findUnique({ where: { studentId_termId: { studentId, termId: evidence.termId } } });
-      if (!['ACTIVE', 'REVIEWING'].includes(term.status) || current.status !== 'NEEDS_SUPPLEMENT' || !request || new Date() > (request.deadline ?? term.reviewDeadline) || ['SENT', 'EXCLUDED'].includes(handoff?.status ?? '')) throw new BadRequestException('Hồ sơ không nhận bổ sung hoặc đã quá hạn');
+      const reviewDeadline = (await this.workflow.effectiveReviewOrAppeal(studentId, evidence.termId, 'REVIEW', tx)).deadline;
+      if (!['ACTIVE', 'REVIEWING'].includes(term.status) || current.status !== 'NEEDS_SUPPLEMENT' || !request || new Date() > supplementLimit(reviewDeadline, request.deadline) || ['SENT', 'EXCLUDED'].includes(handoff?.status ?? '')) throw new BadRequestException('Hồ sơ không nhận bổ sung hoặc đã quá hạn');
       return current;
     };
     await this.prisma.$transaction(validate);
@@ -753,9 +779,11 @@ export class EvidenceService {
     }
     await this.ensureEvidenceEditable(id, studentId);
 
-    return this.workflow.studentEdit(studentId, evidence.termId, tx => tx.evidence.update({
-      where: { id }, data: { status: EvidenceStatus.WITHDRAWN, version: { increment: 1 } },
-    }));
+    return this.workflow.studentEdit(studentId, evidence.termId, async tx => {
+      const current = await tx.evidence.findUniqueOrThrow({ where: { id } });
+      this.assertNotSupplement(current.status);
+      return tx.evidence.update({ where: { id }, data: { status: EvidenceStatus.WITHDRAWN, version: { increment: 1 } } });
+    });
   }
 
   async addFile(id: string, studentId: string, dto: UploadFileDto) {
@@ -770,6 +798,7 @@ export class EvidenceService {
       const currentEvidence = await tx.evidence.findUnique({ where: { id } });
       if (!currentEvidence) throw new NotFoundException('Không tìm thấy hồ sơ');
       if (currentEvidence.studentId !== studentId) throw new ForbiddenException('Không có quyền thao tác');
+      this.assertNotSupplement(currentEvidence.status);
       if (currentEvidence.status === EvidenceStatus.APPROVED) throw new BadRequestException('Hồ sơ đã được phê duyệt chính thức, không thể thêm tệp');
 
       return tx.evidenceFile.create({
@@ -945,6 +974,7 @@ export class EvidenceService {
       const currentEvidence = await tx.evidence.findUnique({ where: { id } });
       if (!currentEvidence) throw new NotFoundException('Không tìm thấy hồ sơ');
       if (currentEvidence.studentId !== user.id) throw new ForbiddenException('Không có quyền thao tác');
+      this.assertNotSupplement(currentEvidence.status);
       if (currentEvidence.status === EvidenceStatus.APPROVED) throw new BadRequestException('Hồ sơ đã được phê duyệt chính thức, không thể sửa');
 
       return tx.evidence.update({
@@ -965,9 +995,14 @@ export class EvidenceService {
     });
   }
 
+  private assertNotSupplement(status: EvidenceStatus) {
+    if (status === 'NEEDS_SUPPLEMENT') throw new BadRequestException('Vui lòng dùng chức năng bổ sung minh chứng');
+  }
+
   private async ensureEvidenceEditable(evidenceId: string, studentId: string) {
     const evidence = await this.prisma.evidence.findUniqueOrThrow({ where: { id: evidenceId } });
     if (evidence.studentId !== studentId) throw new ForbiddenException('Không sở hữu minh chứng');
+    this.assertNotSupplement(evidence.status);
     await this.prisma.$transaction(tx => this.workflow.assertStudentEditable(tx, studentId, evidence.termId));
   }
 
@@ -981,6 +1016,7 @@ export class EvidenceService {
       const currentEvidence = await tx.evidence.findUnique({ where: { id } });
       if (!currentEvidence) throw new NotFoundException('Không tìm thấy hồ sơ minh chứng');
       if (currentEvidence.studentId !== studentId) throw new ForbiddenException('Không có quyền thao tác');
+      this.assertNotSupplement(currentEvidence.status);
       if (currentEvidence.status === EvidenceStatus.APPROVED) throw new BadRequestException('Không thể xóa tệp minh chứng đã được duyệt');
 
       const file = await tx.evidenceFile.findFirst({ where: { id: fileId, evidenceId: id } });

@@ -7,3 +7,22 @@ export function sendBlockers(submitted: boolean, complete: boolean, pendingEvide
 export function sumCategory(maxScore: number, scores: Array<number | null | undefined>) {
   return Math.min(maxScore, scores.reduce<number>((sum, score) => sum + (score ?? 0), 0));
 }
+
+
+export function appealBlocker(status: string, deadline: Date, snapshot: unknown, assessmentId?: string | null, pending = false) {
+  if (!['ACTIVE', 'REVIEWING'].includes(status)) return 'Kỳ không nhận phúc khảo';
+  if (!snapshot) return 'Chưa công bố kết quả';
+  if (new Date() > deadline) return 'Đã hết hạn phúc khảo';
+  const data = snapshot as { categories?: { criteria?: { assessment?: { id: string; officialScore?: number } }[] }[] };
+  if (!assessmentId || !data.categories?.some(c => c.criteria?.some(i =>
+    i.assessment?.id === assessmentId && i.assessment.officialScore != null))) return 'Tiêu chí chưa có điểm công bố';
+  return pending ? 'Đang chờ Khoa giải quyết' : null;
+}
+
+export function studentWindowOpen(status: string, returned: boolean, deadline: Date) {
+  return (status === 'ACTIVE' || (returned && status === 'REVIEWING')) && new Date() <= deadline;
+}
+
+export function supplementLimit(review: Date, requested?: Date | null) {
+  return requested && requested < review ? requested : review;
+}

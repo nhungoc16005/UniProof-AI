@@ -2,6 +2,16 @@
 
 Mỗi công việc trong dự án thêm mục mới ở đầu với ngày, phạm vi, feature/bug/quyết định liên quan, thay đổi thực tế, kiểm tra đã chạy và giới hạn. Không ghi test dự kiến như đã Passed, không ghi credential hoặc dữ liệu sinh viên.
 
+## 2026-12-14 — Phần 1 · BL-038–042 · DEC-018
+
+- Đổi quyền công bố, form phúc khảo, hạn nộp lại và bổ sung, khóa chấm/gửi sau hạn. Cập nhật backend, Web, test, spec F03/05–11/15, hợp đồng, quy tắc, backlog và quyết định. Giữ nguyên schema, rubric và AI.
+- [Kiểm chứng](TEST_PLAN.md#bl038-042) đạt 81/81 test backend, 29/29 PostgreSQL và 20/21 Web. BL-029 tìm mục nhập ACTIVITY bị ẩn. Chưa kiểm trình duyệt thật. Kiến trúc hiện có được giữ nguyên.
+
+## 2026-12-14 — Rà soát luồng nộp, bàn giao, phúc khảo và hoạt động
+
+- [Kế hoạch ngày 15/12](RA_SOAT_NGHIEP_VU_2026-12-15.md) ghi BL-038–041 và đề xuất bố cục F08/F15. Đối chiếu tĩnh Web, API, Prisma và quy tắc F03–F11, kiểm liên kết và diff tài liệu. Chưa chạy ứng dụng hay test nghiệp vụ.
+- Chưa sửa tính năng hoặc quyết định chính sách nên giữ nguyên spec, API, rules và kế hoạch test hiện hành.
+
 ## 2026-12-12 — Phân cấp theo Lớp ở Tiếp nhận & Công bố, thêm Sơ đồ thống kê Admin
 
 - **Phạm vi:** [workflow.service.ts](../apps/backend/src/evaluation-workflow/workflow.service.ts), [EvaluationBoard.tsx](../apps/web/src/components/EvaluationBoard.tsx), [AdminCharts.tsx](../apps/web/src/components/admin/AdminCharts.tsx), [admin/Dashboard.tsx](../apps/web/src/pages/admin/Dashboard.tsx).

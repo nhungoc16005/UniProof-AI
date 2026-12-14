@@ -1,5 +1,11 @@
 # Sổ quy tắc nghiệp vụ
 
+## Cập nhật theo [DEC-018](DECISIONS.md#dec-018) · BL-038–042
+
+- R-06/07/11. Phiếu thường dùng SUBMISSION, phiếu trả SV dùng REVIEW kể cả khi SUBMISSION còn dài hơn. Được thao tác đúng thời điểm hạn, quá hạn thì khóa. Khi trả và nộp lại, giữ NEEDS_SUPPLEMENT. Từng minh chứng nhận bổ sung đến mốc sớm hơn giữa hạn riêng và REVIEW hiệu lực. Để trống hạn riêng thì theo REVIEW.
+- R-14–17/22. Chấm và gửi sau REVIEW chỉ dành cho hồ sơ mở lại đúng phiên bản theo DEC-018. Kiểm cả luồng ghi căn cứ, xác nhận điểm danh và chốt lô. Mọi khóa SENT, EXCLUDED, CLOSED tiếp tục có hiệu lực.
+- R-19/21. Công bố xét toàn trường. Quyền phúc khảo trong kỳ mở dựa trên tiêu chí có điểm tại bản công bố mới nhất của chính SV, hạn APPEAL và đơn chờ cùng tiêu chí. Điểm 0 vẫn là kết quả hợp lệ. Form không tự điền điểm AI.
+
 Đối chiếu 2026-11-15, baseline `93fb66c`. Mỗi R dưới đây là **Observed** từ code hoặc **Supported** khi có mô tả/form/điều kiện service cùng hỗ trợ; chưa phải chính sách được chủ nghiệp vụ ký mới. Gap audit là nơi hiện trạng vi phạm điều kiện hoặc hợp đồng. Chính sách chưa rõ ở [DECISIONS](DECISIONS.md), không được tự bổ sung.
 
 ## Quyền theo nghiệp vụ

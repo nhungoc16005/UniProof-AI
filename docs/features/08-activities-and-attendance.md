@@ -104,3 +104,7 @@ Cơ chế chống đếm trùng giữa nhiều nguồn cần xác nhận Q-01/Q-
 
 Đợt khởi tạo tài liệu không thay đổi application code, schema hoặc dữ liệu và không tự thực hiện gợi ý sửa trong audit.
 
+
+## Bổ sung F08 theo [DEC-018](../DECISIONS.md#dec-018)
+
+Khi xác nhận hoặc thu hồi điểm danh, kiểm quyền theo hạn chấm của từng SV. Thử lô chứa phiếu hết hạn. Nghiệm thu khi Web và API cùng áp dụng quy tắc. Xem [kiểm chứng và giới hạn](../TEST_PLAN.md#bl038-042).

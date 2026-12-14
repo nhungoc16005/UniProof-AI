@@ -109,3 +109,7 @@ OCR toàn diện và xác minh tổ chức tự động chưa được xác nh�
 
 Đợt khởi tạo tài liệu không thay đổi application code, schema hoặc dữ liệu và không tự thực hiện gợi ý sửa trong audit.
 
+
+## Bổ sung F06 theo [DEC-018](../DECISIONS.md#dec-018)
+
+Thẻ NEEDS_SUPPLEMENT hiện hạn riêng hiệu lực. Thử sửa tệp qua đường thông thường và bổ sung muộn khi phiếu vẫn còn hạn. Cả hai phải bị chặn. Nghiệm thu khi Web và API cùng áp dụng quy tắc. Xem [kiểm chứng và giới hạn](../TEST_PLAN.md#bl038-042).

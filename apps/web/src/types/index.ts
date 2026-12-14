@@ -314,6 +314,7 @@ export interface RubricPayload {
     canReview: boolean;
     canAppeal: boolean;
     canEdit?: boolean;
+    reviewWindow?: { deadline: string; reason: string | null; reopened: string | null };
     canSend?: boolean;
     sendBlockers?: string[];
     effectiveDeadlines?: {
@@ -765,7 +766,9 @@ export interface RegulationDocument {
 // Full Evidence object used across FE
 export interface Evidence {
   aiMode?: 'OFF' | 'SHADOW' | 'ASSIST';
-  permissions?: { canReview: boolean };
+  criterionAssessmentId?: string | null;
+  permissions?: { canReview: boolean; canAppeal?: boolean; appealReason?: string | null; canSupplement?: boolean; reviewDeadline?: string; reviewReason?: string | null };
+  supplementDeadline?: string | null;
   id: string;
   studentId: string;
   student?: User;

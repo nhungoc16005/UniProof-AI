@@ -338,7 +338,8 @@ export const EvidenceList: React.FC = () => {
 
                       <td className="py-4 px-4 text-right whitespace-nowrap">
                         <div className="inline-flex items-center justify-end gap-2">
-                          {item.status === 'NEEDS_SUPPLEMENT' && (
+                          {item.supplementDeadline && <span className="text-xs text-amber-800">Hạn bổ sung · {new Date(item.supplementDeadline).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})}</span>}
+                          {item.status === 'NEEDS_SUPPLEMENT' && item.supplementDeadline && new Date(item.supplementDeadline) >= new Date() && (
                             <Link
                               to={`/student/evidence/${item.id}/supplement`}
                               className="px-3 py-1.5 text-xs font-bold text-white bg-amber-600 hover:bg-amber-700 rounded-lg shadow-xs transition whitespace-nowrap shrink-0"

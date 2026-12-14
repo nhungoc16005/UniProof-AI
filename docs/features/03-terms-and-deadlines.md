@@ -108,3 +108,7 @@ Tự mở lại kỳ CLOSED và tự đưa sinh viên mới vào roster chưa đ
 
 Đợt khởi tạo tài liệu không thay đổi application code, schema hoặc dữ liệu và không tự thực hiện gợi ý sửa trong audit.
 
+
+## Bổ sung F03 theo [DEC-018](../DECISIONS.md#dec-018)
+
+Hạn cá nhân ưu tiên lớp snapshot và kỳ. Thử cấp rồi thu hồi REVIEW, so quyền UI và API trước và sau hạn. Nghiệm thu khi Web và API cùng áp dụng quy tắc. Xem [kiểm chứng và giới hạn](../TEST_PLAN.md#bl038-042).

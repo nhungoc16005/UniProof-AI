@@ -78,6 +78,7 @@ export const ReviewDetail: React.FC = () => {
     if (id) {
       setIsLoading(true);
       setLoadError('');
+      setDeadlineInput('');
       setClaimLockMessage('');
       apiClient.getEvidenceById(id).then((data) => {
         setEvidence(data);
@@ -134,6 +135,8 @@ export const ReviewDetail: React.FC = () => {
   }, [id, evidence?.aiProcessingJobs?.[0]?.status]);
 
   const canReview = evidence?.permissions?.canReview ?? false;
+  const canRequestSupplement = canReview && !!evidence?.permissions?.reviewDeadline
+    && Date.parse(evidence.permissions.reviewDeadline) > Date.now();
 
   // Global hotkeys for rapid review (A = Approve, S = Score adjust, B = Supplement, R = Reject, Esc = Cancel)
   useEffect(() => {
@@ -152,7 +155,7 @@ export const ReviewDetail: React.FC = () => {
         if (!evidence?.criterionAssessment?.criterion?.rubricVersionId) setActiveAction('SCORE_ADJUSTED');
       } else if (e.key === 'b' || e.key === 'B') {
         e.preventDefault();
-        setActiveAction('SUPPLEMENT_REQUESTED');
+        if (canRequestSupplement) setActiveAction('SUPPLEMENT_REQUESTED');
       } else if (e.key === 'r' || e.key === 'R') {
         e.preventDefault();
         setActiveAction('REJECTED');
@@ -212,7 +215,7 @@ export const ReviewDetail: React.FC = () => {
         reason: reasonInput || (decision === 'APPROVED' ? 'Đã đối chiếu khớp minh chứng hợp lệ.' : ''),
         rejectBasis: decision === 'REJECTED' ? rejectBasisInput : undefined,
         missingItem: decision === 'SUPPLEMENT_REQUESTED' ? missingItemInput : undefined,
-        supplementDeadline: decision === 'SUPPLEMENT_REQUESTED' ? deadlineInput : undefined,
+        supplementDeadline: decision === 'SUPPLEMENT_REQUESTED' && deadlineInput ? new Date(deadlineInput + '+07:00').toISOString() : undefined,
       });
 
       toast.success(`Đã hoàn tất xử lý hồ sơ: ${decision}`);
@@ -226,7 +229,7 @@ export const ReviewDetail: React.FC = () => {
 
   return (
     <div className="space-y-5 pb-28 relative">
-      {!canReview && <p className="rounded-xl bg-slate-100 p-3 text-sm text-slate-700">Hồ sơ chỉ được xem: đã có quyết định, chưa nộp hoặc phiếu/kỳ đã khóa.</p>}
+      {!canReview && <p className="rounded-xl bg-slate-100 p-3 text-sm text-slate-700">{evidence.permissions?.reviewReason || 'Hồ sơ đã có quyết định, chưa nộp hoặc đã khóa.'}</p>}
       {claimLockMessage && (
         <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
           {claimLockMessage}
@@ -659,7 +662,7 @@ export const ReviewDetail: React.FC = () => {
 
               <button
                 type="button"
-                disabled={!canReview || isSubmitting}
+                disabled={!canRequestSupplement || isSubmitting}
                 onClick={() => setActiveAction('SUPPLEMENT_REQUESTED')}
                 className={`py-2 px-2 text-xs font-bold rounded-xl border transition text-center ${
                   activeAction === 'SUPPLEMENT_REQUESTED'
@@ -811,13 +814,12 @@ export const ReviewDetail: React.FC = () => {
                   />
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="font-semibold text-amber-950">Hạn chót sinh viên phải nộp:</span>
+                  <span className="font-semibold text-amber-950">Hạn bổ sung (giờ Việt Nam). Để trống dùng hạn chấm {evidence.permissions?.reviewDeadline && new Date(evidence.permissions.reviewDeadline).toLocaleString('vi-VN', { timeZone:'Asia/Ho_Chi_Minh' })}</span>
                   <input
-                    type="date"
+                    type="datetime-local"
                     value={deadlineInput}
                     onChange={(e) => setDeadlineInput(e.target.value)}
                     className="p-1.5 border border-amber-300 rounded-xl bg-white font-semibold text-amber-900"
-                    required
                   />
                 </div>
                 <div>
@@ -833,7 +835,7 @@ export const ReviewDetail: React.FC = () => {
                 </div>
                 <button
                   type="button"
-                  disabled={!canReview || isSubmitting}
+                  disabled={!canRequestSupplement || isSubmitting}
                   onClick={() => handleDecisionSubmit('SUPPLEMENT_REQUESTED')}
                   className="w-full py-2.5 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl shadow-sm transition"
                 >
@@ -932,7 +934,7 @@ export const ReviewDetail: React.FC = () => {
           [S] Sửa điểm
         </button>}
         <button
-          disabled={!canReview || isSubmitting}
+          disabled={!canRequestSupplement || isSubmitting}
                 onClick={() => setActiveAction('SUPPLEMENT_REQUESTED')}
           className="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-full transition"
         >

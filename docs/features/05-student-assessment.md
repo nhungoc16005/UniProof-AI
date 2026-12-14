@@ -104,3 +104,7 @@ Tự động nộp thay sinh viên hoặc coi compile thành công là đạt ng
 
 Đợt khởi tạo tài liệu không thay đổi application code, schema hoặc dữ liệu và không tự thực hiện gợi ý sửa trong audit.
 
+
+## Bổ sung F05 theo [DEC-018](../DECISIONS.md#dec-018)
+
+Phiếu RETURNED hiển thị REVIEW cạnh nút nộp lại và trong hộp kiểm tra. Thử nộp lại khi còn yêu cầu bổ sung riêng. Nghiệm thu khi Web và API cùng áp dụng quy tắc. Xem [kiểm chứng và giới hạn](../TEST_PLAN.md#bl038-042).

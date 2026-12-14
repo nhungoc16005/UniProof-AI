@@ -30,6 +30,7 @@ export class ActivitiesService {
     if (!activity.termId) throw new BadRequestException('Hoạt động lịch sử chỉ được tra cứu');
     const term = await tx.term.findUniqueOrThrow({ where: { id: activity.termId } });
     if (!term.workflowEnabled) return;
+    await this.workflow.assertReviewWindow(tx, activity.termId, [studentId]);
     const handoff = await tx.assessmentHandoff.findUnique({ where: { studentId_termId: { studentId, termId: activity.termId } }, select: { status: true } });
     if (!handoff || !['WORKING', 'RETURNED'].includes(handoff.status)) throw new BadRequestException('Kết quả sinh viên đã bàn giao hoặc không còn được Khoa chỉnh sửa');
   }

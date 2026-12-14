@@ -1,3 +1,4 @@
+import { useSearchParams } from 'react-router-dom';
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { apiClient } from '../../lib/apiClient';
@@ -6,7 +7,11 @@ import { InsightPanel } from '../../components/shared/InsightPanel';
 import { MessageSquare, Send, Clock, CheckCircle2, XCircle, AlertCircle } from 'lucide-react';
 
 export const Appeals: React.FC = () => {
-  const { activeTerm } = useAuth();
+  const { activeTerm: current, terms } = useAuth();
+  const [params] = useSearchParams();
+  const activeTerm = terms.find(t => t.id === params.get('termId')) ?? current;
+  const requestId = React.useRef(0);
+  const initialId = params.get('termId') === activeTerm.id ? params.get('assessmentId') : null;
   const [items, setItems] = useState<any[]>([]);
   const [criteria, setCriteria] = useState<any[]>([]);
   const [canAppeal, setCanAppeal] = useState(false);
@@ -16,36 +21,49 @@ export const Appeals: React.FC = () => {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const load = async () => {
+  const load = async (preselect = false) => {
+    const token = ++requestId.current;
     setError('');
     try {
       const [appeals, payload] = await Promise.all([
         apiClient.getAppeals({ termId: activeTerm.id, pageSize: 100 }),
         apiClient.getMyAssessments(activeTerm.id),
       ]);
+      if (token !== requestId.current) return;
       setItems(appeals);
       setCanAppeal(!!payload.permissions?.canAppeal);
       setEffectiveAppealDeadline(payload.permissions?.effectiveDeadlines?.appeal?.deadline ?? null);
-      setCriteria(
-        payload.categories
+      const choices = payload.categories
           .flatMap((c) => c.criteria)
-          .filter((c) => c.assessment?.officialScore != null)
-      );
+          .filter((c) => c.assessment?.officialScore != null);
+      setCriteria(choices);
+      if (preselect) setSelected(choices.some(c => c.assessment?.id === initialId) ? initialId! : '');
     } catch (err: any) {
+      if (token !== requestId.current) return;
       setError(err.response?.data?.error?.message || 'Không tải được phúc khảo và kết quả công bố.');
     }
   };
 
   useEffect(() => {
-    void load();
-  }, [activeTerm.id]);
+    setItems([]);
+    setCriteria([]);
+    setEffectiveAppealDeadline(null);
+    setCanAppeal(false);
+    setSelected('');
+    setContent('');
+    void load(true);
+    return () => { requestId.current++; };
+  }, [activeTerm.id, initialId]);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (!canAppeal || !criteria.some(c => c.assessment.id === selected && !c.assessment.appealPending)) return;
+    const token = requestId.current;
     setBusy(true);
     setError('');
     try {
       await apiClient.createAppeal({ criterionAssessmentId: selected, content: content.trim() });
+      if (token !== requestId.current) return;
       setContent('');
       setSelected('');
       await load();
@@ -117,7 +135,8 @@ export const Appeals: React.FC = () => {
             >
               <option value="">Chọn tiêu chí đã công bố</option>
               {criteria.map((c) => (
-                <option key={c.id} value={c.assessment.id}>
+                <option key={c.id} value={c.assessment.id} disabled={c.assessment.appealPending}>
+                  {c.assessment.appealPending && 'Đang chờ xử lý · '}
                   Mục {c.code}. {c.name} · Điểm công bố: {c.assessment.officialScore}/{c.maxScore} đ
                 </option>
               ))}
@@ -141,7 +160,7 @@ export const Appeals: React.FC = () => {
           <div className="flex justify-end pt-2">
             <button
               type="submit"
-              disabled={busy || !selected || !content.trim()}
+              disabled={busy || !selected || !content.trim() || criteria.some(c => c.assessment.id === selected && c.assessment.appealPending)}
               className="inline-flex items-center gap-1.5 rounded-[6px] bg-[#1D6FC2] px-4 py-2 text-sm font-semibold text-white hover:bg-[#175A9E] disabled:opacity-40 disabled:pointer-events-none transition-colors"
             >
               <Send className="h-4 w-4" />

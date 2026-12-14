@@ -1310,3 +1310,43 @@ describe('BL-020: Lọc đối tượng gia hạn theo Roster kỳ, DTO Validati
     assert.equal(created.targetId, 's-1');
   });
 });
+
+describe('BL-038–042: quyền theo kỳ, hồ sơ và revision', () => {
+  const { appealBlocker, studentWindowOpen, supplementLimit } = require('../src/evaluation-workflow/evaluation-policy');
+  const past = new Date(0), future = new Date('2099-01-01T00:00:00Z');
+  const snapshot = { categories: [{ criteria: [{ assessment: { id:'a', officialScore:0 } }] }] };
+
+  test('CROSS-02/03: điểm 0 đã công bố vẫn phúc khảo được, chỉ REVIEWING chưa đủ', () => {
+    assert.equal(appealBlocker('ACTIVE', future, snapshot, 'a'), null);
+    assert.ok(appealBlocker('REVIEWING', future, null, 'a'));
+    assert.ok(appealBlocker('REVIEWING', future, snapshot, 'other'));
+    assert.ok(appealBlocker('ACTIVE', future, snapshot, 'a', true));
+    assert.ok(appealBlocker('CLOSED', future, snapshot, 'a'));
+    assert.ok(appealBlocker('ACTIVE', past, snapshot, 'a'));
+  });
+
+  test('CROSS-04/05: hai cửa sổ nộp độc lập', () => {
+    assert.equal(studentWindowOpen('REVIEWING', true, future), true);
+    assert.equal(studentWindowOpen('REVIEWING', false, future), false);
+    assert.equal(studentWindowOpen('ACTIVE', true, past), false);
+    assert.equal(supplementLimit(future, past), past);
+    assert.equal(supplementLimit(past, future), past);
+    assert.equal(supplementLimit(future, null), future);
+  });
+
+  test('CROSS-08: chỉ ngoại lệ đúng revision được chấm sau hạn, chốt lô vẫn khóa', async () => {
+    const db = {
+      term: {findUniqueOrThrow: async () => ({workflowEnabled:true, status:'REVIEWING',reviewDeadline:past})},
+      assessmentHandoff: {findMany: async () => [{studentId:'s',status:'RETURNED',revision:2,classId:'c'}]},
+      assessmentDeadlineExtension: {findMany: async () => []},
+      assessmentPublication: {findMany: async () => [1,2].map(revision => ({studentId:'s',revision}))},
+      appeal: {findMany: async () => [{studentId:'s',publicationRevision:1}]},
+      publicationCorrectionRequest: {findMany: async () => []},
+    };
+    const service = new WorkflowService(db, new DeadlineExtensionsService(db));
+    await assert.rejects(service.assertReviewWindow(db,'t',['s']), /hết hạn chấm/);
+    db.appeal.findMany = async () => [{studentId:'s',publicationRevision:2}];
+    await service.assertReviewWindow(db,'t',['s']);
+    await assert.rejects(service.assertReviewWindow(db,'t',['s'],false), /hết hạn chấm/);
+  });
+});

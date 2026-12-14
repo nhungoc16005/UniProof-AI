@@ -1,3 +1,4 @@
+import { supplementLimit } from '../evaluation-workflow/evaluation-policy';
 import { Injectable, NotFoundException, BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../common/prisma/prisma.service';
 import { WorkflowService } from '../evaluation-workflow/workflow.service';
@@ -214,14 +215,20 @@ export class ReviewsService {
         },
       });
 
+      await tx.supplementRequest.updateMany({ where: { evidenceId, resolvedAt: null }, data: { resolvedAt: new Date() } });
       // 2. Nếu yêu cầu bổ sung -> Tạo SupplementRequest
       if (dto.action === ReviewDecision.SUPPLEMENT_REQUESTED) {
+        const reviewLimit = (await this.workflow.effectiveReviewOrAppeal(evidence.studentId, evidence.termId, 'REVIEW', tx)).deadline;
+        const deadline = dto.supplementDeadline ? new Date(dto.supplementDeadline) : null;
+        if (supplementLimit(reviewLimit, deadline) <= new Date() || (deadline && deadline > reviewLimit)) {
+          throw new BadRequestException('Hạn bổ sung phải sau hiện tại và không vượt hạn chấm hiệu lực');
+        }
         await tx.supplementRequest.create({
           data: {
             evidenceId,
             reviewId: review.id,
             missingItem: dto.missingItem || dto.comment,
-            deadline: dto.supplementDeadline ? new Date(dto.supplementDeadline) : null,
+            deadline,
           },
         });
       }

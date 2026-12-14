@@ -1,5 +1,15 @@
 # Kế hoạch kiểm chứng EduPoint
 
+<a id="bl038-042"></a>
+
+## 14/12/2026 · BL-038–042
+
+- TypeScript backend và Web kiểm tra bằng tsc --noEmit. Backend chạy node --test cho deadline-and-closure, evidence-and-term-selection, grounding-import-and-batch-finalize, activity-and-roles-scoring, đạt 81/81.
+- PostgreSQL 17 pgvector trong container dùng một lần trên localhost, DB hậu tố _test. Nạp SQL theo thứ tự migration với search_path public. workflow.integration đạt 20/20, grounding-db.integration và submission-concurrency.integration đạt 9/9. Dữ liệu giả, phản hồi AI giả lập. Số liệu theo Node, có tính test cha. Chưa kiểm tra deploy Prisma.
+- Đã kiểm tra từ chối công bố riêng, công bố lặp, phúc khảo khi ACTIVE, trả phiếu kèm yêu cầu riêng, gia hạn và thu hồi, khóa gửi muộn, phúc khảo và hiệu chỉnh đúng revision. Test worker kỳ vọng INVALID cho fixture isDuplicate=true theo xử lý hiện tại.
+- Hai file Web deadline-dialog-and-access và score-report-and-evidence-list đạt 20/21. BL-039 kiểm payload và mở đúng tiêu chí. BL-029 tìm thẻ ACTIVITY bị lọc khỏi ImportGroundingData nên lỗi trước bước đổi hoạt động. Chưa chạy trình duyệt thực.
+- Còn kiểm tra giao diện ba vai trò, mốc đúng hạn theo giờ Việt Nam, hai cán bộ tranh cùng phiếu, thu hồi gia hạn đồng thời khi tải tệp, nộp đồng thời công bố và dữ liệu cũ có yêu cầu mở nhưng minh chứng đã về DRAFT. Chưa kiểm dịch vụ Storage hoặc AI thật.
+
 <a id="ai-score-review-20261212"></a>
 
 ## 2026-12-12 — Rà soát đường đi của điểm gợi ý

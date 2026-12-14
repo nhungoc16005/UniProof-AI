@@ -102,3 +102,7 @@ Số lần phúc khảo và phạm vi mở lại chưa có quyết định bổ 
 
 Đợt khởi tạo tài liệu không thay đổi application code, schema hoặc dữ liệu và không tự thực hiện gợi ý sửa trong audit.
 
+
+## Bổ sung F11 theo [DEC-018](../DECISIONS.md#dec-018)
+
+Chi tiết minh chứng dẫn tới form chung theo kỳ và tiêu chí. Thử điểm 0, đơn chờ, bản công bố khi ACTIVE và xác nhận payload không tự gửi điểm AI. Nghiệm thu khi Web và API cùng áp dụng quy tắc. Xem [kiểm chứng và giới hạn](../TEST_PLAN.md#bl038-042).
