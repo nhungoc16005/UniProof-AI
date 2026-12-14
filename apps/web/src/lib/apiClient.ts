@@ -666,13 +666,36 @@ export const apiClient = {
     return extractArray<Appeal>(res.data.data);
   },
 
-  async getAppealsPage(params?: { termId?: string; classId?: string; status?: string; page?: number; pageSize?: number }): Promise<{ items: Appeal[]; total: number }> {
+  async getAppealsPage(params?: { appealId?:string; q?:string; classCode?:string; termId?: string; classId?: string; status?: string; page?: number; pageSize?: number }): Promise<{ items: Appeal[]; total: number }> {
     const res = await http.get('/appeals', { params });
     const items = extractArray<Appeal>(res.data.data);
     return {
       items,
       total: Number(res.data.meta?.total ?? items.length),
     };
+  },
+
+  async appealHistory(termId:string):Promise<Appeal[]> {
+    const all=new Map<string,Appeal>();
+    for(let page=1;;page++){
+      const result=await apiClient.getAppealsPage({termId,page,pageSize:100});
+      for(const item of result.items) all.set(item.id,item);
+      if(page*100>=result.total || !result.items.length) return [...all.values()];
+    }
+  },
+
+  async remindAppeal(id:string):Promise<{count:number}> {
+    return (await http.post('/appeals/'+id+'/remind')).data.data;
+  },
+
+  async downloadAppealFile(id:string, file:{id:string; name:string}) {
+    const response = await http.get('/appeals/'+id+'/attachments/'+file.id, {responseType:'blob'});
+    const url = URL.createObjectURL(response.data);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = file.name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
   },
 
   async createAppeal(data: any): Promise<Appeal> {

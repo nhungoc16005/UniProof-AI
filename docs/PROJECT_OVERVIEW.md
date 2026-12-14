@@ -1,5 +1,9 @@
 # Kiến trúc và bản đồ nghiệp vụ EduPoint
 
+## Phúc khảo Phần 4
+
+[AppealsService](../apps/backend/src/appeals/appeals.service.ts) dùng khóa kỳ chung với WorkflowService. Tệp lưu riêng dạng bytea trong [AppealAttachment](../apps/backend/prisma/migrations/20261214000200_appeal_attachments/migration.sql), cùng giao dịch tạo đơn. Tệp nằm trong phạm vi backup PostgreSQL. Chỉ tải qua API xác thực, không có URL công khai. Tiến trình được suy ra từ đơn, mục, bàn giao và bản công bố.
+
 ## Quản lý hoạt động · Phần 3
 
 [Trang F08](features/08-activities-and-attendance.md) dùng chung cho Admin và Khoa. AttendanceImport chọn luồng GroundingImport hoặc Activities theo cấu hình kỳ. AttendanceList quản lý nháp, xác nhận và thu hồi. Phạm vi toàn trường dùng Activity.facultyId rỗng. [Migration](../apps/backend/prisma/migrations/20261214000100_school_activity_batches/migration.sql) cho phép ImportBatch.facultyId rỗng riêng với ACTIVITY. Cần áp dụng trước khi nhập lô toàn trường.

@@ -1,5 +1,14 @@
 # Quyết định và câu hỏi cần làm rõ
 
+<a id="dec-022"></a>
+## DEC-022 — Phúc khảo theo từng phiên bản · 14/12/2026
+
+Chủ dự án duyệt Phần 4, giải quyết [Q-07](#q-07) cho kỳ bật workflow. Một sinh viên chỉ gửi một lần cho một mục trong mỗi bản công bố, kể cả khi bị bác. Đơn theo minh chứng quy về mục liên kết. Bản công bố mới của chính sinh viên cho phép gửi lại khi còn hạn theo DEC-018.
+
+Ảnh và PDF là tệp riêng của đơn. Giữ nguyên hồ sơ gốc, không chạy AI. STAFF đúng Khoa quyết định kèm lý do. Chấp thuận chỉ cho chấm lại từng mục được duyệt. ADMIN theo dõi, nhắc Khoa và công bố lại. Chưa mở khiếu nại cấp hai.
+
+Không đóng kỳ khi còn đơn chờ, Khoa chưa gửi lại hoặc CTSV chưa công bố lại. Mỗi lần công bố chỉ thông báo cho sinh viên nhận phiên bản mới. Xem [F11](features/11-appeals-and-corrections.md) và [kiểm thử](TEST_PLAN.md#phase4).
+
 <a id="dec-020"></a>
 ## DEC-020 — Quyền quản lý hoạt động và nhập danh sách · 14/12/2026
 
@@ -139,12 +148,7 @@ Chưa có tiêu chuẩn xác định khi nào nguồn Excel đủ để xác nh�
 
 ### Q-07 — Phúc khảo lặp và phạm vi mở lại
 
-- **Trạng thái:** Open / Needs clarification.
-- **Cần xác nhận:** Cho bao nhiêu đơn theo criterion/evidence/revision? Sau ACCEPTED phải mở lại toàn phiếu hay phần được duyệt? Khi nào chặn đơn tiếp theo?
-- **Tác động:** R-21/R-22; F11.
-- **Vai trò cần trả lời:** CTSV/Khoa/chủ quy chế.
-- **Hiện trạng/căn cứ:** Service có điều kiện hiện tại nhưng thiếu quy định được xác nhận cho mọi chu kỳ; không báo mọi trường hợp chưa hạn chế là bug.
-- **Kết luận được duyệt:** Chưa có. Khi có, ghi người/vai trò xác nhận, ngày, quyết định và các R/F/AC/test phải cập nhật.
+Đã giải quyết theo [DEC-022](#dec-022). Áp dụng R-21/R-22 và F11.
 
 <a id="q-08"></a>
 

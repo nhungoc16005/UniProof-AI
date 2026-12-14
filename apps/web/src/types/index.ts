@@ -319,7 +319,7 @@ export interface RubricPayload {
     canEdit?: boolean;
     canFinalize?: boolean;
     canVerify?: boolean;
-    reviewWindow?: { submissionDeadline: string; finalizeReason: string | null; deadline: string; reason: string | null; reopened: string | null };
+    reviewWindow?: { appealCriteria?: string[]; submissionDeadline: string; finalizeReason: string | null; deadline: string; reason: string | null; reopened: string | null };
     requiresFeedback?: boolean;
     canSend?: boolean;
     sendBlockers?: string[];
@@ -713,6 +713,14 @@ export interface SupplementRequest {
 }
 
 export interface Appeal {
+  stage?: 'PENDING'|'REGRADING'|'GRADED'|'SENT'|'REPUBLISHED'|'REJECTED';
+  classCode?:string;
+  facultyName?:string;
+  publicationRevision?:number;
+  publishedScore?:number;
+  criterion?:Criterion;
+  attachments?:{id:string;name:string}[];
+  comparison?:{score:number;revision:number};
   id: string;
   evidenceId: string;
   studentId: string;

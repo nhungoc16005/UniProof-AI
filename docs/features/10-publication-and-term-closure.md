@@ -1,5 +1,9 @@
 # F10 — Công bố và chốt kỳ
 
+## Phần 4 · Kiểm tra liên quan đến phúc khảo
+
+Kiểm tra đóng kỳ sau hạn APPEAL ở cả ba trạng thái còn đơn chờ, đã mở lại chưa gửi, đã gửi lại chưa công bố. Cả ba đều phải bị chặn. Thử công bố lặp, chỉ sinh viên có bản mới được nhận thông báo. Xem [F11](11-appeals-and-corrections.md) và [kết quả](../TEST_PLAN.md#phase4).
+
 ## Phần 2 · 14/12/2026 · Tiêu chí nghiệm thu
 
 Trước công bố Admin có thể khôi phục không nộp về chưa nộp. Sau công bố chặn trả thông thường và khôi phục ghi nhận này. Kiểm trường hợp không có nháp.

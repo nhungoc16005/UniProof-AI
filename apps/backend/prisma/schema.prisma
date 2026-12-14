@@ -726,7 +726,19 @@ enum AppealStatus {
   REJECTED
 }
 
+model AppealAttachment {
+  id       String @id @default(uuid())
+  appealId String
+  appeal   Appeal @relation(fields: [appealId], references: [id], onDelete: Restrict)
+  name     String
+  mime     String
+  size     Int
+  bytes    Bytes
+  @@index([appealId])
+}
+
 model Appeal {
+  attachments AppealAttachment[]
   id             String       @id @default(uuid())
   evidenceId     String?
   evidence       Evidence?    @relation(fields: [evidenceId], references: [id], onDelete: Restrict)

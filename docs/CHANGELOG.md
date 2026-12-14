@@ -2,6 +2,12 @@
 
 Mỗi công việc trong dự án thêm mục mới ở đầu với ngày, phạm vi, feature/bug/quyết định liên quan, thay đổi thực tế, kiểm tra đã chạy và giới hạn. Không ghi test dự kiến như đã Passed, không ghi credential hoặc dữ liệu sinh viên.
 
+## 2026-12-14 — Phần 4 · BL-058–064 · DEC-022
+
+Đã triển khai một đơn mỗi mục và phiên bản, tệp riêng, quyền giải quyết của Khoa, giới hạn chấm lại, giám sát của Admin, lịch sử so sánh và thông báo. Kiểm tra ba chặn đóng kỳ sau hạn phúc khảo. Cập nhật F05–07, F09–11, F13–14, hợp đồng API, quy tắc và quyết định Q-07.
+
+Migration 20261214000200_appeal_attachments đã áp dụng trên _test và riêng edupoint_db sau sao lưu. Giữ nguyên hai migration AI/CLB đang chờ. [Hồi quy và nghiệm thu](TEST_PLAN.md#phase4) đạt 244/244 Backend, 38/38 Web, Chrome, TypeScript, build, Prisma. Chưa nghiệm thu tay trên edupoint_db.
+
 ## 2026-12-14 — Chốt kiểm thử Phần 3 · BL-051–057
 
 Cập nhật test BL-007, BL-026, BL-008 và BL-022, đồng bộ kịch bản Chrome với luồng Phần 1–3 và ổn định kiểm tra phân trang BL-020. Không thay đổi quy tắc, API hay mã ứng dụng trong lượt cập nhật test. [Hồi quy](TEST_PLAN.md#phase3-final) đạt 244/244 Backend, 38/38 Web, TypeScript và build cả hai ứng dụng. Chờ nghiệm thu tay trên edupoint_db.

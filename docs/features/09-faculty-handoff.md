@@ -1,5 +1,9 @@
 # F09 — Thẩm định và bàn giao Khoa
 
+## Phần 4 · Kiểm tra liên quan đến phúc khảo
+
+Phải chấm và gửi lại sau khi chấp thuận, kể cả khi điểm không đổi. Chặn gửi nếu còn đơn chờ. Cho xử lý phúc khảo theo bản đã công bố gần nhất sau hạn REVIEW, không mở chốt lô. Xem [F11](11-appeals-and-corrections.md) và [kết quả](../TEST_PLAN.md#phase4).
+
 ## Phần 3 · Tiêu chí nghiệm thu F09
 
 Kiểm tra không thể mở mục khi đã gửi CTSV. Sau khi mở mục hợp lệ phải xác minh và chốt lại trước bàn giao.

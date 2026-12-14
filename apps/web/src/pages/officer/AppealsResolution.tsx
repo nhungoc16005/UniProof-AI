@@ -4,13 +4,26 @@ import { useAuth } from '../../context/AuthContext';
 import { apiClient } from '../../lib/apiClient';
 import { PageHeader } from '../../components/shared/PageHeader';
 import { StatusBadge } from '../../components/ui/StatusBadge';
-import { RefreshCw, ChevronLeft, ChevronRight, MessageSquare, ArrowRight, User, X, Check, Ban } from 'lucide-react';
+import {
+  RefreshCw,
+  ChevronLeft,
+  ChevronRight,
+  MessageSquare,
+  ArrowRight,
+  User,
+  X,
+  Check,
+  Ban,
+} from 'lucide-react';
 
 export const AppealsResolution: React.FC = () => {
   const { activeTerm } = useAuth();
   const [params, setParams] = useSearchParams();
   const termId = params.get('termId') || activeTerm.id;
   const status = params.get('status') ?? 'PENDING';
+  const q = params.get('q') || '';
+  const classCode = params.get('classCode') || '';
+  const [nextLink, setNextLink] = useState('');
   const classId = params.get('classId') || '';
   const returnTo = params.get('returnTo');
   const safeReturnTo = returnTo?.startsWith('/officer/evaluations?') ? returnTo : '';
@@ -23,6 +36,8 @@ export const AppealsResolution: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const requestId = useRef(0);
+  const linkedId = params.get('appealId');
+  const lastLinked = useRef(linkedId);
 
   const load = async () => {
     const generation = ++requestId.current;
@@ -31,6 +46,8 @@ export const AppealsResolution: React.FC = () => {
     try {
       const response = await apiClient.getAppealsPage({
         termId,
+        q,
+        classCode,
         classId: classId || undefined,
         status: status || undefined,
         page,
@@ -38,10 +55,22 @@ export const AppealsResolution: React.FC = () => {
       });
       if (generation !== requestId.current) return;
       setItems(response.items);
-      const linkedAppeal = response.items.find(item => item.id === params.get('appealId'));
-      if (linkedAppeal) {
-        setOpened(linkedAppeal);
-        setParams(current => { const next = new URLSearchParams(current); next.delete('appealId'); return next; }, { replace: true });
+      const appealId = params.get('appealId');
+      if (appealId) {
+        const linked =
+          response.items.find((item) => item.id === appealId) ??
+          (await apiClient.getAppealsPage({ termId, appealId, pageSize: 1 })).items[0];
+        if (generation !== requestId.current) return;
+        if (linked) setOpened(linked);
+        else setError('Không tìm thấy đơn trong phạm vi được xem.');
+        setParams(
+          (current) => {
+            const next = new URLSearchParams(current);
+            next.delete('appealId');
+            return next;
+          },
+          { replace: true },
+        );
       }
       setTotal(response.total);
     } catch (err: any) {
@@ -53,30 +82,52 @@ export const AppealsResolution: React.FC = () => {
   };
 
   useEffect(() => {
+    setOpened(null);
+    setReason('');
+    setItems([]);
+    setNextLink('');
     void load();
     return () => {
       requestId.current++;
     };
-  }, [termId, status, page, classId]);
+  }, [termId, status, page, classId, q, classCode]);
 
-  const setFilter = (key: string, value: string) => setParams(current => {
-    const next = new URLSearchParams(current);
-    next.set('termId', termId);
-    value ? next.set(key, value) : next.delete(key);
-    if (key !== 'page') next.delete('page');
-    return next;
-  });
+  useEffect(() => {
+    if (linkedId && lastLinked.current !== linkedId) void load();
+    lastLinked.current = linkedId;
+  }, [linkedId]);
+
+  const setFilter = (key: string, value: string) =>
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      next.set('termId', termId);
+      if (key === 'classCode') next.delete('classId');
+      value || key === 'status' ? next.set(key, value) : next.delete(key);
+      if (key !== 'page') next.delete('page');
+      return next;
+    });
 
   const resolve = async (decision: string) => {
+    const generation = requestId.current;
     setBusy(true);
     setError('');
     try {
       await apiClient.resolveAppeal(opened.id, { status: decision, resolutionNote: reason });
+      if (generation !== requestId.current) return;
+      if (decision === 'ACCEPTED' && opened.criterion)
+        setNextLink(
+          '/officer/students/' +
+            opened.studentId +
+            '/assessment?' +
+            new URLSearchParams({ termId, criterionId: opened.criterion.id }),
+        );
       setOpened(null);
       setReason('');
       await load();
     } catch (err: any) {
-      setError(err.response?.data?.error?.message || err.response?.data?.message || 'Không lưu được quyết định.');
+      setError(
+        err.response?.data?.error?.message || err.response?.data?.message || 'Không lưu được quyết định.',
+      );
     } finally {
       setBusy(false);
     }
@@ -95,8 +146,20 @@ export const AppealsResolution: React.FC = () => {
         }
       />
 
-      {safeReturnTo && <Link to={safeReturnTo} className="inline-flex items-center gap-1 text-sm font-semibold text-[#1D6FC2] hover:underline"><ChevronLeft className="h-4 w-4" /> Quay lại lớp đang xem</Link>}
+      {safeReturnTo && (
+        <Link
+          to={safeReturnTo}
+          className="inline-flex items-center gap-1 text-sm font-semibold text-[#1D6FC2] hover:underline"
+        >
+          <ChevronLeft className="h-4 w-4" /> Quay lại lớp đang xem
+        </Link>
+      )}
 
+      {nextLink && (
+        <Link className="block rounded-lg bg-emerald-50 p-3 font-semibold text-emerald-800" to={nextLink}>
+          Đã chấp thuận · Mở mục cần chấm lại →
+        </Link>
+      )}
       {/* Filter bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-white p-3.5 shadow-2xs">
         <div className="flex items-center gap-2.5">
@@ -114,17 +177,36 @@ export const AppealsResolution: React.FC = () => {
           </select>
         </div>
 
+        <input
+          className="rounded-lg border p-2 text-sm"
+          aria-label="Tìm sinh viên"
+          placeholder="Tên hoặc MSSV"
+          value={q}
+          onChange={(e) => setFilter('q', e.target.value)}
+        />
+        <input
+          className="rounded-lg border p-2 text-sm"
+          aria-label="Mã lớp"
+          placeholder="Mã lớp"
+          value={classCode}
+          onChange={(e) => setFilter('classCode', e.target.value)}
+        />
         <button
           onClick={() => void load()}
           className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC] transition-colors shadow-2xs"
         >
-          <RefreshCw className={`h-3.5 w-3.5 text-[#64748B] ${loading ? 'animate-spin text-[#1D6FC2]' : ''}`} />
+          <RefreshCw
+            className={`h-3.5 w-3.5 text-[#64748B] ${loading ? 'animate-spin text-[#1D6FC2]' : ''}`}
+          />
           Làm mới
         </button>
       </div>
 
       {error && (
-        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-xs sm:text-sm text-red-800">
+        <div
+          role="alert"
+          className="rounded-xl border border-red-200 bg-red-50 p-4 text-xs sm:text-sm text-red-800"
+        >
           {error}
         </div>
       )}
@@ -140,7 +222,9 @@ export const AppealsResolution: React.FC = () => {
           <div className="p-12 text-center">
             <MessageSquare className="mx-auto h-10 w-10 text-[#94A3B8] mb-2" />
             <p className="font-heading font-bold text-sm text-[#0F172A]">Không có đơn phúc khảo phù hợp</p>
-            <p className="text-xs text-[#64748B] mt-1">Các đơn phúc khảo từ sinh viên sẽ xuất hiện tại đây sau khi công bố kết quả</p>
+            <p className="text-xs text-[#64748B] mt-1">
+              Các đơn phúc khảo từ sinh viên sẽ xuất hiện tại đây sau khi công bố kết quả
+            </p>
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -164,19 +248,25 @@ export const AppealsResolution: React.FC = () => {
                         </div>
                         <div>
                           <p className="font-bold text-[#0F172A]">{a.student?.fullName || '—'}</p>
-                          <p className="text-xs text-[#64748B] font-mono">{a.student?.studentCode}</p>
+                          <p className="text-xs text-[#64748B] font-mono">
+                            {a.student?.studentCode} · {a.classCode}
+                          </p>
                         </div>
                       </div>
                     </td>
                     <td className="py-3.5 px-4">
                       <p className="font-bold text-[#0F172A]">
-                        {a.criterion ? `Mục ${a.criterion.code}. ${a.criterion.name}` : a.evidence?.declaredActivityName || 'Đơn phúc khảo'}
+                        {a.criterion
+                          ? `Mục ${a.criterion.code}. ${a.criterion.name}`
+                          : a.evidence?.declaredActivityName || 'Đơn phúc khảo'}
                       </p>
                       <p className="text-xs text-[#64748B] mt-0.5 line-clamp-1">{a.content}</p>
                     </td>
                     <td className="py-3.5 px-4">
                       <div className="font-heading font-extrabold text-[#0F172A] tabular-nums">
-                        {a.publishedScore !== null && a.publishedScore !== undefined ? `${a.publishedScore} đ` : '—'}
+                        {a.publishedScore !== null && a.publishedScore !== undefined
+                          ? `${a.publishedScore} đ`
+                          : '—'}
                       </div>
                       {a.publicationRevision && (
                         <p className="text-xs text-[#64748B]">Đợt {a.publicationRevision}</p>
@@ -188,15 +278,15 @@ export const AppealsResolution: React.FC = () => {
                           a.status === 'ACCEPTED'
                             ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                             : a.status === 'REJECTED'
-                            ? 'bg-rose-50 text-rose-700 border-rose-200'
-                            : 'bg-amber-50 text-amber-700 border-amber-200'
+                              ? 'bg-rose-50 text-rose-700 border-rose-200'
+                              : 'bg-amber-50 text-amber-700 border-amber-200'
                         }`}
                       >
                         {a.status === 'ACCEPTED'
                           ? 'Đã chấp thuận'
                           : a.status === 'REJECTED'
-                          ? 'Đã bác'
-                          : 'Chờ xử lý'}
+                            ? 'Đã bác'
+                            : 'Chờ xử lý'}
                       </span>
                     </td>
                     <td className="py-3.5 px-4 text-right">
@@ -271,7 +361,8 @@ export const AppealsResolution: React.FC = () => {
                   Giải trình của {opened.student?.fullName}
                 </h2>
                 <p className="text-xs text-[#64748B] mt-0.5 font-mono">
-                  MSSV: {opened.student?.studentCode} {opened.criterion ? `· Tiêu chí ${opened.criterion.code}` : ''}
+                  MSSV: {opened.student?.studentCode}{' '}
+                  {opened.criterion ? `· Tiêu chí ${opened.criterion.code}` : ''}
                 </p>
               </div>
               <button
@@ -292,6 +383,46 @@ export const AppealsResolution: React.FC = () => {
                 </div>
               </div>
 
+              <div className="rounded-lg bg-blue-50 p-3 text-sm">
+                <strong>
+                  {opened.criterion?.name} · {opened.publishedScore ?? '—'} điểm · Bản{' '}
+                  {opened.publicationRevision}
+                </strong>
+                <p>
+                  Căn cứ khi công bố ·{' '}
+                  {opened.verificationNote || opened.publishedReason || 'Chưa có ghi chú'}
+                </p>
+                <Link
+                  className="text-blue-700 underline"
+                  to={
+                    '/officer/students/' +
+                    opened.studentId +
+                    '/assessment?' +
+                    new URLSearchParams({ termId, criterionId: opened.criterion?.id || '' })
+                  }
+                >
+                  Đối chiếu phiếu và minh chứng gốc
+                </Link>
+              </div>
+              {error && (
+                <div role="alert" className="text-red-700">
+                  {error}
+                </div>
+              )}
+              {opened.attachments?.map((file: { id: string; name: string }) => (
+                <button
+                  type="button"
+                  key={file.id}
+                  className="block text-sm text-blue-700 underline break-all"
+                  onClick={() =>
+                    apiClient
+                      .downloadAppealFile(opened.id, file)
+                      .catch(() => setError('Không tải được tệp đính kèm'))
+                  }
+                >
+                  Tải {file.name}
+                </button>
+              ))}
               {opened.resolutionNote && (
                 <div>
                   <label className="text-xs font-bold uppercase tracking-wider text-[#059669]">

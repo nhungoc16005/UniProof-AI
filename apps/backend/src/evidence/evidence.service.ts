@@ -240,10 +240,12 @@ export class EvidenceService {
     const canReview = user.role === Role.STAFF && ['ACTIVE', 'REVIEWING'].includes(evidence.term.status) && !['DRAFT', 'WITHDRAWN', 'APPROVED', 'REJECTED'].includes(evidence.status) && !['SENT', 'EXCLUDED'].includes(handoff?.status ?? '') && (!evidence.term.workflowEnabled || !!handoff && submitted > 0);
     const { studentId, termId, criterionAssessmentId } = evidence;
     const studentView = user.role === Role.STUDENT && user.id === studentId;
+    const published = studentView ? await this.workflow.publication(studentId, termId) : null;
     const appealReason = studentView ? appealBlocker(evidence.term.status,
       (await this.workflow.effectiveReviewOrAppeal(studentId, termId, 'APPEAL')).deadline,
-      (await this.workflow.publication(studentId, termId))?.snapshot, criterionAssessmentId,
-      !!criterionAssessmentId && !!await this.prisma.appeal.count({ where: { studentId, termId, criterionAssessmentId, status: 'PENDING' } })) : null;
+      published?.snapshot, criterionAssessmentId) || (published && criterionAssessmentId && await this.prisma.appeal.count({
+        where: { studentId, termId, criterionAssessmentId, publicationRevision: published.revision }
+      }) ? 'Đã gửi đơn cho lần công bố này' : null) : null;
     const reviewDeadline = (await this.workflow.effectiveReviewOrAppeal(studentId, termId, 'REVIEW')).deadline;
     const open = evidence.status === 'NEEDS_SUPPLEMENT' && evidence.supplementRequests.find(r => !r.resolvedAt);
     const supplementDeadline = open ? supplementLimit(reviewDeadline, open.deadline) : null;

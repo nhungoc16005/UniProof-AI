@@ -228,7 +228,7 @@ Workflow UI có 8 state suy diễn từ submission, handoff, pending evidence/ap
 - **Căn cứ:** WorkflowService.conditions/close + CriteriaService.reopenTerm; [nguồn](../apps/backend/src/evaluation-workflow/workflow.service.ts#L352).
 - **Tiền điều kiện/quyền:** ADMIN; REVIEWING; đủ publication mới nhất, không đơn PENDING, hết hạn phúc khảo theo chính sách.
 - **Hậu điều kiện và chuyển trạng thái:** Kỳ→CLOSED; thao tác ghi khóa; route reopen hiện luôn từ chối.
-- **Bất biến/ca biên/gap:** Implementation chỉ xét hạn appeal chung, bỏ gia hạn BL-006. Điều kiện UI không thay kiểm tra transaction.
+- **Bất biến/ca biên/gap:** Kiểm cả gia hạn hiệu lực. Trong giao dịch đóng kỳ, chặn đơn chờ, phiếu mở sau công bố chưa gửi lại và phiên bản mới chưa công bố.
 
 <a id="r-21"></a>
 
@@ -237,7 +237,7 @@ Workflow UI có 8 state suy diễn từ submission, handoff, pending evidence/ap
 - **Căn cứ:** AppealsService; [nguồn](../apps/backend/src/appeals/appeals.service.ts#L72).
 - **Tiền điều kiện/quyền:** Sinh viên sở hữu kết quả/tiêu chí/minh chứng trong kỳ; trong hạn APPEAL hiệu lực; STAFF đúng Khoa giải quyết.
 - **Hậu điều kiện và chuyển trạng thái:** PENDING→ACCEPTED/REJECTED có lý do; ACCEPTED mở lại đối tượng liên quan và cần Khoa chấm/gửi lại; REJECTED phục hồi trạng thái phù hợp.
-- **Bất biến/ca biên/gap:** ADMIN bị service từ chối resolve dù decorator có ADMIN; số lần/phạm vi mở lại cần Q-07.
+- **Bất biến/ca biên/gap:** Theo [DEC-022](DECISIONS.md#dec-022), một đơn mỗi mục và phiên bản của sinh viên. Đơn đã bác vẫn tính. Khoa chỉ mở đúng mục được chấp thuận. Tệp đơn không đổi minh chứng gốc và không tạo công việc AI. ADMIN chỉ giám sát, nhắc xử lý và công bố lại.
 
 <a id="r-22"></a>
 

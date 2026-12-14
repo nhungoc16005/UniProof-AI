@@ -8,14 +8,14 @@ Phiếu mở lại đúng phiên bản do phúc khảo hoặc hiệu chỉnh đ�
 
 | Thuộc tính | Giá trị |
 |---|---|
-| Phiên bản / đối chiếu | 1.0 / 2026-11-15, mã nguồn tại baseline `93fb66c` |
+| Phiên bản / đối chiếu | Phần 4 / 2026-12-14 |
 | Vai trò | STUDENT gửi; STAFF giải quyết; ADMIN điều phối hiệu chỉnh |
 | Trạng thái | Đã có implementation; còn gap trong audit, chưa nghiệm thu toàn bộ |
 | Quy tắc liên quan | [R-21](../BUSINESS_RULES.md#r-21), [R-22](../BUSINESS_RULES.md#r-22) |
 
 Nguồn: [appeals/appeals.service.ts](../../apps/backend/src/appeals/appeals.service.ts), [evaluation-workflow/workflow.service.ts](../../apps/backend/src/evaluation-workflow/workflow.service.ts); [routes Web](../../apps/web/src/routes.tsx), [API client](../../apps/web/src/lib/apiClient.ts).
 
-Gap: [BL-006](../BUSINESS_LOGIC_AUDIT.md#bl-006). Theo dõi trong [backlog](../BACKLOG.md); chưa áp dụng bản sửa.
+Quyết định [DEC-022](../DECISIONS.md#dec-022) và [hồi quy](../TEST_PLAN.md#phase4) cho BL-058–064. Chờ nghiệm thu tay.
 
 ## 1. Objective — Mục tiêu
 
@@ -31,13 +31,21 @@ Luồng: Appeals / AppealsResolution / ResultsReception → AppealsController, W
 
 - **F11-AC-01:** Đơn thuộc chủ sở hữu/kỳ và kết quả có thể phúc khảo.
 - **F11-AC-02:** Hạn phúc khảo dùng gia hạn sinh viên/lớp.
-- **F11-AC-03:** Chỉ Khoa có phạm vi giải quyết; decorator ADMIN không đồng nghĩa service cho phép.
+- **F11-AC-03:** Chỉ Khoa có phạm vi giải quyết; ADMIN chỉ giám sát, nhắc Khoa và công bố lại.
 - **F11-AC-04:** Chấp nhận mở lại phần cần xử lý, làm mất hiệu lực điểm cũ theo service.
 - **F11-AC-05:** Hiệu chỉnh giữ sourcePublication và tạo revision mới khi gửi/công bố lại.
+
+- **F11-AC-06** · Một đơn/mục/phiên bản của sinh viên. Sau khi bác, chỉ mở lại quyền khi có phiên bản mới và còn hạn.
+- **F11-AC-07** · Tối đa 3 tệp JPEG, PNG hoặc PDF, tổng không quá 8 MiB. Kiểm tra phần mở rộng, MIME, chữ ký đầu và cuối tệp, Base64 và kích thước. Tệp gắn riêng với đơn, tải qua kiểm tra quyền, không tạo job.
+- **F11-AC-08** · Chặn chốt kỳ trong cả ba giai đoạn chưa hoàn tất. Sau công bố chỉ thông báo cho người có phiên bản mới. Giữ lịch sử so sánh với phiên bản kế tiếp ngay cả khi có hiệu chỉnh sau này.
 
 Các tiêu chí có gap audit là điều kiện cần đạt khi sửa, không phải tuyên bố hành vi hiện tại đã đúng. Chính sách chưa rõ theo [DECISIONS](../DECISIONS.md).
 
 ## 4. UI/UX — Giao diện và tương tác
+
+Sinh viên xem điểm tự đánh giá và điểm công bố trước khi gửi. Khoa lọc lớp, MSSV hoặc tên, xem căn cứ, tệp và bắt buộc giải trình. Khi chấp thuận có liên kết chấm lại đúng mục. Admin vào Tiếp nhận & Công bố → Giám sát phúc khảo để xem theo Khoa, giai đoạn và danh sách chặn đóng kỳ.
+
+PENDING → REJECTED giữ nguyên điểm. PENDING → REGRADING → GRADED → SENT → REPUBLISHED cho luồng chấp thuận. Đây là giai đoạn hiển thị, trạng thái đơn trong DB vẫn là ACCEPTED suốt quá trình chấm lại. Chỉ hiển thị điểm mới khi công bố.
 
 Phúc khảo là menu riêng; tab đơn liên quan chỉ tải khi mở, đọc đủ các trang trong Khoa/kỳ rồi lọc sinh viên.
 
@@ -49,6 +57,7 @@ Các route sau đều có prefix `/api` (trừ pipeline ngoài hệ thống):
 
 - `GET/POST /appeals`
 - `POST /appeals/:id/resolve`
+- [Hợp đồng Phần 4](../API_CONTRACT.md#phase4) cho tệp, nhắc Khoa, chống trùng và xử lý phiên bản cũ.
 - `GET /evaluation-workflow/:termId/corrections`
 - `POST /evaluation-workflow/:termId/students/:studentId/correction` — body có reason; ADMIN yêu cầu hiệu chỉnh sau công bố.
 
@@ -88,11 +97,13 @@ Lỗi validation/nghiệp vụ phải hiển thị lý do từ server; 401 yêu 
 |---|---|---|---|
 | F11-TC-01 | Kiểm chứng: đơn thuộc chủ sở hữu/kỳ và kết quả có thể phúc khảo | F11-AC-01 | Planned |
 | F11-TC-02 | Kiểm chứng: hạn phúc khảo dùng gia hạn sinh viên/lớp | F11-AC-02 | Planned |
-| F11-TC-03 | Kiểm chứng: chỉ Khoa có phạm vi giải quyết; decorator ADMIN không đồng nghĩa service cho phép | F11-AC-03 | Planned |
+| F11-TC-03 | Kiểm chứng: chỉ Khoa có phạm vi giải quyết; ADMIN chỉ giám sát, nhắc Khoa và công bố lại | F11-AC-03 | Planned |
 | F11-TC-04 | Kiểm chứng: chấp nhận mở lại phần cần xử lý, làm mất hiệu lực điểm cũ theo service | F11-AC-04 | Planned |
 | F11-TC-05 | Kiểm chứng: hiệu chỉnh giữ sourcePublication và tạo revision mới khi gửi/công bố lại | F11-AC-05 | Planned |
 
 Bổ sung ca biên ở mục 7 và regression của từng BL liên quan; xem [TEST_PLAN](../TEST_PLAN.md) để chọn môi trường và bằng chứng. Không gán Passed nếu chưa chạy.
+
+**F11-TC-06–08** · Hai tab gửi đồng thời, hai cán bộ xử lý đồng thời, thử gửi lại sau bác, tải tệp sai quyền, chặn đóng kỳ sau hạn, kiểm tra không lặp thông báo và so sánh điểm 85 → 95 sau khi bản tiếp theo đã là 94. Xem [kết quả](../TEST_PLAN.md#phase4).
 
 ## 10. Definition of Done — Điều kiện hoàn thành
 
@@ -104,7 +115,7 @@ Bổ sung ca biên ở mục 7 và regression của từng BL liên quan; xem [T
 
 ## 11. Out of Scope — Ngoài phạm vi
 
-Số lần phúc khảo và phạm vi mở lại chưa có quyết định bổ sung; xem Q-07.
+Chưa triển khai khiếu nại cấp hai. Giới hạn và phạm vi đã chốt tại DEC-022.
 
 Đợt khởi tạo tài liệu không thay đổi application code, schema hoặc dữ liệu và không tự thực hiện gợi ý sửa trong audit.
 

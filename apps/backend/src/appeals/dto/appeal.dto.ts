@@ -1,8 +1,39 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsEnum, IsNotEmpty, IsNumber, IsOptional, IsString } from 'class-validator';
+import { Type } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  IsArray,
+  ValidateNested,
+  MaxLength,
+  IsInt,
+  Min,
+  IsEnum,
+  IsNotEmpty,
+  IsNumber,
+  IsOptional,
+  IsString,
+} from 'class-validator';
 import { AppealStatus } from '@prisma/client';
 
+class AppealFileDto {
+  @IsString() @MaxLength(180) name: string;
+  @IsString() @MaxLength(40) mime: string;
+  @IsString() @IsNotEmpty() base64: string;
+}
+
 export class CreateAppealDto {
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(3)
+  @ValidateNested({ each: true })
+  @Type(() => AppealFileDto)
+  attachments?: AppealFileDto[];
+
+  @ApiProperty({ description: 'Phiên bản kết quả sinh viên đang xem' })
+  @IsInt()
+  @Min(1)
+  publicationRevision: number;
+
   @ApiProperty({ description: 'ID Hồ sơ minh chứng cần khiếu nại' })
   @IsString()
   @IsOptional()

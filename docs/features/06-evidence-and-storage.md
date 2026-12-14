@@ -1,5 +1,9 @@
 # F06 — Minh chứng và lưu trữ tệp
 
+## Phần 4 · Kiểm tra liên quan đến phúc khảo
+
+Từ minh chứng đi đến đúng mục đã công bố. Khi đã gửi đơn cho mục này, hiển thị lý do khóa. Tệp đính kèm thuộc riêng đơn, không ghi đè EvidenceFile và không chạy pipeline. Thử tải chéo sinh viên và Khoa. Xem [F11](11-appeals-and-corrections.md) và [kết quả](../TEST_PLAN.md#phase4).
+
 ## Phần 2 · 14/12/2026 · Tiêu chí nghiệm thu
 
 Trả phiếu giữ yêu cầu bổ sung đang mở, bỏ khóa duyệt cũ. Bổ sung lúc phiếu đang được trả chuyển sang chờ người duyệt. Kiểm hạn riêng khi nộp lại.

@@ -1,5 +1,19 @@
 # Hợp đồng API EduPoint
 
+<a id="phase4"></a>
+## Phần 4 · Phúc khảo theo [DEC-022](DECISIONS.md#dec-022)
+
+| Route tương đối với /api | Quyền và hợp đồng |
+|---|---|
+| POST /appeals | STUDENT gửi publicationRevision, content và một trong criterionAssessmentId hoặc evidenceId liên kết mục. attachments tùy chọn là mảng {name, mime, base64} không có tiền tố Data URL. Một lần/mục/bản công bố. |
+| GET /appeals | Phạm vi cá nhân, Khoa snapshot hoặc toàn trường. Lọc termId, status, appealId, q, classId và classCode cho Khoa. pageSize từ 1 đến 100. Trả data, meta phân trang, stage, publishedScore, comparison và metadata tệp. |
+| GET /appeals/:id/attachments/:fileId | Chủ đơn, STAFF đúng Khoa hoặc ADMIN. Trả dữ liệu nhị phân tải xuống, private no-store. Không trả bytes trong danh sách. |
+| POST /appeals/:id/resolve | Chỉ STAFF. status ACCEPTED hoặc REJECTED và resolutionNote bắt buộc. Không nhận điểm điều chỉnh. |
+| POST /appeals/:id/remind | Chỉ ADMIN với đơn PENDING. Trả count thông báo mới, chống gửi lặp cho cùng cán bộ. |
+| GET /assessments/me | publication.revision và assessment.appealFiled theo phiên bản. reviewWindow.appealCriteria trên phiếu Khoa giới hạn các mục được chấm. |
+
+400 nếu không đủ điều kiện, trùng hoặc sai định dạng. 403 sai quyền. 409 khi bản công bố đã đổi hoặc đơn vừa được giải quyết. Hồ sơ gốc được giữ nguyên. Xem [F11](features/11-appeals-and-corrections.md).
+
 <a id="phase3"></a>
 ## Phần 3 · [DEC-020](DECISIONS.md#dec-020) và [DEC-021](DECISIONS.md#dec-021)
 
@@ -148,7 +162,7 @@ Pipeline ngoài backend gọi `POST <AI_PIPELINE_URL>/evidence/process`, có th�
 - Route assessment `.../:criterionId/class` và term reopen hiện luôn từ chối theo service; tồn tại route không phải tính năng đã mở.
 - Kỳ mới được tạo UPCOMING; DTO có status không cho phép bỏ qua publish/activation.
 - CreateActivityDto.startDate bắt buộc theo validator/service dù một mô tả Swagger có thể gợi ý optional.
-- API khai báo ADMIN ở assessments/appeals không thay thế hạn chế STAFF trong service.
+- API giải quyết đơn chỉ cho STAFF theo DEC-022.
 - Normal draft upload chưa có MIME allowlist chặt như supplement; không mô tả cả hai giống nhau.
 - Nhược điểm hiện tại: [audit](BUSINESS_LOGIC_AUDIT.md). Không coi tài liệu hợp đồng là bản sửa code.
 
@@ -171,7 +185,7 @@ Body/Query/Param là tên tham số decorator và kiểu TS trực tiếp, khôn
 | DELETE | `/api/activities/:id` | ADMIN, STAFF | — | — | id: string | [apps/backend/src/activities/activities.controller.ts:94](../apps/backend/src/activities/activities.controller.ts#L94) |
 | GET | `/api/appeals` | JWT | — | status: AppealStatus; termId: string; page: number; pageSize: number | — | [apps/backend/src/appeals/appeals.controller.ts:18](../apps/backend/src/appeals/appeals.controller.ts#L18) |
 | POST | `/api/appeals` | STUDENT | *: CreateAppealDto | — | — | [apps/backend/src/appeals/appeals.controller.ts:30](../apps/backend/src/appeals/appeals.controller.ts#L30) |
-| POST | `/api/appeals/:id/resolve` | ADMIN, STAFF | *: ResolveAppealDto | — | id: string | [apps/backend/src/appeals/appeals.controller.ts:37](../apps/backend/src/appeals/appeals.controller.ts#L37) |
+| POST | `/api/appeals/:id/resolve` | STAFF | *: ResolveAppealDto | — | id: string | [apps/backend/src/appeals/appeals.controller.ts:37](../apps/backend/src/appeals/appeals.controller.ts#L37) |
 | GET | `/api/assessments/me` | STUDENT | — | termId: string | — | [apps/backend/src/assessments/assessments.controller.ts:53](../apps/backend/src/assessments/assessments.controller.ts#L53) |
 | GET | `/api/assessments/me/preflight` | STUDENT | — | termId: string | — | [apps/backend/src/assessments/assessments.controller.ts:59](../apps/backend/src/assessments/assessments.controller.ts#L59) |
 | PUT | `/api/assessments/me/:criterionId` | STUDENT | *: SelfAssessmentDto | termId: string | criterionId: string | [apps/backend/src/assessments/assessments.controller.ts:65](../apps/backend/src/assessments/assessments.controller.ts#L65) |
@@ -370,6 +384,8 @@ Nguồn: [apps/backend/src/appeals/dto/appeal.dto.ts:5](../apps/backend/src/appe
 
 | Trường | Kiểu TS | Optional TS | Validation khai báo |
 |---|---|---|---|
+| publicationRevision | `number` | Không | Số nguyên dương |
+| attachments | `AppealFileDto[]` | Có | Tối đa 3 tệp, tổng 8 MiB sau giải mã |
 | evidenceId | `string` | Có | @IsString() @IsOptional() @IsNotEmpty() |
 | criterionAssessmentId | `string` | Có | @IsOptional() @IsString() |
 | content | `string` | Không | @IsString() @IsNotEmpty() |

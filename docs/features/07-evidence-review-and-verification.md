@@ -1,5 +1,9 @@
 # F07 — Duyệt minh chứng và chốt tiêu chí
 
+## Phần 4 · Kiểm tra liên quan đến phúc khảo
+
+Khi có đơn được chấp thuận, chỉ xác minh và chốt riêng các mục nằm trong reviewWindow.appealCriteria. Các mục khác chỉ xem. Thử gọi trực tiếp API với mục ngoài danh sách và chốt cả phiếu. Xem [F11](11-appeals-and-corrections.md) và [kết quả](../TEST_PLAN.md#phase4).
+
 ## Phần 3 · Tiêu chí nghiệm thu F07
 
 STAFF phụ trách nhập lý do mở một mục FINALIZED trong hạn REVIEW trước bàn giao. Mục trở về NEEDS_VERIFICATION, xóa điểm chốt và gợi ý cũ. Kiểm tra mục khác không đổi, phiên bản cũ báo xung đột và thao tác sau công bố bị chặn.

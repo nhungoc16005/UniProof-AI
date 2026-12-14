@@ -29,10 +29,11 @@ export const roleNavigation: Record<string, NavigationItem[]> = {
     {
       label: 'Tiếp nhận & Công bố',
       path: '/admin/results',
-      matches: ['/admin/results', '/admin/reports', '/admin/evidence'],
+      matches: ['/admin/results', '/admin/reports', '/admin/evidence', '/admin/appeals'],
       tabs: [
         { label: 'Tiếp nhận & công bố', path: '/admin/results' },
         { label: 'Báo cáo kết quả', path: '/admin/reports' },
+        { label: 'Giám sát phúc khảo', path: '/admin/appeals' },
       ],
     },
     {

@@ -11,7 +11,7 @@ source = source.replace(marker, `
     await login(admin);
     await visit('/admin/results?termId='+term.id,'Tiếp nhận & công bố');
     assert.equal(await evaluate('document.querySelectorAll("aside nav > div > div.space-y-1 > *").length'),6);
-    assert.equal(await evaluate('document.querySelectorAll("aside nav .ml-4 a").length'),2);
+    assert.equal(await evaluate('document.querySelectorAll("aside nav .ml-4 a").length'),3);
     assert.ok(!await evaluate('document.querySelector("main").innerText.includes("Tiến độ theo Khoa")'));
     assert.ok(!await evaluate('Array.from(document.querySelectorAll("main button")).some(b=>b.textContent=== "Chốt kỳ")'));
     await evaluate('document.querySelector("aside nav .ml-4 a:nth-child(2)").click()');
@@ -23,6 +23,9 @@ source = source.replace(marker, `
     await wait(async()=>await evaluate('location.pathname === "/admin/reports"'));
     await send('Page.reload');
     await wait(async()=>await evaluate('document.querySelector("aside nav .ml-4 a.font-semibold")?.textContent.includes("Báo cáo kết quả")'));
+    await visit('/admin/appeals?termId='+term.id,'Giám sát phúc khảo');
+    await wait(async()=>await evaluate('document.querySelector("main").innerText.includes("Đã công bố lại")'));
+    assert.ok(!await evaluate('document.querySelector("main").innerText.includes("Bác đơn")'));
     await visit('/admin/criteria?termId='+term.id,'Bộ tiêu chí');
     assert.equal(await evaluate('document.querySelectorAll("aside nav .ml-4 a").length'),3);
     const blockedTerm = await prisma.term.create({ data: { code: 'NAV'+require('node:crypto').randomUUID(), name: 'Navigation close blocker', startDate: new Date(Date.now()-86400000), endDate: new Date(Date.now()+86400000), submissionDeadline: new Date(Date.now()-60000), reviewDeadline: new Date(Date.now()+3600000), appealDeadline: new Date(Date.now()+7200000), status: 'REVIEWING', workflowEnabled: true } });

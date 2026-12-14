@@ -275,9 +275,9 @@ export class AssessmentsService {
       orderBy:{confirmedAt:'desc'}
     });
     const publishedSnapshot = publication?.snapshot as any;
-    const pendingIds = new Set(publication && !staffView ? (await this.prisma.appeal.findMany({
-      where: { termId, studentId, status: 'PENDING' }, select: { criterionAssessmentId: true },
-    })).map(a => a.criterionAssessmentId) : []);
+    const applied = new Map(publication && !staffView ? (await this.prisma.appeal.findMany({
+      where: { termId, studentId, publicationRevision: publication.revision }, select: { criterionAssessmentId: true, status: true },
+    })).map(a => [a.criterionAssessmentId, a.status] as const) : []);
     const aiMode = getAiMode();
     const byCriterion = new Map(assessments.map((assessment) => [assessment.criterionId, aiMode === 'ASSIST' ? assessment : {
       ...assessment,
@@ -309,7 +309,7 @@ export class AssessmentsService {
             const { clubGroundingIds: _clubGroundingIds, ...studentAssessment } = live;
             if (!version.term?.workflowEnabled) return studentAssessment;
             const published = publishedSnapshot?.categories?.flatMap((c: any) => c.criteria).find((c: any) => c.id === criterion.id)?.assessment;
-            return { ...studentAssessment, appealPending: pendingIds.has(live.id), verifiedData: null, verificationNote: null, suggestionReason: null, officialScore: published?.officialScore ?? null, officialReason: published?.officialReason ?? null, status: published ? 'FINALIZED' : 'NEEDS_VERIFICATION', finalizedAt: published?.finalizedAt ?? null, finalReviewerId: null };
+            return { ...studentAssessment, appealPending: applied.get(live.id) === 'PENDING', appealFiled: applied.has(live.id), suggestedScore: applied.get(live.id) === 'ACCEPTED' ? (published?.suggestedScore ?? null) : studentAssessment.suggestedScore, verifiedData: null, verificationNote: null, suggestionReason: null, officialScore: published?.officialScore ?? null, officialReason: published?.officialReason ?? null, status: published ? 'FINALIZED' : 'NEEDS_VERIFICATION', finalizedAt: published?.finalizedAt ?? null, finalReviewerId: null };
           })(),
         })),
       })),
@@ -703,7 +703,7 @@ export class AssessmentsService {
     });
     await tx.auditLog.create({ data: { userId: staff.id, action: 'CRITERION_VERIFIED', entityType: 'CriterionAssessment', entityId: assessment.id, oldValue: null, newValue: { studentId, termId, criterionId, verifiedData: verifiedData as Prisma.InputJsonValue, suggestedScore: evaluation.suggestedScore, status: evaluation.status, note: body.note.trim() } } });
     return assessment;
-    });
+    }, 'review', criterionId);
   }
 
   async finalizeCriterion(
@@ -747,7 +747,7 @@ export class AssessmentsService {
       const result = await tx.criterionAssessment.findUniqueOrThrow({ where: { id: assessment.id }, include: { criterion: true } });
       await tx.auditLog.create({ data: { userId: staff.id, action: adjusted ? 'CRITERION_SCORE_ADJUSTED' : 'CRITERION_FINALIZED', entityType: 'CriterionAssessment', entityId: result.id, oldValue: { suggestedScore: assessment.suggestedScore, officialScore: assessment.officialScore }, newValue: { suggestedScore: assessment.suggestedScore, officialScore: finalScore, reason: result.officialReason, studentId, termId, criterionId } } });
       return result;
-    }, 'finalize');
+    }, 'finalize', criterionId);
     return finalized;
   }
 

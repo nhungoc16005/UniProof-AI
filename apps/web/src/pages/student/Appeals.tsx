@@ -9,13 +9,16 @@ import { MessageSquare, Send, Clock, CheckCircle2, XCircle, AlertCircle } from '
 export const Appeals: React.FC = () => {
   const { activeTerm: current, terms } = useAuth();
   const [params] = useSearchParams();
-  const activeTerm = terms.find(t => t.id === params.get('termId')) ?? current;
+  const activeTerm = terms.find((t) => t.id === params.get('termId')) ?? current;
   const requestId = React.useRef(0);
   const initialId = params.get('termId') === activeTerm.id ? params.get('assessmentId') : null;
   const [items, setItems] = useState<any[]>([]);
   const [criteria, setCriteria] = useState<any[]>([]);
+  const [revision, setRevision] = useState<number>();
   const [canAppeal, setCanAppeal] = useState(false);
   const [effectiveAppealDeadline, setEffectiveAppealDeadline] = useState<string | null>(null);
+  const [files, setFiles] = useState<File[]>([]);
+  const picker = React.useRef<HTMLInputElement>(null);
   const [selected, setSelected] = useState('');
   const [content, setContent] = useState('');
   const [error, setError] = useState('');
@@ -26,18 +29,19 @@ export const Appeals: React.FC = () => {
     setError('');
     try {
       const [appeals, payload] = await Promise.all([
-        apiClient.getAppeals({ termId: activeTerm.id, pageSize: 100 }),
+        apiClient.appealHistory(activeTerm.id),
         apiClient.getMyAssessments(activeTerm.id),
       ]);
       if (token !== requestId.current) return;
       setItems(appeals);
+      setRevision(payload.publication?.revision);
       setCanAppeal(!!payload.permissions?.canAppeal);
       setEffectiveAppealDeadline(payload.permissions?.effectiveDeadlines?.appeal?.deadline ?? null);
       const choices = payload.categories
-          .flatMap((c) => c.criteria)
-          .filter((c) => c.assessment?.officialScore != null);
+        .flatMap((c) => c.criteria)
+        .filter((c) => c.assessment?.officialScore != null);
       setCriteria(choices);
-      if (preselect) setSelected(choices.some(c => c.assessment?.id === initialId) ? initialId! : '');
+      if (preselect) setSelected(choices.some((c) => c.assessment?.id === initialId) ? initialId! : '');
     } catch (err: any) {
       if (token !== requestId.current) return;
       setError(err.response?.data?.error?.message || 'Không tải được phúc khảo và kết quả công bố.');
@@ -45,35 +49,75 @@ export const Appeals: React.FC = () => {
   };
 
   useEffect(() => {
+    setRevision(undefined);
     setItems([]);
     setCriteria([]);
     setEffectiveAppealDeadline(null);
     setCanAppeal(false);
     setSelected('');
     setContent('');
+    setFiles([]);
+    if (picker.current) picker.current.value = '';
+    setBusy(false);
     void load(true);
-    return () => { requestId.current++; };
+    return () => {
+      requestId.current++;
+    };
   }, [activeTerm.id, initialId]);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!canAppeal || !criteria.some(c => c.assessment.id === selected && !c.assessment.appealPending)) return;
+    if (
+      busy ||
+      !revision ||
+      !canAppeal ||
+      !criteria.some((c) => c.assessment.id === selected && !c.assessment.appealFiled)
+    )
+      return;
     const token = requestId.current;
     setBusy(true);
     setError('');
     try {
-      await apiClient.createAppeal({ criterionAssessmentId: selected, content: content.trim() });
+      const attachments = await Promise.all(
+        files.map(
+          (file) =>
+            new Promise<{ name: string; mime: string; base64: string }>((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onerror = () => reject(new Error('Không đọc được tệp'));
+              reader.onload = () =>
+                resolve({ name: file.name, mime: file.type, base64: String(reader.result).split(',')[1] });
+              reader.readAsDataURL(file);
+            }),
+        ),
+      );
+      if (token !== requestId.current) return;
+      await apiClient.createAppeal({
+        ...(attachments.length ? { attachments } : {}),
+        publicationRevision: revision,
+        criterionAssessmentId: selected,
+        content: content.trim(),
+      });
       if (token !== requestId.current) return;
       setContent('');
       setSelected('');
+      setFiles([]);
+      if (picker.current) picker.current.value = '';
       await load();
     } catch (err: any) {
-      setError(err.response?.data?.error?.message || err.response?.data?.message || 'Không gửi được phúc khảo.');
+      if (token !== requestId.current) return;
+      if (err.response?.status === 409) {
+        setSelected('');
+        await load();
+      }
+      setError(
+        err.response?.data?.error?.message || err.response?.data?.message || 'Không gửi được phúc khảo.',
+      );
     } finally {
       setBusy(false);
     }
   };
 
+  const chosen = criteria.find((c) => c.assessment.id === selected);
   const displayDeadline = effectiveAppealDeadline || activeTerm.appealDeadline;
   const appealDeadlineFormatted = displayDeadline
     ? new Date(displayDeadline).toLocaleString('vi-VN', {
@@ -135,12 +179,23 @@ export const Appeals: React.FC = () => {
             >
               <option value="">Chọn tiêu chí đã công bố</option>
               {criteria.map((c) => (
-                <option key={c.id} value={c.assessment.id} disabled={c.assessment.appealPending}>
-                  {c.assessment.appealPending && 'Đang chờ xử lý · '}
+                <option key={c.id} value={c.assessment.id} disabled={c.assessment.appealFiled}>
+                  {c.assessment.appealPending
+                    ? 'Đang chờ xử lý · '
+                    : c.assessment.appealFiled
+                      ? 'Đã giải quyết · '
+                      : ''}
                   Mục {c.code}. {c.name} · Điểm công bố: {c.assessment.officialScore}/{c.maxScore} đ
                 </option>
               ))}
             </select>
+            {chosen && (
+              <div className="mt-2 rounded-lg bg-blue-50 p-3 text-sm">
+                Bản {revision} · Tự đánh giá {chosen.assessment.selfScore ?? '—'} · Công bố{' '}
+                {chosen.assessment.officialScore}
+                <p>{chosen.assessment.officialReason || 'Chưa có ghi chú công bố'}</p>
+              </div>
+            )}
           </div>
 
           <div>
@@ -157,10 +212,46 @@ export const Appeals: React.FC = () => {
             />
           </div>
 
+          <label className="block text-sm font-semibold">
+            Minh chứng bổ sung (tùy chọn)
+            <span className="block text-xs font-normal text-slate-600">
+              Tối đa 3 ảnh JPEG, PNG hoặc PDF, tổng cộng 8 MiB. Chỉ lưu kèm đơn.
+            </span>
+            <input
+              className="mt-2 block max-w-full"
+              ref={picker}
+              type="file"
+              disabled={busy}
+              multiple
+              accept="image/png,image/jpeg,application/pdf"
+              onChange={(e) => {
+                const list = Array.from(e.target.files || []);
+                if (
+                  list.length > 3 ||
+                  list.some(
+                    (f) => !f.size || !['image/png', 'image/jpeg', 'application/pdf'].includes(f.type),
+                  ) ||
+                  list.reduce((n, f) => n + f.size, 0) > 8388608
+                ) {
+                  e.target.value = '';
+                  setFiles([]);
+                  setError('Chọn tối đa 3 tệp JPEG, PNG hoặc PDF hợp lệ, tổng không quá 8 MiB.');
+                  return;
+                }
+                setFiles(list);
+                setError('');
+              }}
+            />
+          </label>
           <div className="flex justify-end pt-2">
             <button
               type="submit"
-              disabled={busy || !selected || !content.trim() || criteria.some(c => c.assessment.id === selected && c.assessment.appealPending)}
+              disabled={
+                busy ||
+                !selected ||
+                !content.trim() ||
+                criteria.some((c) => c.assessment.id === selected && c.assessment.appealFiled)
+              }
               className="inline-flex items-center gap-1.5 rounded-[6px] bg-[#1D6FC2] px-4 py-2 text-sm font-semibold text-white hover:bg-[#175A9E] disabled:opacity-40 disabled:pointer-events-none transition-colors"
             >
               <Send className="h-4 w-4" />
@@ -169,11 +260,9 @@ export const Appeals: React.FC = () => {
           </div>
         </form>
       ) : (
-        <InsightPanel
-          type="info"
-          title="Cổng phúc khảo hiện đang đóng"
-        >
-          Sinh viên chỉ có thể gửi đơn phúc khảo sau khi CTSV công bố kết quả tạm thời, trong thời hạn quy định và trước khi học kỳ chính thức chốt sổ.
+        <InsightPanel type="info" title="Cổng phúc khảo hiện đang đóng">
+          Sinh viên chỉ có thể gửi đơn phúc khảo sau khi CTSV công bố kết quả tạm thời, trong thời hạn quy
+          định và trước khi học kỳ chính thức chốt sổ.
         </InsightPanel>
       )}
 
@@ -201,7 +290,9 @@ export const Appeals: React.FC = () => {
                 <div className="flex items-start justify-between gap-3 border-b border-[#E8E8EC] pb-2.5">
                   <div>
                     <h3 className="font-heading font-semibold text-sm text-[#0A0A0A]">
-                      {a.criterion ? `Mục ${a.criterion.code}. ${a.criterion.name}` : 'Đề nghị xem lại minh chứng'}
+                      {a.criterion
+                        ? `Mục ${a.criterion.code}. ${a.criterion.name}`
+                        : 'Đề nghị xem lại minh chứng'}
                     </h3>
                     {a.publishedScore !== undefined && a.publishedScore !== null && (
                       <p className="text-xs text-[#6B6B6B] mt-0.5">
@@ -215,14 +306,20 @@ export const Appeals: React.FC = () => {
                       a.status === 'ACCEPTED'
                         ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                         : a.status === 'REJECTED'
-                        ? 'bg-red-50 text-red-700 border border-red-200'
-                        : 'bg-amber-50 text-amber-700 border border-amber-200'
+                          ? 'bg-red-50 text-red-700 border border-red-200'
+                          : 'bg-amber-50 text-amber-700 border border-amber-200'
                     }`}
                   >
                     {a.status === 'ACCEPTED' ? (
                       <>
                         <CheckCircle2 className="h-3 w-3" />
-                        Chấp thuận, đánh giá lại
+                        {a.stage === 'REPUBLISHED'
+                          ? 'Đã công bố lại'
+                          : a.stage === 'SENT'
+                            ? 'Chờ CTSV công bố'
+                            : a.stage === 'GRADED'
+                              ? 'Chờ Khoa gửi lại'
+                              : 'Chấp thuận, đánh giá lại'}
                       </>
                     ) : a.status === 'REJECTED' ? (
                       <>
@@ -247,6 +344,65 @@ export const Appeals: React.FC = () => {
                   </p>
                 </div>
 
+                <ol className="flex flex-wrap gap-2 text-xs" aria-label="Tiến trình phúc khảo">
+                  <li>
+                    Đã gửi · Bản {a.publicationRevision ?? '—'} ·{' '}
+                    {new Date(a.createdAt).toLocaleDateString('vi-VN')}
+                  </li>
+                  {a.resolvedAt && (
+                    <li>
+                      → {a.status === 'REJECTED' ? 'Bác đơn' : 'Chấp thuận'} ·{' '}
+                      {new Date(a.resolvedAt).toLocaleDateString('vi-VN')}
+                    </li>
+                  )}
+                  {a.gradedAt && <li>→ Đã chấm lại · {new Date(a.gradedAt).toLocaleDateString('vi-VN')}</li>}
+                  {(a.sentAt || a.comparison) && <li>→ Đã gửi CTSV</li>}
+                  {a.comparison && (
+                    <li>→ Công bố lại · {new Date(a.comparison.publishedAt).toLocaleDateString('vi-VN')}</li>
+                  )}
+                </ol>
+                {a.comparison && (
+                  <table className="w-full text-left text-sm">
+                    <thead>
+                      <tr>
+                        <th>Kết quả</th>
+                        <th>Bản {a.publicationRevision}</th>
+                        <th>Bản {a.comparison.revision}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <th>Điểm mục</th>
+                        <td>{a.publishedScore}</td>
+                        <td>{a.comparison.score}</td>
+                      </tr>
+                      <tr>
+                        <th>Tổng điểm</th>
+                        <td>{a.comparison.beforeTotal}</td>
+                        <td>{a.comparison.total}</td>
+                      </tr>
+                      <tr>
+                        <th>Xếp loại</th>
+                        <td>{a.comparison.beforeClassification}</td>
+                        <td>{a.comparison.classification}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                )}
+                {a.attachments?.map((file: { id: string; name: string }) => (
+                  <button
+                    type="button"
+                    key={file.id}
+                    className="block text-sm text-blue-700 underline break-all"
+                    onClick={() =>
+                      apiClient
+                        .downloadAppealFile(a.id, file)
+                        .catch(() => setError('Không tải được tệp đính kèm'))
+                    }
+                  >
+                    Tải {file.name}
+                  </button>
+                ))}
                 {a.resolutionNote && (
                   <div>
                     <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700 mb-1">

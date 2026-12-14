@@ -1,5 +1,35 @@
 # Kế hoạch kiểm chứng EduPoint
 
+<a id="phase4"></a>
+## Phần 4 · Phúc khảo và công bố lại · 14/12/2026
+
+Mỗi đợt chạy TypeScript Backend, Web và kiểm thử trên PostgreSQL 17 tại localhost với database mới có hậu tố _test. Dùng dữ liệu giả, không gửi tệp ra ngoài.
+
+| Đợt | Kiểm tra chính | Kết quả |
+|---|---|---|
+| 4.1 | Từ chối sai revision và gửi lại sau bác. Cập nhật kỳ vọng Web BL-039 để có revision. | TypeScript đạt, 20/20 workflow và 33/33 Web sau cập nhật |
+| 4.2 | Chạy chuỗi migration. Kiểm tra tệp sai định dạng, tải chéo, metadata và số job AI. | TypeScript đạt, 20/20 workflow và 33/33 Web |
+| 4.3 | Hai lượt xét đồng thời, sai Khoa, ADMIN và lý do rỗng | TypeScript đạt, 20/20 workflow và 33/33 Web |
+| 4.4 | Chặn đóng kỳ cả ba giai đoạn, khóa chấm ngoài phạm vi và công bố có chọn người nhận | TypeScript đạt, 20/20 workflow và 33/33 Web |
+| 4.5 | Lịch sử 85 → 95 vẫn giữ sau hiệu chỉnh thành 94, không lộ điểm bản làm việc | TypeScript đạt, 20/20 workflow và 33/33 Web |
+| 4.6 | Phân quyền nhắc Khoa, gửi lặp không phát sinh thông báo mới | TypeScript đạt, 20/20 workflow và 33/33 Web |
+| 4.7 | Gửi đồng thời, giới hạn 8 MiB, tệp sai quyền, thông báo, công bố lặp, Chrome ba vai trò | TypeScript đạt, 244/244 Backend, 33/33 Web và 5/5 Vitest |
+
+Kiểm tra cuối gồm `node --test --test-concurrency=1 test/*.test.cjs` với ACTIVITY_BROWSER=1, Web scripts/*.test.cjs và Vitest trên bản sao src theo lockfile. Prisma validate, hai build và [kiểm tra điều hướng](../apps/web/scripts/navigation-smoke.cjs) đạt. Một lượt trung gian phát hiện BL-033 do ẩn gợi ý sau công bố quá rộng. Đã giới hạn thay đổi vào mục ACCEPTED và chạy lại toàn bộ backend. Xem [kịch bản HTTP](../apps/backend/test/workflow.integration.test.cjs) và [Chrome](../apps/backend/test/activity-browser.cjs).
+
+Trên edupoint_db đã sao lưu, đọc archive bằng pg_restore, kiểm SHA-256 và áp dụng riêng migration 4.2. Kết nối Prisma đọc được bảng mới. Không phục hồi thử bản sao lưu và không chạy fixture trên database phát triển. Không kiểm chứng dịch vụ AI, Storage bên ngoài hoặc quét mã độc. Tệp phúc khảo lưu trong PostgreSQL. Màn giám sát tải các trang đơn của kỳ để thống kê, chưa đo hiệu năng trên dữ liệu toàn trường.
+
+### Nghiệm thu tay trên edupoint_db
+
+Dùng kỳ thử và tài khoản thử của hai Khoa. Tránh dùng dữ liệu sinh viên thật khi thử công bố và chốt kỳ.
+
+1. Chọn hai sinh viên đã có bản công bố và còn hạn APPEAL. Ghi lại điểm, phiên bản và thông báo của cả hai.
+2. Sinh viên thứ nhất mở đơn từ minh chứng, đính kèm PDF, thử gửi cùng mục từ tab khác. Sinh viên thứ hai gửi đơn khác để thử bác.
+3. Vào **Tiếp nhận & Công bố → Giám sát phúc khảo**. Lọc từng Khoa, kiểm tra tổng, các đơn đang chặn, thử nhắc hai lần. Admin không có nút giải quyết.
+4. Khoa bác đơn thứ hai và ghi lý do. Kiểm tra điểm không đổi, không gửi lại cùng phiên bản. Chấp thuận đơn thứ nhất, kiểm tra trạng thái trước khi chấm lại, thử sửa mục khác.
+5. Chấm và gửi lại. Sinh viên vẫn thấy bản công bố cũ. Kiểm tra chặn đóng kỳ khi chờ xét, khi Khoa chưa gửi lại và khi chờ CTSV công bố.
+6. Công bố lại khi đủ điều kiện. Kiểm tra người nhận thông báo chỉ gồm sinh viên có bản mới. Xem điểm trước và sau, quyền gửi đơn theo phiên bản mới và hạn hiệu lực. Chỉ chốt kỳ thử khi xong mọi kịch bản.
+
 <a id="phase3-final"></a>
 ## Hồi quy trước commit Phần 3 · 14/12/2026
 

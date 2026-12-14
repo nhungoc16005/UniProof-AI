@@ -2,7 +2,7 @@
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const assert = require('node:assert/strict');
-module.exports = async function activityBrowser({ base, term, admin, staff, student, jwt, activity }) {
+module.exports = async function activityBrowser({ base, term, admin, staff, student, jwt, activity, appealTest }) {
   const db = new URL(process.env.TEST_DATABASE_URL);
   assert.ok(['127.0.0.1', 'localhost'].includes(db.hostname) && db.pathname.endsWith('_test'));
   const { chromium } = require('playwright-core');
@@ -42,6 +42,37 @@ module.exports = async function activityBrowser({ base, term, admin, staff, stud
         { token: jwt.sign({ sub: user.id }), term },
       );
       await page.goto(origin + route + '?termId=' + term.id);
+    }
+    if (appealTest) {
+      await login(appealTest.previousStudent, '/student/appeals');
+      await page.getByText('Đã công bố lại', {exact:true}).waitFor();
+      assert.deepEqual(await page.locator('article table tbody tr').first().locator('td').allTextContents(),['85','95']);
+      await login(student, '/student/appeals');
+      await page.locator('form select').selectOption(appealTest.assessmentId);
+      await page.locator('form textarea').fill('Đề nghị kiểm tra lại kết quả theo giấy xác nhận đính kèm.');
+      await page.locator('form input[type=file]').setInputFiles({name:'bo-sung.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\n%%EOF')});
+      await page.getByRole('button',{name:'Gửi đơn phúc khảo'}).click();
+      await page.getByText('Chờ Khoa xử lý',{exact:true}).waitFor();
+      await login(admin,'/admin/appeals');
+      await page.locator('summary').filter({hasText:student.studentCode}).click();
+      await page.getByText('Tải bo-sung.pdf').first().waitFor({state:'attached'});
+      assert.equal(await page.getByRole('button',{name:'Bác đơn'}).count(),0);
+      await login(staff,'/officer/appeals');
+      await page.getByRole('button',{name:'Xem giải trình'}).first().click();
+      const download=page.waitForEvent('download');
+      await page.getByText('Tải bo-sung.pdf').click();
+      assert.equal((await download).suggestedFilename(),'bo-sung.pdf');
+      await page.locator('textarea').fill('Căn cứ đã được kiểm tra đầy đủ');
+      await page.getByRole('button',{name:'Bác đơn'}).click();
+      await loginAfterResolution();
+      async function loginAfterResolution(){
+        await page.locator('textarea').waitFor({state:'detached'});
+        await login(student,'/student/appeals');
+        await page.getByText('Đã bác đơn',{exact:true}).waitFor();
+        assert.ok(await page.locator('form option[value="'+appealTest.assessmentId+'"]').isDisabled());
+      }
+      console.log('Chrome OK: phúc khảo, tải tệp, quyền Admin, bác đơn, lịch sử điểm');
+      return;
     }
     async function roster() {
       await page.locator('tr').filter({ hasText: activity.name }).getByText('Chi tiết').click();

@@ -1,5 +1,9 @@
 # F05 — Tự đánh giá của sinh viên
 
+## Phần 4 · Kiểm tra liên quan đến phúc khảo
+
+Bảng điểm và đơn bám bản công bố riêng của sinh viên. Khi Khoa đang chấm lại, không hiện gợi ý mới của bản làm việc. Xem lại kết quả sau khi CTSV công bố. Xem [F11](11-appeals-and-corrections.md) và [kết quả](../TEST_PLAN.md#phase4).
+
 ## Phần 3 · Tiêu chí nghiệm thu F05
 
 Sinh viên thấy hoạt động đã xác nhận trên từng mục ngay cả khi chưa nộp. Kiểm tra không hiển thị DRAFT, REVOKED hoặc dữ liệu người khác và không mở quyền chốt sớm.

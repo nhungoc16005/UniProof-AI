@@ -1,5 +1,9 @@
 # F14 — Nhật ký, giám sát và xử lý AI
 
+## Phần 4 · Kiểm tra liên quan đến phúc khảo
+
+Kiểm tra APPEAL_CREATED, APPEAL_REMINDER và APPEAL_RESOLVED. Nhật ký tạo đơn chỉ ghi số tệp kèm thông tin nghiệp vụ, không ghi nội dung nhị phân. Số job AI giữ nguyên khi gửi đơn. Xem [F11](11-appeals-and-corrections.md) và [kết quả](../TEST_PLAN.md#phase4).
+
 ## Phần 3 · Tiêu chí nghiệm thu F14
 
 Kiểm tra lịch sử hoạt động theo quyền, đặc biệt khi nhiều Khoa cùng tham gia. CRITERION_REOPENED lưu người mở, điểm và người chốt cũ, lý do cùng trạng thái mới.

@@ -1,5 +1,19 @@
 # Backlog dự án
 
+## Phần 4 · Chờ nghiệm thu tay
+
+[DEC-022](DECISIONS.md#dec-022) · [Kết quả kiểm thử](TEST_PLAN.md#phase4)
+
+| Đợt | ID | Nội dung |
+|---|---|---|
+| 4.1 | BL-058 | Giới hạn từng mục và phiên bản, chống trùng |
+| 4.2 | BL-059 | Tệp riêng của đơn và xác thực khi tải |
+| 4.3 | BL-060 | Khoa xét đơn theo phạm vi, chống xử lý lặp |
+| 4.4 | BL-061 | Chấm đúng mục, ba điều kiện chặn đóng kỳ |
+| 4.5 | BL-062 | Lịch sử và điểm trước, sau |
+| 4.6 | BL-063 | Giám sát và nhắc Khoa |
+| 4.7 | BL-064 | Thông báo, nhật ký, hồi quy ba vai trò |
+
 ## Phần 3 · 14/12/2026 · Chờ nghiệm thu
 
 [Hồi quy Phần 3](TEST_PLAN.md#phase3-final) đã đạt trên môi trường cách ly. Chờ nghiệm thu tay trước khi đóng BL-051–057.

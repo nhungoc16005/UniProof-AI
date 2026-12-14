@@ -582,7 +582,7 @@ export const StudentAssessment: React.FC = () => {
 
   const isAdmin = user.role === 'ADMIN';
   const isReadOnly = isAdmin || !payload?.permissions?.canReview;
-  const canFinalizeSheet = Boolean(!isReadOnly && payload?.permissions?.canFinalize !== false && payload?.term?.id === termId &&
+  const canFinalizeSheet = Boolean(!isReadOnly && !payload?.permissions?.reviewWindow?.appealCriteria && payload?.permissions?.canFinalize !== false && payload?.term?.id === termId &&
     payload.term.evidenceBasisWorkflowEnabled && ['ACTIVE', 'REVIEWING'].includes(payload.term.status));
 
   const [showFinalizeModal, setShowFinalizeModal] = useState(false);
@@ -647,7 +647,7 @@ export const StudentAssessment: React.FC = () => {
   };
 
   useEffect(() => {
-    setOpened(null); setStudent(null); setHistory([]); setPayload(null);
+    setOpened(params.get('criterionId')); setStudent(null); setHistory([]); setPayload(null);
     setShowFinalizeModal(false); setPreviewFinalize(null); setReturnReason('');
     if (studentId && termId) void load();
   }, [studentId, termId]);
@@ -1360,6 +1360,8 @@ export const StudentAssessment: React.FC = () => {
                 <X className="h-5 w-5" />
               </button>
             </div>
+            {payload?.permissions?.reviewWindow?.appealCriteria && !payload.permissions.reviewWindow.appealCriteria.includes(selected.id) &&
+              <p className="p-3 text-sm text-amber-800">Mục này không thuộc phạm vi phúc khảo đã chấp thuận.</p>}
             <CriterionCard
               key={selected.id}
               studentId={studentId}
@@ -1367,7 +1369,7 @@ export const StudentAssessment: React.FC = () => {
               criterion={selected}
               assessment={selected.assessment || null}
               canReopen={!isReadOnly && !!payload?.term?.workflowEnabled && payload.term.status==='ACTIVE' && !payload.publication}
-              readOnly={isReadOnly || payload?.permissions?.canVerify === false || (selected.assessment?.status==='FINALIZED' && !payload?.publication && !!payload?.term?.workflowEnabled)}
+              readOnly={isReadOnly || (!!payload?.permissions?.reviewWindow?.appealCriteria && !payload.permissions.reviewWindow.appealCriteria.includes(selected.id)) || payload?.permissions?.canVerify === false || (selected.assessment?.status==='FINALIZED' && !payload?.publication && !!payload?.term?.workflowEnabled)}
               canFinalize={payload?.permissions?.canFinalize}
               isAdmin={isAdmin}
               onSaved={load}

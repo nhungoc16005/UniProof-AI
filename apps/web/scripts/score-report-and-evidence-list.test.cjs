@@ -946,7 +946,7 @@ describe('Quy tắc hiển thị minh chứng theo 16 tiêu chí (ScoreReport)',
 });
 
 
-test('BL-039: appeal opens the requested publication and sends only the selected criterion and explanation', async () => {
+test('BL-039: appeal opens the requested publication and sends the publication revision, criterion and explanation', async () => {
   const calls = [];
   const term = { id: 'published', status: 'ACTIVE', name: 'Kỳ đã có kết quả' };
   const { Appeals } = loadRealComponent('../src/pages/student/Appeals.tsx', {
@@ -954,11 +954,11 @@ test('BL-039: appeal opens the requested publication and sends only the selected
     'react-router-dom': { useSearchParams: () => [new URLSearchParams({termId: term.id, assessmentId: 'ca-2'})] },
     PageHeader: { PageHeader: () => null }, InsightPanel: { InsightPanel: () => null },
     apiClient: { apiClient: {
-      getAppeals: async () => [],
+      appealHistory: async () => [],
       getMyAssessments: async id => {
         assert.equal(id, term.id);
-        return {permissions: {canAppeal: true}, categories: [{criteria: [
-          {id:'1', assessment: {id:'ca-1', officialScore: 3, appealPending: true}},
+        return {publication:{revision:3}, permissions: {canAppeal: true}, categories: [{criteria: [
+          {id:'1', assessment: {id:'ca-1', officialScore: 3, appealPending: true, appealFiled:true}},
           {id:'2', assessment: {id:'ca-2', officialScore: 0, suggestedScore: 5}},
         ]}]};
       },
@@ -973,7 +973,7 @@ test('BL-039: appeal opens the requested publication and sends only the selected
   findElement(h.getVdom(), n => n.type === 'textarea').props.onChange({target:{value:'  Xin kiểm tra lại  '}});
   await h.flush();
   await findElement(h.getVdom(), n => n.type === 'form').props.onSubmit({preventDefault(){}});
-  assert.deepEqual(calls, [{criterionAssessmentId:'ca-2', content:'Xin kiểm tra lại'}]);
+  assert.deepEqual(calls, [{publicationRevision:3,criterionAssessmentId:'ca-2', content:'Xin kiểm tra lại'}]);
   h.unmount();
 });
 

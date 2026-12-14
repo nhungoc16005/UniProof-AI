@@ -1,5 +1,9 @@
 # F13 — Thông báo và liên kết nghiệp vụ
 
+## Phần 4 · Kiểm tra liên quan đến phúc khảo
+
+Thông báo đơn mới và lời nhắc dẫn Khoa đến đúng đơn, kể cả ngoài trang đầu. Thông báo quyết định dẫn sinh viên về kỳ của đơn. Khi Khoa gửi lại, CTSV nhận thông báo. Dùng khóa chống lặp theo người nhận và sự kiện. Xem [F11](11-appeals-and-corrections.md) và [kết quả](../TEST_PLAN.md#phase4).
+
 ## Phần 3 · Tiêu chí nghiệm thu F13
 
 Khi xác nhận hoặc thu hồi, kiểm tra thông báo của đúng sinh viên. Hai yêu cầu xác nhận đồng thời cùng dòng chỉ phát sinh một thông báo xác nhận.

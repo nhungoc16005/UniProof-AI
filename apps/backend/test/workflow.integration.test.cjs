@@ -602,20 +602,92 @@ if (!url) {
       const assessment=await prisma.criterionAssessment.findFirst({where:{studentId:studentA.id,criterionId:criterion.id}});
       await prisma.term.update({where:{id:term.id},data:{status:'ACTIVE',reviewDeadline:new Date(Date.now()-500)}});
       assert.equal((await okay(studentA,'GET',`/assessments/me?termId=${term.id}`)).permissions.canAppeal,true);
-      const appeal=await okay(studentA,'POST','/appeals',{criterionAssessmentId:assessment.id,content:'Đề nghị xem lại căn cứ điểm đã được công bố vì thông tin thành tích còn thiếu.'});
+      const revA=(await okay(studentA,'GET',`/assessments/me?termId=${term.id}`)).publication.revision;
+      assert.equal((await request(studentA,'POST','/appeals',{publicationRevision:revA+1,criterionAssessmentId:assessment.id,content:'Sai lần công bố'})).status,409);
+      const pdf={name:'bo-sung.pdf',mime:'application/pdf',base64:Buffer.from('%PDF-1.4\n%%EOF').toString('base64')};
+      const body={publicationRevision:revA,criterionAssessmentId:assessment.id,content:'Xem lại điểm'};
+      for(const attachments of [[{...pdf,name:'fake.jpg'}],[{...pdf,base64:'YWJj'}],Array(4).fill(pdf)])
+        assert.equal((await request(studentA,'POST','/appeals',{...body,attachments})).status,400);
+      const jobs=await prisma.aiProcessingJob.count();
+      const svc=app.get(require('../src/appeals/appeals.service').AppealsService);
+      await assert.rejects(svc.create(studentA.id,{...body,attachments:[{...pdf,base64:Buffer.alloc(8388609).toString('base64')}]}),/8 MiB/);
+      const submissions=await Promise.all([1,2].map(()=>request(studentA,'POST','/appeals',{...body,attachments:[pdf]})));
+      assert.deepEqual(submissions.map(r=>r.status).sort(),[201,400]);
+      const appeal=submissions.find(r=>r.status===201).body.data;
+      assert.equal(await prisma.appealAttachment.count({where:{appealId:appeal.id}}),1);
       assert.equal(appeal.requestedScore,null);
-      assert.equal((await request(studentA,'POST','/appeals',{criterionAssessmentId:assessment.id,content:'Đơn trùng tiêu chí đã gửi'})).status,400);
-      await okay(staffA,'POST',`/appeals/${appeal.id}/resolve`,{status:'ACCEPTED',resolutionNote:'Có căn cứ cần xác minh lại'});
+      const recipients=await prisma.notification.findMany({where:{eventKey:'APPEAL_CREATED',dedupeKey:{startsWith:'appeal:'+appeal.id+':'}}});
+      assert.ok(recipients.some(r=>r.userId===staffA.id));
+      assert.ok(!recipients.some(r=>r.userId===staffB.id));
+      assert.equal(await prisma.aiProcessingJob.count(),jobs);
+      const [file]=(await okay(studentA,'GET','/appeals?termId='+term.id))[0].attachments;
+      assert.equal(file.bytes,undefined);
+      for(const actor of [studentA,staffA,admin,studentB,staffB]){
+        const res=await fetch(base+'/api/appeals/'+appeal.id+'/attachments/'+file.id,{headers:{Authorization:'Bearer '+jwt.sign({sub:actor.id})}});
+        if(actor===studentB||actor===staffB) assert.equal(res.status,403);
+        else assert.equal(Buffer.from(await res.arrayBuffer()).toString('base64'),pdf.base64);
+      }
+      assert.equal((await request(studentA,'POST','/appeals',{publicationRevision:revA,criterionAssessmentId:assessment.id,content:'Đơn trùng tiêu chí đã gửi'})).status,400);
+      await prisma.term.update({where:{id:term.id},data:{status:'REVIEWING'}});
+      const pastDeadline=new Date(Date.now()+10*86400000);
+      const blocked=async reason=>{
+        const conditions=await workflow.conditions(admin,term.id,prisma,pastDeadline);
+        assert.match(conditions.closeBlockers.join(' '),reason);
+        await assert.rejects(workflow.close(admin,term.id,pastDeadline));
+      };
+      const history=async()=> (await okay(studentA,'GET','/appeals?termId='+term.id))[0];
+      assert.equal((await history()).stage,'PENDING');
+      await blocked(/phúc khảo chờ xử lý/);
+      assert.equal((await request(staffA,'POST','/appeals/'+appeal.id+'/remind')).status,403);
+      assert.ok((await okay(admin,'POST','/appeals/'+appeal.id+'/remind')).count>0);
+      assert.equal((await okay(admin,'POST','/appeals/'+appeal.id+'/remind')).count,0);
+      const resolvePath='/appeals/'+appeal.id+'/resolve';
+      const accept={status:'ACCEPTED',resolutionNote:'Có căn cứ cần xác minh lại'};
+      for(const outsider of [staffB,admin])assert.equal((await request(outsider,'POST',resolvePath,accept)).status,403);
+      assert.equal((await request(staffA,'POST',resolvePath,{...accept,resolutionNote:' '})).status,400);
+      const decisions=await Promise.all([staffA,staffA].map(u=>request(u,'POST',resolvePath,accept)));
+      assert.deepEqual(decisions.map(r=>r.status).sort(),[201,409]);
       assert.equal((await okay(studentA,'GET',`/scores/dashboard?termId=${term.id}`)).officialScore,85);
       assert.equal((await okay(staffA,'GET',`/reports/results?termId=${term.id}`)).averageScore,85);
+      assert.equal((await history()).stage,'REGRADING');
+      await blocked(/chấm và gửi lại/);
+      await assert.rejects(workflow.edit(staffA,studentA.id,term.id,async()=>null,'review','other'),/Chỉ được chấm riêng/);
+      await assert.rejects(workflow.edit(staffA,studentA.id,term.id,async()=>null,'finalize'),/Chỉ được chấm riêng/);
       await score(staffA,studentA,95);
+      assert.equal((await history()).stage,'GRADED');
+      const visible=(await okay(studentA,'GET',`/assessments/me?termId=${term.id}`)).categories.flatMap(c=>c.criteria).find(c=>c.id===criterion.id).assessment;
+      assert.equal(visible.officialScore,85);
+      assert.notEqual(visible.suggestedScore,95);
+      assert.equal((await history()).comparison,null);
       await okay(staffA,'POST',`/evaluation-workflow/${term.id}/send`,{studentIds:[studentA.id]});
+      await blocked(/chưa công bố/);
+      assert.equal((await history()).stage,'SENT');
+      assert.equal((await history()).comparison,null);
+      assert.ok(await prisma.notification.count({where:{eventKey:'APPEAL_RESUBMITTED',userId:admin.id}}));
+      const beforeA=await prisma.notification.count({where:{userId:studentA.id,eventKey:'RESULT_PUBLISHED'}});
+      const before=await prisma.notification.count({where:{userId:studentB.id,eventKey:'RESULT_PUBLISHED'}});
       await okay(admin,'POST',`/evaluation-workflow/${term.id}/publish`);
+      assert.equal((await okay(admin,'POST',`/evaluation-workflow/${term.id}/publish`)).published,0);
+      assert.equal(await prisma.notification.count({where:{userId:studentA.id,eventKey:'RESULT_PUBLISHED'}}),beforeA+1);
+      assert.equal(await prisma.notification.count({where:{userId:studentB.id,eventKey:'RESULT_PUBLISHED'}}),before);
+      const active=await okay(studentA,'GET',`/assessments/me?termId=${term.id}`);
+      assert.equal(active.categories.flatMap(c=>c.criteria).find(c=>c.id===criterion.id).assessment.appealFiled,false);
+      assert.equal((await request(studentA,'POST','/appeals',body)).status,409);
       assert.equal((await okay(studentA,'GET',`/scores/dashboard?termId=${term.id}`)).officialScore,95);
       assert.equal(await prisma.assessmentPublication.count({where:{studentId:studentA.id,termId:term.id}}),2);
+      assert.equal((await history()).stage,'REPUBLISHED');
+      assert.equal((await history()).comparison.score,95);
+      assert.equal((await history()).publishedScore,85);
       const bAssessment=await prisma.criterionAssessment.findFirst({where:{studentId:studentB.id,criterionId:criterion.id}});
-      const rejected=await okay(studentB,'POST','/appeals',{criterionAssessmentId:bAssessment.id,content:'Đề nghị xem lại điểm đánh giá để đảm bảo đầy đủ căn cứ theo quy định của nhà trường.'});
+      const revB=(await okay(studentB,'GET',`/assessments/me?termId=${term.id}`)).publication.revision;
+      if(process.env.ACTIVITY_BROWSER==='1'){
+        await require('./activity-browser.cjs')({base,term:{...term,status:'REVIEWING'},admin,staff:staffB,student:studentB,jwt,
+          appealTest:{assessmentId:bAssessment.id,previousStudent:studentA}});
+      } else {
+      const rejected=await okay(studentB,'POST','/appeals',{publicationRevision:revB,criterionAssessmentId:bAssessment.id,content:'Đề nghị xem lại điểm đánh giá để đảm bảo đầy đủ căn cứ theo quy định của nhà trường.'});
       await okay(staffB,'POST',`/appeals/${rejected.id}/resolve`,{status:'REJECTED',resolutionNote:'Căn cứ đã được kiểm tra đầy đủ'});
+      }
+      assert.equal((await request(studentB,'POST','/appeals',{publicationRevision:revB,criterionAssessmentId:bAssessment.id,content:'Gửi lại sau khi bác'})).status,400);
       assert.equal((await okay(studentB,'GET',`/scores/dashboard?termId=${term.id}`)).officialScore,70);
     });
     await t.test('BL-042: expired review permits an open correction only for the current publication',async()=>{
@@ -630,6 +702,7 @@ if (!url) {
       await okay(staffA,'POST',path+'/send',{studentIds:[studentA.id]});
       assert.equal((await okay(admin,'POST',path+'/publish')).published,1);
       assert.equal((await get()).permissions.canReview,false);
+      assert.equal((await okay(studentA,'GET','/appeals?termId='+term.id))[0].comparison.score,95);
     });
     await t.test('close only after deadline and newest publication; closed is immutable',async()=>{
       assert.equal((await request(admin,'POST',`/evaluation-workflow/${term.id}/close`)).status,400);

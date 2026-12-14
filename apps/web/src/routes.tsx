@@ -27,6 +27,7 @@ import { OfficerDashboard } from './pages/officer/Dashboard';
 import { ReviewQueue } from './pages/officer/ReviewQueue';
 import { ReviewDetail } from './pages/officer/ReviewDetail';
 import { InternalActivities } from './pages/officer/InternalActivities';
+import { AppealMonitor } from './pages/admin/AppealMonitor';
 import { AppealsResolution } from './pages/officer/AppealsResolution';
 import { StudentLookup } from './pages/officer/StudentLookup';
 import { StudentAssessment } from './pages/officer/StudentAssessment';
@@ -159,6 +160,7 @@ export const AppRoutes: React.FC = () => {
           <Route path="users" element={<UserManagement />} />
           <Route path="users/issues" element={<ProfileDataIssues />} />
           <Route path="activities" element={<InternalActivities />} />
+          <Route path="appeals" element={<AppealMonitor />} />
           <Route path="results" element={<ResultsReception />} />
           <Route path="evidence/:id" element={<EvidenceInspection />} />
           <Route path="reports" element={<ResultReports admin />} />
