@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext';
 import { Term } from '../../types';
 import { apiClient } from '../../lib/apiClient';
 import { DeadlineExtensionsDialog } from '../../components/admin/DeadlineExtensionsDialog';
@@ -18,6 +19,7 @@ import {
 
 export const TermsMasterData: React.FC = () => {
   const navigate = useNavigate();
+  const { refreshTerms } = useAuth();
   const [terms, setTerms] = useState<Array<Term & { rubricVersions?: Array<{ id: string; version: number; status: string }> }>>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [extensionTerm, setExtensionTerm] = useState<Term | null>(null);
@@ -27,7 +29,7 @@ export const TermsMasterData: React.FC = () => {
   const loadTerms = async () => {
     try {
       setIsLoading(true);
-      const data = await apiClient.getTerms();
+      const data = await refreshTerms();
       setTerms(data as Array<Term & { rubricVersions?: Array<{ id: string; version: number; status: string }> }>);
     } catch (err) {
       console.error('Lỗi tải danh sách học kỳ', err);
@@ -75,7 +77,7 @@ export const TermsMasterData: React.FC = () => {
       return (
         <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-medium bg-blue-50 text-blue-700">
           <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
-          <span>Đang chấm duyệt</span>
+          <span>{term.correctionOnly ? 'Đang đính chính' : 'Đã công bố tạm'}</span>
         </span>
       );
     }
@@ -107,7 +109,7 @@ export const TermsMasterData: React.FC = () => {
       return (
         <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-medium bg-indigo-50 text-indigo-700">
           <span className="w-1.5 h-1.5 rounded-full bg-indigo-500" />
-          <span>Khiếu nại</span>
+          <span>Chờ công bố</span>
         </span>
       );
     }
@@ -115,7 +117,7 @@ export const TermsMasterData: React.FC = () => {
     return (
       <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-medium bg-rose-50 text-rose-700">
         <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
-        <span>Hết hạn - Chờ chốt</span>
+        <span>Quá hạn công bố</span>
       </span>
     );
   };
@@ -292,7 +294,7 @@ export const TermsMasterData: React.FC = () => {
 
   // Modal Mở lại kỳ
   const [reopeningTerm, setReopeningTerm] = useState<Term | null>(null);
-  const [reopenReason, setReopenReason] = useState('Mở lại kỳ đánh giá theo quyết định hội đồng');
+  const [reopenReason, setReopenReason] = useState('');
   const [isReopening, setIsReopening] = useState(false);
 
   const handleConfirmReopen = async () => {
@@ -302,9 +304,10 @@ export const TermsMasterData: React.FC = () => {
       await apiClient.reopenTerm(reopeningTerm.id, reopenReason.trim());
       setReopeningTerm(null);
       await loadTerms();
+      toast.success('Đã mở kỳ để đính chính kết quả.');
     } catch (err: any) {
       console.error('Lỗi mở lại kỳ', err);
-      toast.error(err.response?.data?.message || 'Không thể mở lại kỳ đánh giá.');
+      toast.error(err.response?.data?.error?.message || err.response?.data?.message || 'Không thể mở lại kỳ đánh giá.');
     } finally {
       setIsReopening(false);
     }
@@ -395,14 +398,14 @@ export const TermsMasterData: React.FC = () => {
                         <td className="py-3 px-4 text-right">
                           <div className="inline-flex items-center gap-3">
                             <button
-                              disabled={isClosed}
+                              disabled={isClosed || t.correctionOnly}
                               onClick={() => handleOpenEditModal(t)}
                               className="text-slate-600 hover:text-blue-600 font-medium text-[11px] transition inline-flex items-center gap-1 cursor-pointer"
                             >
                               <Edit2 className="w-3 h-3" />
                               <span>Sửa hạn</span>
                             </button>
-                            {!isClosed && <button onClick={() => setExtensionTerm(t)} className="text-indigo-700 font-medium text-[11px]">Ngoại lệ</button>}
+                            {!isClosed && !t.correctionOnly && <button onClick={() => setExtensionTerm(t)} className="text-indigo-700 font-medium text-[11px]">Ngoại lệ</button>}
 
                             {t.status === 'UPCOMING' && (
                               <button onClick={() => handleActivateTerm(t)} className="text-emerald-700 hover:text-emerald-900 font-medium text-[11px] transition inline-flex items-center gap-1 cursor-pointer">
@@ -412,7 +415,9 @@ export const TermsMasterData: React.FC = () => {
 
                             {!isClosed && t.status === 'REVIEWING' && <button onClick={() => setClosingTerm(t)} className="text-rose-700 text-xs font-semibold">Chốt chính thức</button>}
                             {t.workflowEnabled && t.status !== 'UPCOMING' && <button onClick={() => navigate('/admin/results?termId=' + t.id)} className="text-blue-700 text-xs font-semibold">Tiếp nhận & công bố</button>}
-                            {isClosed && <span className="text-xs text-slate-500">Chỉ xem</span>}
+                            {t.correctionOnly && <span className="text-xs text-amber-800">Chỉ hiệu chỉnh</span>}
+                            {isClosed && t.workflowEnabled && <button className="text-xs text-amber-800 font-semibold" onClick={() => { setReopenReason(''); setReopeningTerm(t); }}>Mở lại để đính chính</button>}
+                            {isClosed && !t.workflowEnabled && <span className="text-xs text-slate-500">Chỉ xem</span>}
                           </div>
                         </td>
                       </tr>
@@ -700,15 +705,16 @@ export const TermsMasterData: React.FC = () => {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs">
           <div className="bg-white rounded-xl max-w-sm w-full p-5 shadow-xl border border-slate-100 space-y-3.5">
             <div>
-              <h3 className="font-semibold text-slate-900 text-sm">Kích Hoạt Lại Kỳ Học</h3>
+              <h3 className="font-semibold text-slate-900 text-sm">Mở lại để đính chính</h3>
               <p className="text-xs text-slate-500 mt-0.5">{reopeningTerm.name}</p>
+              <p className="mt-2 text-xs text-amber-800">Chỉ cho phép hiệu chỉnh kết quả đã công bố. Sinh viên không thể nộp phiếu hoặc gửi phúc khảo mới. Hãy chốt lại kỳ sau khi hoàn tất.</p>
             </div>
 
             <div className="text-xs space-y-1.5">
               <label className="block font-medium text-slate-700">Lý do mở lại (Ghi vào Audit Log) *</label>
               <textarea
                 rows={2}
-                value={reopenReason}
+                maxLength={2000} value={reopenReason}
                 onChange={(e) => setReopenReason(e.target.value)}
                 placeholder="Nhập lý do..."
                 className="w-full p-2 border border-slate-200 rounded-lg focus:outline-none focus:border-blue-500"
@@ -730,7 +736,7 @@ export const TermsMasterData: React.FC = () => {
                 disabled={isReopening || !reopenReason.trim()}
                 className="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg transition disabled:opacity-50"
               >
-                {isReopening ? 'Đang mở...' : 'Kích hoạt lại'}
+                {isReopening ? 'Đang mở...' : 'Mở để đính chính'}
               </button>
             </div>
           </div>

@@ -85,6 +85,7 @@ export interface User {
 }
 
 export interface Term {
+  correctionOnly?: boolean;
   id: string;
   name: string;
   code: string;

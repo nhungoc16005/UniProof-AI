@@ -1,5 +1,13 @@
 # Sổ quy tắc nghiệp vụ
 
+## R-23–24 · Báo cáo Phần 5
+
+Giữ sĩ số theo danh sách kỳ. Nhóm EXCLUDED đã xử lý nhưng không có điểm, không tính chờ, trung bình hoặc xếp loại. Điểm 0 thật vẫn tính. Khi chờ công bố lại dùng bản gần nhất của chính sinh viên. Xem [F12](features/12-scores-reports-and-exports.md).
+
+## Phần 5 · [DEC-023](DECISIONS.md#dec-023)
+
+R-19–22 áp dụng ngoại lệ sau chốt. ADMIN ghi lý do mở lại, Khoa chỉ chấm và gửi riêng hồ sơ có yêu cầu OPEN khớp bản mới nhất. Không gia hạn APPEAL để công bố đính chính. Chỉ gửi thông báo đến sinh viên có bản mới. Khóa thao tác thông thường và cho chốt lại ngay khi không còn đơn, yêu cầu hoặc bản cần công bố.
+
 ## Phần 2 · [DEC-019](DECISIONS.md#dec-019)
 
 - R-06/07/11. Hạn theo cá nhân, lớp trong danh sách kỳ rồi kỳ. Tại đúng hạn vẫn được nộp. Trả cả phiếu giữ yêu cầu bổ sung riêng đang mở.
@@ -34,7 +42,7 @@ Quyền này phải được kiểm ở backend sau JWT, không chỉ hide nút 
 
 | Đối tượng | Trạng thái/luồng hiện hành |
 |---|---|
-| Term | UPCOMING → ACTIVE → REVIEWING qua công bố → CLOSED; reopen không khả dụng |
+| Term | UPCOMING → ACTIVE → REVIEWING qua công bố → CLOSED; ADMIN mở lại có lý do để đính chính |
 | RubricVersion | DRAFT → PUBLISHED, có enum ARCHIVED; không suy mọi chuyển tiếp đều có endpoint |
 | AssessmentSubmission | DRAFT → SUBMITTED → RETURNED → SUBMITTED |
 | CriterionAssessment | NEEDS_VERIFICATION → READY_FOR_REVIEW → FINALIZED; đổi nguồn quay lại xác minh/xóa officialScore |
@@ -227,7 +235,7 @@ Workflow UI có 8 state suy diễn từ submission, handoff, pending evidence/ap
 
 - **Căn cứ:** WorkflowService.conditions/close + CriteriaService.reopenTerm; [nguồn](../apps/backend/src/evaluation-workflow/workflow.service.ts#L352).
 - **Tiền điều kiện/quyền:** ADMIN; REVIEWING; đủ publication mới nhất, không đơn PENDING, hết hạn phúc khảo theo chính sách.
-- **Hậu điều kiện và chuyển trạng thái:** Kỳ→CLOSED; thao tác ghi khóa; route reopen hiện luôn từ chối.
+- **Hậu điều kiện và chuyển trạng thái:** Kỳ→CLOSED; thao tác ghi khóa; route reopen chỉ cho ADMIN mở để đính chính có lý do.
 - **Bất biến/ca biên/gap:** Kiểm cả gia hạn hiệu lực. Trong giao dịch đóng kỳ, chặn đơn chờ, phiếu mở sau công bố chưa gửi lại và phiên bản mới chưa công bố.
 
 <a id="r-21"></a>

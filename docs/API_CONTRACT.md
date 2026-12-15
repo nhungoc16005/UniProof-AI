@@ -1,5 +1,13 @@
 # Hợp đồng API EduPoint
 
+## Admin · DEC-023
+
+GET `/api/reports/results` và `/api/reports/results/export` dùng bản công bố mới nhất theo sinh viên của kỳ workflow. Export lấy toàn bộ dòng theo bộ lọc. `excludedStudents` và `classProgress[].excluded` đếm riêng EXCLUDED, không tính vào `pendingStudents` và `pending`. Các dòng này trả `officialScore`, `classification`, `publicationRevision` bằng null. GET `/api/evaluation-workflow/:termId/export` cũng trả ba trường này. Trends dùng `avgScore` và tỷ lệ xử lý (đã gửi + loại trừ) / sĩ số.
+
+- POST `/api/evaluation-workflow/:termId/publish` trả `{published}`. Body và query phải trống. Bộ lọc chỉ áp dụng khi đọc.
+- POST `/api/terms/:id/reopen` nhận `{reason}` tối đa 2000 ký tự, bắt buộc có nội dung. ADMIN nhận kỳ REVIEWING với `correctionOnly: true`. Sai vai trò trả 403, sai trạng thái hoặc lý do trả 400. Danh sách kỳ và điều kiện công bố trả cờ này.
+- Khi chỉ đính chính, chỉ công bố lại yêu cầu FACULTY_RESUBMITTED đúng phiên bản. Điều kiện chốt xét cả OPEN và FACULTY_RESUBMITTED.
+
 <a id="phase4"></a>
 ## Phần 4 · Phúc khảo theo [DEC-022](DECISIONS.md#dec-022)
 
@@ -159,7 +167,7 @@ Pipeline ngoài backend gọi `POST <AI_PIPELINE_URL>/evidence/process`, có th�
 [HttpExceptionFilter](../apps/backend/src/common/filters/http-exception.filter.ts) ánh xạ 400 validation/nghiệp vụ, 401 xác thực, 403 phạm vi/quyền, 404 không tìm thấy, 409 trùng/xung đột, 429 giới hạn theo endpoint, 503 dịch vụ chưa sẵn sàng, 500 nội bộ. Prisma P2002→409, P2025→404, P2003→400; không trả raw query.
 
 - `POST /auth/forgot-password` hiện trả503; không có controller reset-password hoàn chỉnh. Web /reset-password redirect về forgot.
-- Route assessment `.../:criterionId/class` và term reopen hiện luôn từ chối theo service; tồn tại route không phải tính năng đã mở.
+- Route assessment `.../:criterionId/class` vẫn bị service từ chối.
 - Kỳ mới được tạo UPCOMING; DTO có status không cho phép bỏ qua publish/activation.
 - CreateActivityDto.startDate bắt buộc theo validator/service dù một mô tả Swagger có thể gợi ý optional.
 - API giải quyết đơn chỉ cho STAFF theo DEC-022.

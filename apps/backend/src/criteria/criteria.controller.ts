@@ -183,8 +183,8 @@ export class CriteriaController {
   @Roles(Role.ADMIN)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Mở lại kỳ đánh giá đặc biệt (Bắt buộc có lý do) (Admin)' })
-  async reopenTerm(@Param('id') id: string, @Body('reason') reason: string) {
-    return this.criteriaService.reopenTerm(id, reason);
+  async reopenTerm(@Param('id') id: string, @Body('reason') reason: string, @CurrentUser('id') actorId: string) {
+    return this.criteriaService.reopenTerm(id, reason, actorId);
   }
 
   // --- FACULTIES & CLASSES ---

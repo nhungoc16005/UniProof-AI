@@ -1,5 +1,11 @@
 # F12 — Bảng điểm, báo cáo và xuất Excel
 
+## Phần 5 · BL-071–073
+
+Admin đối chiếu Dashboard, báo cáo và Excel theo cùng kỳ, Khoa, lớp và tìm kiếm. Chọn revision cao nhất đã công bố của từng sinh viên. Khi Khoa đang sửa hoặc đã gửi nhưng chưa công bố lại, vẫn hiển thị bản cũ. EXCLUDED giữ trong sĩ số, có nhãn không nộp hoặc loại trừ, bỏ trống điểm, xếp loại và phiên bản. Không tính vào hàng chờ, điểm trung bình và phân bố. Điểm 0 có công bố là số, tính vào cả trung bình và xếp loại. Khi chưa có điểm hiển thị gạch ngang.
+
+Xuất toàn bộ dòng đã lọc, kể cả khi xem trang 2. Thử chuyển 93 → 0 với một hồ sơ không nộp, đối chiếu trước và sau công bố lại. Nếu tải lỗi, hiển thị lỗi thay vì báo đã xuất. [Kết quả kiểm thử](../TEST_PLAN.md#phase5). Chờ nghiệm thu tay.
+
 | Thuộc tính | Giá trị |
 |---|---|
 | Phiên bản / đối chiếu | 1.0 / 2026-11-15, mã nguồn tại baseline `93fb66c` |

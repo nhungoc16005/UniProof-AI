@@ -1,5 +1,9 @@
 # F14 — Nhật ký, giám sát và xử lý AI
 
+## Phần 5 · BL-070
+
+ADMIN lọc TERM_REOPENED trong lịch sử, kiểm tra người mở, thời gian, mã kỳ, trạng thái cũ và mới, lý do và phạm vi CORRECTION_ONLY. Kiểm thử mở đồng thời chỉ có một log. Không xóa sự kiện khi đóng lại. [DEC-023](../DECISIONS.md#dec-023).
+
 ## Phần 4 · Kiểm tra liên quan đến phúc khảo
 
 Kiểm tra APPEAL_CREATED, APPEAL_REMINDER và APPEAL_RESOLVED. Nhật ký tạo đơn chỉ ghi số tệp kèm thông tin nghiệp vụ, không ghi nội dung nhị phân. Số job AI giữ nguyên khi gửi đơn. Xem [F11](11-appeals-and-corrections.md) và [kết quả](../TEST_PLAN.md#phase4).
@@ -45,6 +49,10 @@ Luồng: Monitoring / AiJobs / AuditLogs → AuditLogController, AiJobsControlle
 - **F14-AC-04:** AI chỉ gợi ý trong rubric với điểm/confidence hợp lệ, không chốt officialScore.
 - **F14-AC-05:** Timeout phải bao trùm đọc response và không để poller kẹt.
 - **F14-AC-06:** Retry job theo điều kiện trạng thái và ghi audit.
+- **F14-AC-07** (2026-12-14) — OCR thử xoay 180° khi có ít nhất ba vùng chữ nhưng thiếu dấu hiệu tài liệu. PDF xử lý từng trang, đọc lại trang có ảnh và dưới 20 từ hoặc thiếu văn bản. Giữ lớp chữ sẵn có nếu OCR bổ sung thất bại. Tách tên trong ngoặc kép qua hai dòng, ưu tiên ngày cấp và bỏ qua dòng ngày sinh hoặc ngày diễn ra có nhãn.
+- **F14-AC-08** — Nếu không có tên khai báo, chỉ thêm tên tự tách có nhãn rõ hoặc trích dẫn khớp OCR. Thiếu căn cứ thì dùng toàn văn. Khi bật Groq theo DEC-015, chỉ thay nhãn lúc thiếu dự đoán cục bộ hoặc confidence dưới ngưỡng và Groq đạt ít nhất 0,70. Nhãn KHONG_HOP_LE đến từ Groq chuyển NEEDS_HUMAN_REVIEW, điểm gợi ý trống. Khi API lỗi giữ đường xử lý cục bộ. Không thay quy tắc điểm chính thức.
+
+Cấu hình demo theo [DEC-017](../DECISIONS.md) dùng RapidOCR + VietOCR, PhoBERT V3 FP32 và Groq dự phòng. [Lượt đo 80%](../TEST_PLAN.md#groq80-20261214) chỉ xét điều kiện confidence thấp, đạt 27/33 theo nhãn sơ bộ. Tại đúng 0,80 không thay nhãn PhoBERT. Loại dòng thông tin người nhận và mã định danh, chỉ giữ đoạn có dấu hiệu nội dung sự kiện hoặc tổ chức. Nếu không còn đủ văn bản thì bỏ qua API. Cache phân biệt phiên bản prompt. Khi model chính bị giới hạn, thử model dự phòng. Nếu cả hai lỗi thì giữ dự đoán cục bộ. Ngoài điều kiện này, dịch vụ có thể yêu cầu giải thích khi nhãn không khớp, hai nhãn sát nhau hoặc cần xem xét vai trò. Kiểm tra nội dung sau lọc trước khi dùng dữ liệu thật vì có thể còn tên riêng khi thiếu hồ sơ đối chiếu.
 
 Các tiêu chí có gap audit là điều kiện cần đạt khi sửa, không phải tuyên bố hành vi hiện tại đã đúng. Chính sách chưa rõ theo [DECISIONS](../DECISIONS.md).
 
@@ -103,10 +111,15 @@ Lỗi validation/nghiệp vụ phải hiển thị lý do từ server; 401 yêu 
 | F14-TC-04 | Kiểm chứng: aI chỉ gợi ý trong rubric với điểm/confidence hợp lệ, không chốt officialScore | F14-AC-04 | Planned |
 | F14-TC-05 | Kiểm chứng: timeout phải bao trùm đọc response và không để poller kẹt | F14-AC-05 | Planned |
 | F14-TC-06 | Kiểm chứng: retry job theo điều kiện trạng thái và ghi audit | F14-AC-06 | Planned |
+| F14-TC-07 | Xoay ảnh, PDF hỗn hợp, ngày cấp, confidence NaN | F14-AC-07 | Đã kiểm tra cục bộ |
+| F14-TC-08 | Tên thiếu căn cứ, giữ nhãn tin cậy, Groq gợi ý không hợp lệ | F14-AC-08 | Đã kiểm tra với mock |
+| F14-TC-09 | Nhãn người nhận cùng dòng và xuống dòng, dãy số ngắt quãng, biên 0,7999 và 0,80, fallback khi HTTP 429 | F14-AC-08 | Unit test và [lượt gọi thật](../TEST_PLAN.md#groq80-20261214) |
 
 Bổ sung ca biên ở mục 7 và regression của từng BL liên quan; xem [TEST_PLAN](../TEST_PLAN.md) để chọn môi trường và bằng chứng. Không gán Passed nếu chưa chạy.
 
 ## 10. Definition of Done — Điều kiện hoàn thành
+
+Các thay đổi OCR và gợi ý đã qua [kiểm thử thành phần](../TEST_PLAN.md#v4-20261214). Chưa kiểm thử worker và UI đầu cuối. V4 thử nghiệm chưa đạt chất lượng thay V3.
 
 - [ ] Tất cả AC liên quan được chứng minh bằng kiểm tra phù hợp.
 - [ ] Test happy path, sai quyền, trạng thái và ca biên liên quan đã có kết quả.

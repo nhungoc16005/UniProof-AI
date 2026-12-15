@@ -7,6 +7,7 @@ type FacultyRow = {
   id: string;
   name: string;
   total: number;
+  excluded?: number;
   sent: number;
   published: number;
   pendingAppeals: number;
@@ -36,7 +37,7 @@ type TermTrend = {
   id?: string;
   termName?: string;
   name?: string;
-  averageScore?: number | null;
+  avgScore?: number | null;
   totalEvaluated?: number;
 };
 
@@ -78,7 +79,7 @@ export const AdminCharts: React.FC<{
         color: '#1D6FC2',
       },
       { key: 'PUBLISHED', label: 'Đã công bố tạm', count: summary.published || 0, color: '#10B981' },
-      { key: 'NOT_SUBMITTED_RECORDED', label: 'Ghi nhận không nộp', count: summary.recordedNotSubmitted || 0, color: '#475569' },
+      { key: 'NOT_SUBMITTED_RECORDED', label: 'Không nộp / loại trừ', count: summary.recordedNotSubmitted || 0, color: '#475569' },
     ];
     return raw;
   }, [summary]);
@@ -122,7 +123,7 @@ export const AdminCharts: React.FC<{
       cur.published += cls.published;
       cur.waitingPublish += Math.max(0, cls.sent - cls.published);
       cur.processing += cls.reviewing + cls.ready;
-      cur.notSubmitted += cls.notSubmitted + cls.recordedNotSubmitted;
+      cur.notSubmitted += cls.notSubmitted;
       cur.total += cls.total;
       byFaculty.set(cls.facultyId, cur);
     }
@@ -133,7 +134,7 @@ export const AdminCharts: React.FC<{
         return { ...f, ...agg };
       }
       const waitingPublish = Math.max(0, (f.sent || 0) - (f.published || 0));
-      const remaining = Math.max(0, (f.total || 0) - (f.sent || 0));
+      const remaining = Math.max(0, (f.total || 0) - (f.sent || 0) - (f.excluded || 0));
       return {
         ...f,
         published: f.published || 0,
@@ -269,6 +270,7 @@ export const AdminCharts: React.FC<{
               <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#1D6FC2]" />Chờ CTSV</span>
               <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#F59E0B]" />Đang chấm</span>
               <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#CBD5E1]" />Chưa nộp</span>
+              <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#475569]" />Không nộp / loại trừ</span>
             </div>
           </div>
 
@@ -281,8 +283,9 @@ export const AdminCharts: React.FC<{
                 const pubPct = (f.published / total) * 100;
                 const waitPct = (f.waitingPublish / total) * 100;
                 const procPct = (f.processing / total) * 100;
-                const notPct = Math.max(0, 100 - pubPct - waitPct - procPct);
-                const donePct = Math.round(((f.published + f.waitingPublish) / total) * 100);
+                const notPct = (f.notSubmitted / total) * 100;
+                const excludedPct = ((f.excluded || 0) / total) * 100;
+                const donePct = Math.round(((f.published + f.waitingPublish + (f.excluded || 0)) / total) * 100);
                 return (
                   <Link
                     key={f.id}
@@ -294,13 +297,14 @@ export const AdminCharts: React.FC<{
                         {f.name}
                       </span>
                       <span className="shrink-0 tabular-nums text-[#475569] font-medium">
-                        <strong className="text-[#0F172A]">{f.published + f.waitingPublish}/{f.total}</strong> ({donePct}%)
+                        <strong className="text-[#0F172A]">{f.published + f.waitingPublish + (f.excluded || 0)}/{f.total}</strong> ({donePct}%)
                       </span>
                     </div>
                     <div className="w-full h-2.5 rounded-full bg-[#E2E8F0] overflow-hidden flex">
                       {pubPct > 0 && <div style={{ width: `${pubPct}%` }} className="bg-[#10B981] h-full" title={`Đã công bố: ${f.published}`} />}
                       {waitPct > 0 && <div style={{ width: `${waitPct}%` }} className="bg-[#1D6FC2] h-full" title={`Chờ CTSV: ${f.waitingPublish}`} />}
                       {procPct > 0 && <div style={{ width: `${procPct}%` }} className="bg-[#F59E0B] h-full" title={`Khoa đang chấm: ${f.processing}`} />}
+                      {excludedPct > 0 && <div style={{ width: `${excludedPct}%` }} className="bg-[#475569] h-full" title={`Không nộp / loại trừ: ${f.excluded}`} />}
                       {notPct > 0 && <div style={{ width: `${notPct}%` }} className="bg-[#CBD5E1] h-full" title={`Chưa nộp: ${f.notSubmitted}`} />}
                     </div>
                   </Link>
@@ -377,23 +381,23 @@ export const AdminCharts: React.FC<{
           ) : (
             <div className="flex items-end justify-between gap-3 h-40 pt-4 pb-1 px-2 border-b border-[#E2E8F0]">
               {termTrends.map((t, idx) => {
-                const score = typeof t.averageScore === 'number' ? t.averageScore : 0;
+                const score = typeof t.avgScore === 'number' ? t.avgScore : 0;
                 const barH = Math.max(8, Math.min(100, score));
                 const name = t.termName || t.name || `Kỳ ${idx + 1}`;
                 return (
                   <div key={t.termId || t.id || idx} className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end group">
                     <span className="text-[11px] font-bold text-[#0F172A] tabular-nums">
-                      {typeof t.averageScore === 'number' ? t.averageScore.toFixed(1) : '—'}
+                      {typeof t.avgScore === 'number' ? t.avgScore.toFixed(1) : '—'}
                     </span>
                     <div className="w-full max-w-[44px] flex-1 flex items-end">
                       <div
-                        style={{ height: `${typeof t.averageScore === 'number' ? barH : 12}%` }}
+                        style={{ height: `${typeof t.avgScore === 'number' ? barH : 12}%` }}
                         className={`w-full rounded-t-lg transition-all duration-300 ${
-                          typeof t.averageScore === 'number'
+                          typeof t.avgScore === 'number'
                             ? 'bg-gradient-to-t from-[#1D6FC2] to-[#60A5FA] group-hover:from-[#175A9E] group-hover:to-[#3B82F6]'
                             : 'bg-[#E2E8F0]'
                         }`}
-                        title={`${name}: ${typeof t.averageScore === 'number' ? t.averageScore.toFixed(2) + ' điểm' : 'Chưa công bố'}`}
+                        title={`${name}: ${typeof t.avgScore === 'number' ? t.avgScore.toFixed(2) + ' điểm' : 'Chưa công bố'}`}
                       />
                     </div>
                     <span className="text-[10px] font-medium text-[#64748B] truncate max-w-[80px] text-center" title={name}>

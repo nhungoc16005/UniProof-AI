@@ -10,6 +10,7 @@ interface TrendRow {
   status: string;
   totalStudents: number;
   sentCount: number;
+  excludedStudents: number;
   publishedCount: number;
   completionRate: number;
   avgScore: number | null;
@@ -223,7 +224,8 @@ export const MultiTermTrendsPanel: React.FC<{ admin?: boolean }> = ({ admin = fa
               <th className="px-4 py-3">Học kỳ</th>
               <th className="px-4 py-3">Trạng thái</th>
               <th className="px-4 py-3 text-right">Sĩ số</th>
-              <th className="px-4 py-3 text-right">Hoàn thành gửi</th>
+              <th className="px-4 py-3 text-right">Không nộp / loại trừ</th>
+              <th className="px-4 py-3 text-right">Đã xử lý</th>
               <th className="px-4 py-3 text-right">Đã công bố</th>
               <th className="px-4 py-3 text-right">Điểm TB</th>
               <th className="px-4 py-3 text-right">Xuất sắc + Tốt</th>
@@ -248,7 +250,8 @@ export const MultiTermTrendsPanel: React.FC<{ admin?: boolean }> = ({ admin = fa
                     </span>
                   </td>
                   <td className="px-4 py-3 text-right font-mono">{t.totalStudents}</td>
-                  <td className="px-4 py-3 text-right font-mono">{t.sentCount} ({t.completionRate}%)</td>
+                  <td className="px-4 py-3 text-right font-mono">{t.excludedStudents}</td>
+                  <td className="px-4 py-3 text-right font-mono">{t.sentCount + t.excludedStudents} ({t.completionRate}%)</td>
                   <td className="px-4 py-3 text-right font-mono">{t.publishedCount}</td>
                   <td className="px-4 py-3 text-right font-mono font-bold text-[#1D6FC2]">
                     {t.avgScore !== null ? t.avgScore : '—'}

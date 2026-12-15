@@ -7,7 +7,7 @@ import { studentWindowOpen, classification, sendBlockers, sumCategory, unresolve
 export { classification } from './evaluation-policy';
 import { PrismaService } from '../common/prisma/prisma.service';
 import { DeadlineExtensionsService } from '../deadline-extensions/deadline-extensions.service';
-import { lockTerm } from './workflow-lock.helper';
+import { lockTerm, isCorrectionOnly } from './workflow-lock.helper';
 import { getAiMode } from '../evidence/ai-mode';
 
 export type WorkflowActor = { id: string; role: Role; facultyId?: string | null };
@@ -65,7 +65,7 @@ export class WorkflowService {
     if (actor.role !== Role.ADMIN) throw new ForbiddenException('Chỉ CTSV/Admin được đồng bộ danh sách sinh viên bổ sung');
     return this.prisma.$transaction(async tx => {
       const term = await this.lock(tx, termId);
-      if (!term.workflowEnabled || !['ACTIVE', 'REVIEWING'].includes(term.status)) {
+      if (term.correctionOnly || !term.workflowEnabled || !['ACTIVE', 'REVIEWING'].includes(term.status)) {
         throw new BadRequestException('Chỉ đồng bộ danh sách bổ sung khi kỳ đang mở hoặc đang công bố');
       }
       const rubric = await tx.rubricVersion.findFirst({ where: { termId, status: 'PUBLISHED' }, orderBy: { version: 'desc' } });
@@ -99,6 +99,7 @@ export class WorkflowService {
     if (!studentIds.length) return result;
     const term = await db.term.findUniqueOrThrow({ where: { id: termId } });
     if (!term.workflowEnabled) return result;
+    const correctionOnly = await isCorrectionOnly(db, term);
     const scope = { termId, studentId: { in: studentIds } };
     const rows = await db.assessmentHandoff.findMany({ where: scope, select: { studentId: true, classId: true, status: true, revision: true } });
     const classIds = [...new Set(rows.flatMap(r => r.classId ? [r.classId] : []))];
@@ -127,7 +128,7 @@ export class WorkflowService {
       ]);
       const published = new Set(publications.map(p => p.studentId + ':' + p.revision));
       for (const p of publications) latest.set(p.studentId, Math.max(latest.get(p.studentId) ?? 0, p.revision));
-      for (const a of appeals) {
+      for (const a of correctionOnly ? [] : appeals) {
         const key = a.studentId + ':' + a.publicationRevision;
         if (published.has(key) && latest.get(a.studentId) === a.publicationRevision) {
           reopened.set(key, 'Đang xử lý phúc khảo');
@@ -138,7 +139,7 @@ export class WorkflowService {
       }
       for (const c of corrections) {
         const key = c.handoff.studentId + ':' + c.sourceRevision;
-        if (published.has(key)) reopened.set(key, 'Đang hiệu chỉnh sau công bố');
+        if (published.has(key) && latest.get(c.handoff.studentId) === c.sourceRevision) reopened.set(key, 'Đang hiệu chỉnh sau công bố');
       }
     }
     const now = new Date();
@@ -151,6 +152,7 @@ export class WorkflowService {
       const label = row.status !== 'RETURNED' ? null : appealCriteria ? 'Đang xử lý phúc khảo'
         : reopened.get(row.studentId + ':' + row.revision) ?? null;
       const reason = !['ACTIVE','REVIEWING'].includes(term.status) ? 'Kỳ không mở chấm điểm'
+        : correctionOnly && !label ? 'Chỉ được chấm hồ sơ có yêu cầu hiệu chỉnh'
         : now > deadline && !label ? 'Đã hết hạn chấm. Vui lòng liên hệ CTSV để gia hạn.' : null;
       const finalizeReason = reason ?? (!label && now <= submissionDeadline
         ? 'Chưa hết hạn nộp hiệu lực của sinh viên. Chỉ được duyệt và xác minh.' : null);
@@ -192,7 +194,7 @@ export class WorkflowService {
     const submission = await tx.assessmentSubmission.findFirst({ where: { studentId, termId }, orderBy: { updatedAt: 'desc' } });
     const returned = submission?.status === 'RETURNED';
     const window = await this.deadlines.resolve(termId, studentId, returned ? 'REVIEW' : 'SUBMISSION', tx);
-    if (!studentWindowOpen(term.status, returned, window.deadline)) throw new BadRequestException('Kỳ không nhận chỉnh sửa hoặc đã hết hạn nộp/bổ sung phiếu');
+    if (term.correctionOnly || !studentWindowOpen(term.status, returned, window.deadline)) throw new BadRequestException('Kỳ không nhận chỉnh sửa hoặc đã hết hạn nộp/bổ sung phiếu');
     if (submission?.status === 'SUBMITTED') throw new BadRequestException('Phiếu đã nộp; chỉ được sửa sau khi Khoa trả phiếu');
     const handoff = await tx.assessmentHandoff.findUnique({ where: { studentId_termId: { studentId, termId } } });
     if (term.workflowEnabled && (!handoff || ['SENT', 'EXCLUDED'].includes(handoff.status))) throw new BadRequestException('Sinh viên chưa thuộc danh sách kỳ hoặc phiếu đã khóa');
@@ -241,7 +243,7 @@ export class WorkflowService {
       this.prisma.assessmentSubmission.findMany({ where: scoped }),
       this.prisma.criterionAssessment.findMany({ where: scoped, select: { studentId: true, status: true, criterionId: true, suggestedScore: true, officialScore: true, verificationNote: true } }),
       this.prisma.appeal.findMany({ where: { ...scoped, status: 'PENDING' }, select: { studentId: true } }),
-      this.prisma.assessmentPublication.findMany({ where: scoped, select: { studentId: true, revision: true, publishedAt: true }, orderBy: { revision: 'desc' } }),
+      this.prisma.assessmentPublication.findMany({ where: scoped, select: { studentId: true, revision: true, publishedAt: true, snapshot: unpaged }, orderBy: { revision: 'desc' } }),
       this.prisma.evidence.findMany({ where: { ...scoped, status: { in: unresolved as any } }, select: { studentId: true, status: true } }),
     ]);
     const [users, classes, faculties, criteria] = await Promise.all([
@@ -279,7 +281,9 @@ export class WorkflowService {
       const targetCriteria = [...(criteriaByRubric.get(row.rubricVersionId) ?? [])];
       const finalized = targetCriteria.filter(id => finalizedByStudent.get(row.studentId)?.has(id)).length;
       const pendingEvidence = evidenceCounts.get(row.studentId) ?? 0;
-      const publication = publicationByStudent.get(row.studentId);
+      const publication = row.status === 'EXCLUDED' ? undefined : publicationByStudent.get(row.studentId);
+      const score = (publication?.snapshot as { totalScore?: number } | null)?.totalScore;
+      const officialScore = typeof score === 'number' ? score : null;
       const pendingAppeals = appealCounts.get(row.studentId) ?? 0;
       const blockers = sendBlockers(submission?.status === 'SUBMITTED', targetCriteria.length > 0 && finalized === targetCriteria.length, pendingEvidence, pendingAppeals);
       const reviewWindow = windows.get(row.studentId);
@@ -310,7 +314,12 @@ export class WorkflowService {
         : ready ? 'READY'
         : !batchBlockers.length && term.evidenceBasisWorkflowEnabled ? 'TO_FINALIZE'
         : state;
-      return { ...row, stage, pendingSupplements, requiresFeedback: row.status === 'RETURNED' && !publication, batchBlockers, canRecordNotSubmitted, canRestore, snapshot: undefined, student: usersById.get(row.studentId), class: classesById.get(row.classId), faculty: facultiesById.get(row.facultyId), submissionStatus: submission?.status ?? 'DRAFT', finalizedCriteria: finalized, totalCriteria: targetCriteria.length, pendingEvidence, pendingAppeals, ready, blockers, reviewWindow, canReview, canVerify: canReview, canFinalize: canReview && !reviewWindow?.finalizeReason, canSend: actor.role === Role.STAFF && ready, state, publication: publication ? { revision: publication.revision, publishedAt: publication.publishedAt } : null };
+      return { ...row, stage,
+        ...(unpaged ? {
+          officialScore, publicationRevision: publication?.revision ?? null,
+          classification: row.status === 'EXCLUDED' ? null : officialScore === null ? 'Chưa công bố' : classification(officialScore),
+        } : {}),
+        pendingSupplements, requiresFeedback: row.status === 'RETURNED' && !publication, batchBlockers, canRecordNotSubmitted, canRestore, snapshot: undefined, student: usersById.get(row.studentId), class: classesById.get(row.classId), faculty: facultiesById.get(row.facultyId), submissionStatus: submission?.status ?? 'DRAFT', finalizedCriteria: finalized, totalCriteria: targetCriteria.length, pendingEvidence, pendingAppeals, ready, blockers, reviewWindow, canReview, canVerify: canReview, canFinalize: canReview && !reviewWindow?.finalizeReason, canSend: actor.role === Role.STAFF && ready, state, publication: publication ? { revision: publication.revision, publishedAt: publication.publishedAt } : null };
     });
     const filtered = items.filter(r => (!state || (['SUBMISSION_OVERDUE','RESUBMISSION_OVERDUE','WAITING_SUPPLEMENT','TO_FINALIZE'].includes(state) && r.stage === state) || (state === 'APPEALS' ? r.pendingAppeals > 0 : state === 'SENT' ? ['SENT', 'PUBLISHED'].includes(r.state) : state === 'RETURNED' ? ['FACULTY_RETURNED', 'STUDENT_RETURNED'].includes(r.state) : r.state === state)) && (!q || `${r.student?.fullName} ${r.student?.studentCode}`.toLocaleLowerCase('vi').includes(q.trim().toLocaleLowerCase('vi'))));
     const count = (states: string[]) => filtered.filter(i => states.includes(i.state)).length;
@@ -321,7 +330,7 @@ export class WorkflowService {
     const summary = { total: filtered.length, notSubmitted: count(['NOT_SUBMITTED']), reviewing: count(['REVIEWING']), returned: count(['FACULTY_RETURNED', 'STUDENT_RETURNED']), ready: count(['READY']), sent: count(['SENT', 'PUBLISHED']), published: count(['PUBLISHED']), recordedNotSubmitted: count(['NOT_SUBMITTED_RECORDED']), pendingAppeals: filtered.reduce((n, i) => n + i.pendingAppeals, 0) };
     const facultyProgress = [...new Set(filtered.map(r => r.facultyId))].map(id => {
       const group = filtered.filter(r => r.facultyId === id);
-      return { id, name: group[0]?.faculty?.name, total: group.length, sent: group.filter(r => ['SENT', 'PUBLISHED'].includes(r.state)).length, published: group.filter(r => r.state === 'PUBLISHED').length, pendingAppeals: group.reduce((n,r) => n + r.pendingAppeals, 0) };
+      return { id, name: group[0]?.faculty?.name, total: group.length, excluded: group.filter(r => r.status === 'EXCLUDED').length, sent: group.filter(r => ['SENT', 'PUBLISHED'].includes(r.state)).length, published: group.filter(r => r.state === 'PUBLISHED').length, pendingAppeals: group.reduce((n,r) => n + r.pendingAppeals, 0) };
     });
     const classProgress = [...new Set(filtered.map(r => r.classId))].map(id => {
       const group = filtered.filter(r => r.classId === id);
@@ -404,7 +413,13 @@ export class WorkflowService {
       db.assessmentPublication.findMany({ where: { termId }, select: { studentId: true, revision: true } }),
       db.appeal.count({ where: { termId, status: 'PENDING' } }),
     ]);
-    const appealBlockers = await this.checkAppealDeadlineBlockers(termId, term, rows, now, db);
+    const correctionOnly = await isCorrectionOnly(db, term);
+    const corrections = term.status === 'REVIEWING' ? await db.publicationCorrectionRequest.findMany({
+      where: { termId, status: { in: ['OPEN', 'FACULTY_RESUBMITTED'] } },
+      select: { status: true, handoffId: true, sourceRevision: true },
+    }) : [];
+    const waiting = corrections.filter(c => c.status === 'FACULTY_RESUBMITTED');
+    const appealBlockers = correctionOnly ? [] : await this.checkAppealDeadlineBlockers(termId, term, rows, now, db);
     const unfinished = new Map<string, number>();
     for (const row of rows) {
       if (!['SENT', 'EXCLUDED'].includes(row.status)) {
@@ -415,10 +430,29 @@ export class WorkflowService {
       where: { id: { in: [...unfinished.keys()] } }, select: { id: true, name: true },
     }) : [];
     const common = [!term.workflowEnabled && 'Kỳ lịch sử chỉ được tra cứu', !rows.length && 'Chưa có danh sách đánh giá', rows.some(r => !['SENT', 'EXCLUDED'].includes(r.status)) && 'Còn phiếu chưa gửi hoặc chưa ghi nhận không nộp', pending > 0 && `${pending} phúc khảo chờ xử lý`].filter(Boolean) as string[];
-    const publishBlockers = [...common, ...faculties.map(f => f.name + ' còn ' + unfinished.get(f.id) + ' hồ sơ chưa hoàn thành'), ...(!['ACTIVE', 'REVIEWING'].includes(term.status) ? ['Trạng thái kỳ không cho phép công bố'] : []), ...(now > term.appealDeadline ? ['Cần gia hạn phúc khảo trước khi công bố'] : []), ...(rows.some(r => r.status === 'SENT' && !r.snapshot) ? ['Thiếu bản kết quả Khoa'] : [])];
-    const reopenedAfterPublication = rows.some(row => row.status === 'RETURNED' && publications.some(p => p.studentId === row.studentId));
-    const closeBlockers = [...common, ...(reopenedAfterPublication ? ['Còn hồ sơ sau công bố cần Khoa chấm và gửi lại'] : []), ...(term.status !== 'REVIEWING' ? ['Cần công bố tạm trước khi chốt'] : []), ...appealBlockers, ...(rows.some(r => r.status === 'SENT' && !publications.some(p => p.studentId === r.studentId && p.revision === r.revision)) ? ['Còn phiên bản kết quả chưa công bố'] : [])];
-    return { canPublish: !publishBlockers.length, canClose: !closeBlockers.length, publishBlockers, closeBlockers };
+    const publishedStudents = new Set(publications.map(p => p.studentId));
+    const publishedVersions = new Set(publications.map(p => p.studentId + ':' + p.revision));
+    const unpublished = rows.filter(r => r.status === 'SENT' && !publishedVersions.has(r.studentId + ':' + r.revision));
+    const allowed = new Set(waiting.map(c => c.handoffId + ':' + (c.sourceRevision + 1)));
+    const publishBlockers = [...common, ...faculties.map(f => f.name + ' còn ' + unfinished.get(f.id) + ' hồ sơ chưa hoàn thành')];
+    if (!['ACTIVE', 'REVIEWING'].includes(term.status)) publishBlockers.push('Trạng thái kỳ không cho phép công bố');
+    if (corrections.some(c => c.status === 'OPEN')) publishBlockers.push('Còn yêu cầu hiệu chỉnh chưa gửi lại');
+    if (correctionOnly) {
+      if (!unpublished.length) publishBlockers.push('Chưa có kết quả hiệu chỉnh cần công bố lại');
+      if (unpublished.some(r => !allowed.has(r.id + ':' + r.revision))) publishBlockers.push('Chỉ công bố lại phiên bản đã hiệu chỉnh');
+    } else if (now > term.appealDeadline) {
+      publishBlockers.push('Cần gia hạn phúc khảo trước khi công bố');
+    }
+    if (rows.some(r => r.status === 'SENT' && !r.snapshot)) publishBlockers.push('Thiếu bản kết quả Khoa');
+
+    const closeBlockers = [...common, ...appealBlockers];
+    if (corrections.length) closeBlockers.push('Còn yêu cầu hiệu chỉnh chưa hoàn tất công bố lại');
+    if (rows.some(r => r.status === 'RETURNED' && publishedStudents.has(r.studentId))) {
+      closeBlockers.push('Còn hồ sơ sau công bố cần Khoa chấm và gửi lại');
+    }
+    if (term.status !== 'REVIEWING') closeBlockers.push('Cần công bố tạm trước khi chốt');
+    if (unpublished.length) closeBlockers.push('Còn phiên bản kết quả chưa công bố');
+    return { correctionOnly, canPublish: !publishBlockers.length, canClose: !closeBlockers.length, publishBlockers, closeBlockers };
   }
 
   async export(actor: WorkflowActor, termId: string, query: WorkflowQueryDto) {
@@ -506,7 +540,7 @@ export class WorkflowService {
     if (actor.role !== Role.ADMIN || !reason?.trim()) throw new BadRequestException('CTSV phải ghi lý do trả kết quả');
     return this.prisma.$transaction(async tx => {
       const term = await this.lock(tx, termId);
-      if (term.status === 'CLOSED') throw new BadRequestException('Kỳ đã chốt');
+      if (term.correctionOnly || term.status === 'CLOSED') throw new BadRequestException('Kỳ đã chốt hoặc chỉ mở để hiệu chỉnh');
       const row = await tx.assessmentHandoff.findUniqueOrThrow({ where: { studentId_termId: { studentId, termId } } });
       if (row.status !== 'SENT') throw new BadRequestException('Khoa chưa gửi phiếu này');
       if (revision != null && revision !== row.revision) throw new ConflictException('Khoa đã gửi phiên bản mới, hãy tải lại');
@@ -619,7 +653,7 @@ export class WorkflowService {
     if (actor.role !== Role.ADMIN || !reason?.trim()) throw new BadRequestException('Cần ghi lý do loại trừ');
     return this.prisma.$transaction(async tx => {
       const term = await this.lock(tx, termId);
-      if (term.status === 'CLOSED') throw new BadRequestException('Kỳ đã chốt');
+      if (term.correctionOnly || term.status === 'CLOSED') throw new BadRequestException('Kỳ đã chốt hoặc chỉ mở để hiệu chỉnh');
       if (await tx.assessmentPublication.count({ where: { studentId, termId } })) throw new BadRequestException('Kết quả đã công bố; hãy dùng quy trình điều chỉnh');
       const row = await tx.assessmentHandoff.findUniqueOrThrow({ where: { studentId_termId: { studentId, termId } } });
 
@@ -660,7 +694,7 @@ export class WorkflowService {
     if (actor.role !== Role.ADMIN) throw new ForbiddenException();
     return this.prisma.$transaction(async tx => {
       const term = await this.lock(tx, termId);
-      if (term.status === 'CLOSED') throw new BadRequestException('Kỳ đã chốt');
+      if (term.correctionOnly || term.status === 'CLOSED') throw new BadRequestException('Kỳ đã chốt hoặc chỉ mở để hiệu chỉnh');
       const row = await tx.assessmentHandoff.findUniqueOrThrow({ where: { studentId_termId: { studentId, termId } } });
       if (row.status !== 'EXCLUDED' || (!row.exclusionReason && !row.notSubmittedReason)) {
         throw new BadRequestException('Sinh viên không thuộc trường hợp loại trừ hoặc ghi nhận không nộp có thể khôi phục');
@@ -709,15 +743,12 @@ export class WorkflowService {
     });
   }
 
-  async publish(actor: WorkflowActor, termId: string, facultyId?: string) {
+  async publish(actor: WorkflowActor, termId: string) {
     if (actor.role !== Role.ADMIN) throw new ForbiddenException();
     return this.prisma.$transaction(async tx => {
       const term = await this.lock(tx, termId);
       if (!term.workflowEnabled) throw new BadRequestException('Kỳ lịch sử chỉ được tra cứu');
       if (!['ACTIVE', 'REVIEWING'].includes(term.status)) throw new BadRequestException('Trạng thái kỳ không cho phép công bố');
-      if (new Date() > term.appealDeadline) throw new BadRequestException('Cần gia hạn phúc khảo trước khi công bố');
-
-      if (facultyId !== undefined) throw new BadRequestException('Chỉ công bố kết quả toàn trường');
       const conditions = await this.conditions(actor, termId, tx);
       if (!conditions.canPublish) throw new BadRequestException({ message: conditions.publishBlockers.join('; '), blockers: conditions.publishBlockers });
       const rows = await tx.assessmentHandoff.findMany({ where: { termId } });
@@ -728,12 +759,12 @@ export class WorkflowService {
         if (!row.snapshot) throw new BadRequestException('Thiếu bản kết quả Khoa');
         await tx.assessmentPublication.create({ data: { studentId: row.studentId, termId, rubricVersionId: row.rubricVersionId, revision: row.revision, snapshot: row.snapshot, publishedById: actor.id } });
         await tx.publicationCorrectionRequest.updateMany({ where: { handoffId: row.id, status: 'FACULTY_RESUBMITTED' }, data: { status: 'REPUBLISHED', resultingRevision: row.revision } });
-        await tx.notification.create({ data: { userId: row.studentId, type: 'RESULT_PUBLISHED', eventKey: 'RESULT_PUBLISHED', dedupeKey: `publication:${row.studentId}:${termId}:${row.revision}`, title: 'Đã công bố tạm kết quả rèn luyện', content: `${term.name}: mở bảng điểm để xem kết quả và hạn phúc khảo hiện hành.`, targetPath: `/student/scores?termId=${encodeURIComponent(termId)}`, metadata: { termId, revision: row.revision } } });
+        await tx.notification.create({ data: { userId: row.studentId, type: 'RESULT_PUBLISHED', eventKey: 'RESULT_PUBLISHED', dedupeKey: `publication:${row.studentId}:${termId}:${row.revision}`, title: term.correctionOnly ? 'Đã đính chính kết quả rèn luyện' : 'Đã công bố tạm kết quả rèn luyện', content: term.correctionOnly ? term.name + ' · Xem kết quả đã đính chính.' : `${term.name}: mở bảng điểm để xem kết quả và hạn phúc khảo hiện hành.`, targetPath: `/student/scores?termId=${encodeURIComponent(termId)}`, metadata: { termId, revision: row.revision } } });
         published++;
       }
       await tx.term.update({ where: { id: termId }, data: { status: 'REVIEWING' } });
-      await this.audit(tx, actor.id, 'PROVISIONAL_RESULTS_PUBLISHED', termId, { termId, facultyId: facultyId ?? null, count: published });
-      return { published, facultyId: facultyId ?? null };
+      await this.audit(tx, actor.id, 'PROVISIONAL_RESULTS_PUBLISHED', termId, { termId, count: published });
+      return { published };
     }, { timeout: 30000 });
   }
 
@@ -750,7 +781,7 @@ export class WorkflowService {
       const publications = await tx.assessmentPublication.findMany({ where: { termId } });
       if (!rows.length || rows.some(r => r.status !== 'EXCLUDED' && (r.status !== 'SENT' || !publications.some(p => p.studentId === r.studentId && p.revision === r.revision)))) throw new BadRequestException('Còn phiếu chưa công bố phiên bản mới nhất');
       if (await tx.appeal.count({ where: { termId, status: 'PENDING' } })) throw new BadRequestException('Còn đơn phúc khảo chưa giải quyết');
-      await this.audit(tx, actor.id, 'TERM_FINALIZED', termId, { termId });
+      await this.audit(tx, actor.id, 'TERM_FINALIZED', termId, { termId, status: 'CLOSED', correctionOnly: term.correctionOnly }, { status: term.status });
       return tx.term.update({ where: { id: termId }, data: { status: 'CLOSED' } });
     });
   }

@@ -327,8 +327,8 @@ export const apiClient = {
     return res.data.data;
   },
 
-  async reopenTerm(id: string, reason?: string): Promise<Term> {
-    const res = await http.post(`/terms/${id}/reopen`, { reason: reason || 'Mở lại theo quyết định hội đồng' });
+  async reopenTerm(id: string, reason: string): Promise<Term> {
+    const res = await http.post(`/terms/${id}/reopen`, { reason });
     return res.data.data;
   },
 

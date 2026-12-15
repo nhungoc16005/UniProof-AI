@@ -88,12 +88,12 @@ export const AdminDashboard: React.FC = () => {
   const totalStudents = workflowData?.total ?? 0;
   const term = workflowData?.term;
 
-  // Sắp xếp Khoa có tồn đọng cao lên trước (tồn = total - sent + pendingAppeals)
+  // Sắp xếp Khoa có tồn đọng cao lên trước
   const sortedFaculties = useMemo(() => {
     if (!workflowData?.facultyProgress) return [];
     return [...workflowData.facultyProgress].sort((a, b) => {
-      const pendingA = a.total - a.sent + a.pendingAppeals * 2;
-      const pendingB = b.total - b.sent + b.pendingAppeals * 2;
+      const pendingA = a.total - a.sent - (a.excluded || 0) + a.pendingAppeals * 2;
+      const pendingB = b.total - b.sent - (b.excluded || 0) + b.pendingAppeals * 2;
       return pendingB - pendingA;
     });
   }, [workflowData?.facultyProgress]);
@@ -108,7 +108,7 @@ export const AdminDashboard: React.FC = () => {
       { label: 'Cần sửa', count: summary.returned || 0, color: 'bg-[#EF4444]' },
       { label: 'Hoàn tất chấm', count: summary.ready || 0, color: 'bg-[#0284C7]' },
       { label: 'CTSV đang tiếp nhận', count: Math.max(0, (summary.sent || 0) - (summary.published || 0)), color: 'bg-[#1D6FC2]' },
-      { label: 'Ghi nhận không nộp', count: summary.recordedNotSubmitted || 0, color: 'bg-[#6B6B6B]' },
+      { label: 'Không nộp / loại trừ', count: summary.recordedNotSubmitted || 0, color: 'bg-[#6B6B6B]' },
       { label: 'Đã công bố tạm', count: summary.published || 0, color: 'bg-[#10B981]' },
     ];
   }, [summary, totalStudents]);
@@ -152,10 +152,11 @@ export const AdminDashboard: React.FC = () => {
     }
 
     // 3. Phiếu Khoa đã gửi chờ CTSV xem xét & công bố
-    if ((summary.sent || 0) > 0) {
+    const waiting = (summary.sent || 0) - (summary.published || 0);
+    if (waiting > 0) {
       items.push({
         id: 'sent-ready',
-        title: `${summary.sent} phiếu đã được Khoa bàn giao, sẵn sàng công bố`,
+        title: `${waiting} phiếu đã bàn giao, chờ công bố`,
         subtitle: 'Thẩm định bàn giao và chuẩn bị ban hành phiên bản công bố',
         to: `/admin/results?termId=${termId}&state=SENT`,
         icon: FileCheck,
@@ -176,7 +177,7 @@ export const AdminDashboard: React.FC = () => {
 
     // 5. Thêm các Khoa có tỷ lệ tồn cao
     sortedFaculties.slice(0, 4).forEach((f) => {
-      const pending = f.total - f.sent;
+      const pending = f.total - f.sent - (f.excluded || 0);
       if (pending > 0 || f.pendingAppeals > 0) {
         const facultyLabel = f.name.trim().toLowerCase().startsWith('khoa') ? f.name : `Khoa ${f.name}`;
         items.push({
@@ -370,9 +371,9 @@ export const AdminDashboard: React.FC = () => {
         <ProgressCard
           title="Tiến trình quy trình đánh giá toàn trường"
           subtitle="Tỷ lệ sinh viên theo từng giai đoạn xử lý trong kỳ"
-          current={summary.sent || 0}
+          current={(summary.sent || 0) + (summary.recordedNotSubmitted || 0)}
           total={totalStudents}
-          unit="đã bàn giao"
+          unit="đã xử lý"
           segments={workflowSegments}
         />
 
@@ -392,7 +393,7 @@ export const AdminDashboard: React.FC = () => {
           {/* Cột trái (7 cols): Tiến độ theo Khoa (Sắp xếp tồn cao lên trước) */}
           <div className="lg:col-span-7 space-y-3">
             <SectionHeader
-              title="Tiến độ nộp kết quả theo Khoa"
+              title="Tiến độ xử lý theo Khoa"
               description="Ưu tiên hiển thị các đơn vị có tỷ lệ tồn hoặc phúc khảo cao"
               count={sortedFaculties.length}
               viewAllLink={`/admin/results?termId=${termId}`}
@@ -407,10 +408,10 @@ export const AdminDashboard: React.FC = () => {
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {sortedFaculties.map((f) => {
-                    const sentCount = f.sent || 0;
+                    const processed = f.sent + (f.excluded || 0);
                     const total = f.total || 0;
-                    const pct = total > 0 ? Math.round((sentCount / total) * 100) : 0;
-                    const isCompleted = total > 0 && sentCount >= total;
+                    const pct = total > 0 ? Math.round((processed / total) * 100) : 0;
+                    const isCompleted = total > 0 && processed >= total;
 
                     return (
                       <div key={f.id} className="rounded-lg border border-[#E8E8EC] bg-[#FAFAFA]/60 p-2.5 hover:bg-white hover:border-[#1D6FC2]/40 transition-colors">
@@ -430,7 +431,7 @@ export const AdminDashboard: React.FC = () => {
                               </span>
                             )}
                             <span className="font-bold text-[#0A0A0A] tabular-nums">
-                              {sentCount}/{total} <span className="text-[#6B6B6B] font-normal">({pct}%)</span>
+                              {processed}/{total} <span className="text-[#6B6B6B] font-normal">({pct}%)</span>
                             </span>
                           </div>
                         </div>

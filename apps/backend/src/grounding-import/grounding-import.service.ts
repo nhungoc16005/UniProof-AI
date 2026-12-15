@@ -341,6 +341,7 @@ export class GroundingImportService {
     return this.prisma.$transaction(
       async (tx) => {
         const term = await lockTerm(tx, dto.termId);
+        if (term.correctionOnly) throw new BadRequestException('Kỳ chỉ mở để hiệu chỉnh kết quả');
         assertF15Open(term);
 
         if(dto.type==='ACTIVITY'){
@@ -694,6 +695,7 @@ export class GroundingImportService {
     return this.prisma.$transaction(
       async (tx) => {
         const term = await lockTerm(tx, batch.termId);
+        if (term.correctionOnly) throw new BadRequestException('Kỳ chỉ mở để hiệu chỉnh kết quả');
         assertF15Open(term);
 
         const currentBatch = await tx.importBatch.findUniqueOrThrow({ where: { id: batch.id } });

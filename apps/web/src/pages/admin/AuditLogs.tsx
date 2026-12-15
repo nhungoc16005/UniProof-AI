@@ -103,6 +103,7 @@ export const AuditLogs: React.FC = () => {
             <option value="TERM_RUBRIC_UPDATED">Sửa rubric nháp</option>
             <option value="FACULTY_RESULT_SENT">Khoa gửi CTSV</option>
             <option value="PROVISIONAL_RESULTS_PUBLISHED">Công bố kết quả</option>
+            <option value="TERM_REOPENED">Mở lại để đính chính</option>
             <option value="TERM_FINALIZED">Chốt kỳ</option>
             <option value="USER_UPDATED">Cập nhật tài khoản</option>
           </select>

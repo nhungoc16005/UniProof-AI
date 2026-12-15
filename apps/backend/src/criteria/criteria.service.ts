@@ -1,3 +1,4 @@
+import { isCorrectionOnly } from "../evaluation-workflow/workflow-lock.helper";
 import { isDeepStrictEqual } from 'node:util';
 import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../common/prisma/prisma.service';
@@ -460,7 +461,7 @@ export class CriteriaService {
     validateRubricDefinition(definition);
     await this.prisma.$transaction(async tx => {
       const current = await this.workflow.lock(tx, termId);
-      if (current.status === TermStatus.CLOSED) throw new BadRequestException('Không thể tạo phiên bản cho kỳ đã chốt');
+      if (current.correctionOnly || current.status === TermStatus.CLOSED) throw new BadRequestException('Không thể tạo phiên bản cho kỳ đã chốt');
       if (await tx.rubricVersion.count({ where: { termId } })) throw new BadRequestException('Kỳ này đã có phiên bản rubric');
       await this.assertRubricUnused(tx, termId);
       const id = await this.persistTermRubric(tx, termId, definition as RubricDefinition, { source: sourceLabel, sourceTemplateVersionId, sourceTermCode });
@@ -651,10 +652,16 @@ export class CriteriaService {
   // TERMS
   // ==========================================
   async getTerms() {
-    return this.prisma.term.findMany({
+    const terms = await this.prisma.term.findMany({
       orderBy: { startDate: 'desc' },
       include: { rubricVersions: { select: { id: true, version: true, status: true, publishedAt: true }, orderBy: { version: 'desc' } } },
     });
+    const events = await this.prisma.auditLog.findMany({
+      where: { entityType: 'Term', action: 'TERM_REOPENED', entityId: { in: terms.filter(t => t.status === 'REVIEWING').map(t => t.id) } },
+      select: { entityId: true },
+    });
+    const reopened = new Set(events.map(e => e.entityId));
+    return terms.map(t => ({ ...t, correctionOnly: reopened.has(t.id) }));
   }
 
   async getActiveTerm() {
@@ -747,6 +754,8 @@ export class CriteriaService {
 
     return this.auditMaster(actorId, 'Term', id, 'TERM_UPDATED', async tx => {
       const lockedTerm = await tx.term.findUniqueOrThrow({ where: { id } });
+      if (await isCorrectionOnly(tx, lockedTerm) || lockedTerm.status !== existing.status)
+        throw new BadRequestException('Kỳ chỉ mở để hiệu chỉnh hoặc đã đổi trạng thái');
       if (dto.evidenceBasisWorkflowEnabled !== undefined && dto.evidenceBasisWorkflowEnabled !== lockedTerm.evidenceBasisWorkflowEnabled) {
         if (lockedTerm.evidenceBasisWorkflowEnabled && !dto.evidenceBasisWorkflowEnabled
           && await tx.importBatch.count({ where: { termId: id, status: 'ACTIVE' } })) {
@@ -802,17 +811,20 @@ export class CriteriaService {
     });
   }
 
-  async reopenTerm(id: string, reason: string) {
-    throw new BadRequestException('Kỳ đã chốt chỉ được xem; điều chỉnh cần quy trình đính chính riêng');
-    if (!reason || !reason.trim()) {
-      throw new BadRequestException('Bắt buộc phải có lý do văn bản khi mở lại kỳ học đã chốt');
-    }
-    const term = await this.prisma.term.findUnique({ where: { id } });
-    if (!term) throw new NotFoundException('Không tìm thấy kỳ học');
-
-    return this.prisma.term.update({
-      where: { id },
-      data: { status: TermStatus.ACTIVE },
+  async reopenTerm(id: string, reason: string, actorId: string) {
+    if (typeof reason !== 'string' || !reason.trim() || reason.length > 2000)
+      throw new BadRequestException('Cần lý do mở lại kỳ từ 1 đến 2000 ký tự');
+    return this.prisma.$transaction(async tx => {
+      const term = await this.workflow.lock(tx, id);
+      if (!term.workflowEnabled || term.status !== 'CLOSED')
+        throw new BadRequestException('Chỉ mở lại kỳ đánh giá đã chốt có quy trình bàn giao');
+      const result = await tx.term.update({ where: { id }, data: { status: 'REVIEWING' } });
+      await tx.auditLog.create({ data: {
+        userId: actorId, action: 'TERM_REOPENED', entityType: 'Term', entityId: id,
+        oldValue: { status: term.status },
+        newValue: { status: result.status, reason: reason.trim(), scope: 'CORRECTION_ONLY' },
+      } });
+      return { ...result, correctionOnly: true };
     });
   }
 

@@ -16,15 +16,20 @@ export class ReportsService {
 
   async results(actor: WorkflowActor, termId?: string, query: WorkflowQueryDto = new WorkflowQueryDto(), unpaged = false) {
     const data = await this.data(actor, termId, query);
-    const publications = await this.prisma.assessmentPublication.findMany({ where: { termId: data.term.id, studentId: { in: data.items.map(r => r.studentId) } }, orderBy: { revision: 'desc' } });
-    const latest = new Map<string, typeof publications[number]>();
-    for (const p of publications) if (!latest.has(p.studentId)) latest.set(p.studentId, p);
     const items = await Promise.all(data.items.map(async row => {
-      const publication = latest.get(row.studentId);
-      const published = publication?.snapshot as { totalScore?: number } | undefined;
-      const legacy = !data.term.workflowEnabled && row.rubricVersionId ? await this.workflow.snapshot(this.prisma, row.studentId, data.term.id, row.rubricVersionId) : null;
-      const officialScore = published?.totalScore ?? (legacy?.complete ? legacy.totalScore : null);
-      return { ...row, officialScore, classification: officialScore === null ? 'Chưa công bố' : classification(officialScore), publicationRevision: publication?.revision ?? null, source: publication ? 'PUBLICATION' : legacy?.complete ? 'LEGACY_RUBRIC' : 'UNPUBLISHED' };
+      const excluded = row.status === 'EXCLUDED';
+      const legacy = !excluded && !data.term.workflowEnabled && row.rubricVersionId
+        ? await this.workflow.snapshot(this.prisma, row.studentId, data.term.id, row.rubricVersionId) : null;
+      const officialScore = excluded ? null : row.officialScore ?? (legacy?.complete ? legacy.totalScore : null);
+      return {
+        ...row, officialScore,
+        classification: excluded ? null : officialScore === null ? 'Chưa công bố' : classification(officialScore),
+        source: excluded ? 'EXCLUDED' : row.publication ? 'PUBLICATION' : legacy?.complete ? 'LEGACY_RUBRIC' : 'UNPUBLISHED',
+      };
+    }));
+    const excludedStudents = items.filter(r => r.status === 'EXCLUDED').length;
+    const facultyProgress = data.facultyProgress.map(f => ({
+      ...f, published: items.filter(r => r.facultyId === f.id && r.officialScore !== null).length,
     }));
     const completed = items.filter(r => r.officialScore !== null);
     const distribution = { XUAT_SAC: 0, TOT: 0, KHA: 0, TRUNG_BINH: 0, YEU: 0 };
@@ -32,9 +37,10 @@ export class ReportsService {
     const classProgress = [...new Set(items.map(r => r.classId))].map(id => {
       const rows = items.filter(r => r.classId === id);
       const scored = rows.filter(r => r.officialScore !== null);
-      return { id, code: rows[0]?.class?.code, total: rows.length, completed: scored.length, pending: rows.length - scored.length, average: scored.length ? Number((scored.reduce((n,r) => n + r.officialScore!, 0) / scored.length).toFixed(2)) : null };
+      const excluded = rows.filter(r => r.status === 'EXCLUDED').length;
+      return { id, excluded, code: rows[0]?.class?.code, total: rows.length, completed: scored.length, pending: rows.length - scored.length - excluded, average: scored.length ? Number((scored.reduce((n,r) => n + r.officialScore!, 0) / scored.length).toFixed(2)) : null };
     });
-    return { ...data, classProgress, items: unpaged ? items : items.slice((data.page - 1) * data.pageSize, data.page * data.pageSize), source: data.term.workflowEnabled ? 'LATEST_PUBLICATION' : 'LEGACY_RUBRIC', totalEvaluated: completed.length, pendingStudents: items.length - completed.length, averageScore: completed.length ? Number((completed.reduce((n,r) => n + r.officialScore!, 0) / completed.length).toFixed(2)) : null, distribution };
+    return { ...data, facultyProgress, excludedStudents, classProgress, items: unpaged ? items : items.slice((data.page - 1) * data.pageSize, data.page * data.pageSize), source: data.term.workflowEnabled ? 'LATEST_PUBLICATION' : 'LEGACY_RUBRIC', totalEvaluated: completed.length, pendingStudents: items.length - completed.length - excludedStudents, averageScore: completed.length ? Number((completed.reduce((n,r) => n + r.officialScore!, 0) / completed.length).toFixed(2)) : null, distribution };
   }
 
   async getKpiSummary(actor: WorkflowActor, termId?: string) {
@@ -48,8 +54,8 @@ export class ReportsService {
   }
 
   async getDistribution(actor: WorkflowActor, termId?: string, facultyId?: string) {
-    const { distribution, totalEvaluated, pendingStudents, averageScore, term, source, updatedAt } = await this.results(actor, termId, Object.assign(new WorkflowQueryDto(), { facultyId }));
-    return { distribution, totalEvaluated, pendingStudents, averageScore, termId: term.id, source, updatedAt };
+    const { distribution, totalEvaluated, excludedStudents, pendingStudents, averageScore, term, source, updatedAt } = await this.results(actor, termId, Object.assign(new WorkflowQueryDto(), { facultyId }));
+    return { distribution, totalEvaluated, excludedStudents, pendingStudents, averageScore, termId: term.id, source, updatedAt };
   }
 
   async getFacultyProgress(actor: WorkflowActor, termId?: string) {
@@ -74,7 +80,7 @@ export class ReportsService {
         select: { termId: true, studentId: true, snapshot: true },
       }),
       this.prisma.appeal.groupBy({
-        by: ['termId'],
+        by: ['termId', 'studentId'],
         where: { termId: { in: termIds }, status: 'PENDING' },
         _count: { _all: true },
       }),
@@ -83,26 +89,31 @@ export class ReportsService {
         : Promise.resolve([]),
     ]);
 
-    const appealCountByTerm = new Map(appeals.map(a => [a.termId, a._count._all]));
-    const latestPubByTermStudent = new Map<string, number>();
+    const roster = new Set(handoffs.map(h => h.termId + ':' + h.studentId));
+    const appealCountByTerm = new Map<string, number>();
+    for (const a of appeals) {
+      if (!a.termId || (targetFacultyId && !roster.has(a.termId + ':' + a.studentId))) continue;
+      appealCountByTerm.set(a.termId, (appealCountByTerm.get(a.termId) ?? 0) + a._count._all);
+    }
+    const latestPubByTermStudent = new Map<string, number | null>();
     for (const pub of publications) {
       const key = `${pub.termId}:${pub.studentId}`;
       if (!latestPubByTermStudent.has(key)) {
         const snap = pub.snapshot as { totalScore?: number } | null;
-        if (typeof snap?.totalScore === 'number') {
-          latestPubByTermStudent.set(key, snap.totalScore);
-        }
+        latestPubByTermStudent.set(key, typeof snap?.totalScore === 'number' ? snap.totalScore : null);
       }
     }
 
     const trendRows = terms.map(term => {
       const termHandoffs = handoffs.filter(h => h.termId === term.id);
       const totalStudents = termHandoffs.length;
+      const excludedStudents = termHandoffs.filter(h => h.status === 'EXCLUDED').length;
       const sentCount = termHandoffs.filter(h => h.status === 'SENT').length;
       const distribution = { XUAT_SAC: 0, TOT: 0, KHA: 0, TRUNG_BINH: 0, YEU: 0 };
       const scores: number[] = [];
 
       for (const h of termHandoffs) {
+        if (h.status === 'EXCLUDED') continue;
         const score = latestPubByTermStudent.get(`${term.id}:${h.studentId}`);
         if (typeof score === 'number') {
           scores.push(score);
@@ -117,9 +128,9 @@ export class ReportsService {
         termName: term.name,
         status: term.status,
         totalStudents,
-        sentCount,
+        sentCount, excludedStudents,
         publishedCount: scores.length,
-        completionRate: totalStudents ? Math.round((sentCount / totalStudents) * 100) : 0,
+        completionRate: totalStudents ? Math.round(((sentCount + excludedStudents) / totalStudents) * 100) : 0,
         avgScore,
         pendingAppeals: appealCountByTerm.get(term.id) ?? 0,
         distribution,

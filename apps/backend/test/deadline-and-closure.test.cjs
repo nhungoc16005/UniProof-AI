@@ -282,7 +282,9 @@ function createWorkflowFixture(initialData = {}) {
     appeal: {
       count: async () => 0,
     },
+    publicationCorrectionRequest: { findMany: async () => [] },
     auditLog: {
+      findFirst: async () => null,
       create: async ({ data }) => {
         const item = { id: `audit-${++autoId}`, createdAt: new Date(), ...data };
         auditLogs.push(item);
@@ -1342,6 +1344,7 @@ describe('BL-038–042: quyền theo kỳ, hồ sơ và revision', () => {
       assessmentPublication: {findMany: async () => [1,2].map(revision => ({studentId:'s',revision}))},
       appeal: {findMany: async () => [{studentId:'s',publicationRevision:1}]},
       publicationCorrectionRequest: {findMany: async () => []},
+      auditLog: {findFirst: async () => null},
     };
     const service = new WorkflowService(db, new DeadlineExtensionsService(db));
     await assert.rejects(service.assertReviewWindow(db,'t',['s']), /hết hạn chấm/);

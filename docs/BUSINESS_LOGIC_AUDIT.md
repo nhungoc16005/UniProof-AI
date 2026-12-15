@@ -1,5 +1,9 @@
 # Audit logic nghiệp vụ EduPoint
 
+## Rà soát Phần 5 · 14/12/2026
+
+BL-065–073 là hạng mục triển khai theo [DEC-023](DECISIONS.md#dec-023), không tính thêm vào số lỗi baseline. Trước sửa, API từ chối mở lại, trường lý do có giá trị sẵn, công bố không từ chối bộ lọc query. ReportsService tính EXCLUDED vào chờ và AdminCharts đọc sai tên trường avgScore. Đã triển khai và kiểm thử tự động, chờ nghiệm thu tay. Xem [backlog](BACKLOG.md) và [bằng chứng](TEST_PLAN.md#phase5).
+
 Ngày lập tài liệu: 2026-11-15. Cập nhật: 2026-11-16. Baseline nguồn: `93fb66c`. Ghi nhận kết quả audit mã nguồn và tiến độ xử lý theo từng đợt; đợt 1 đã hoàn thành xử lý 3 mục P0 (BL-001, BL-002, BL-009); đợt 2 đã giải quyết BL-007 và hoàn thiện kiểm chứng kịch bản BL-026; đợt 3 đã giải quyết BL-006, BL-010 và BL-020; đợt 4 đã giải quyết BL-003, BL-004 và BL-017; đợt 5 đã giải quyết BL-013, BL-015, BL-023, BL-024; đợt 7 đã giải quyết BL-011, BL-012, BL-016, BL-025; đợt 8 đã giải quyết BL-005, BL-014; đợt 9 đã giải quyết BL-018, BL-019; đợt 10 đã giải quyết BL-021. Đọc [kiến trúc và workflow](PROJECT_OVERVIEW.md), [quy tắc](BUSINESS_RULES.md) trước các finding.
 
 ## Phạm vi và cách phân loại

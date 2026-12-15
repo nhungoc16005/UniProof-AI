@@ -351,6 +351,7 @@ describe('Phase 1: Căn cứ chấm điểm, Import Excel & Chốt phiếu hàng
       },
       notification: { create: async ({data}) => data },
       auditLog: {
+        findFirst: async () => null,
         create: async ({ data: logData }) => {
           data.auditLogs.push(logData);
           return { id: `audit-${Math.random()}`, ...logData };

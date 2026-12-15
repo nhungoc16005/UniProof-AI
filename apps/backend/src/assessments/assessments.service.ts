@@ -1,3 +1,4 @@
+import { isCorrectionOnly } from '../evaluation-workflow/workflow-lock.helper';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { CriterionAssessmentStatus, DeadlineExtensionType, EvidenceStatus, Prisma, Role, TermStatus } from '@prisma/client';
 import { PrismaService } from '../common/prisma/prisma.service';
@@ -274,6 +275,7 @@ export class AssessmentsService {
       select:{formRole:true,activity:{select:{id:true,criterionId:true,name:true,organizer:true,startDate:true,facultyId:true}}},
       orderBy:{confirmedAt:'desc'}
     });
+    const correctionOnly = !!version.term && await isCorrectionOnly(this.prisma, { id: termId, status: version.term.status });
     const publishedSnapshot = publication?.snapshot as any;
     const applied = new Map(publication && !staffView ? (await this.prisma.appeal.findMany({
       where: { termId, studentId, publicationRevision: publication.revision }, select: { criterionAssessmentId: true, status: true },
@@ -291,8 +293,8 @@ export class AssessmentsService {
       publication: publication ? { revision: publication.revision, publishedAt: publication.publishedAt } : null,
       permissions: {
         canReview: staffView && version.term?.status !== 'CLOSED' && submission?.status === 'SUBMITTED' && !['SENT', 'EXCLUDED'].includes(handoff?.status ?? ''),
-        canEdit: (!version.term?.workflowEnabled || !!handoff && !['SENT','EXCLUDED'].includes(handoff.status)) && submission?.status !== 'SUBMITTED' && studentWindowOpen(version.term?.status ?? '', submission?.status === 'RETURNED', submission?.status === 'RETURNED' ? reviewWindow.deadline : submissionWindow.deadline),
-        canAppeal: !!publication && ['ACTIVE','REVIEWING'].includes(version.term?.status ?? '') && new Date() <= appealWindow.deadline,
+        canEdit: !correctionOnly && (!version.term?.workflowEnabled || !!handoff && !['SENT','EXCLUDED'].includes(handoff.status)) && submission?.status !== 'SUBMITTED' && studentWindowOpen(version.term?.status ?? '', submission?.status === 'RETURNED', submission?.status === 'RETURNED' ? reviewWindow.deadline : submissionWindow.deadline),
+        canAppeal: !correctionOnly && !!publication && ['ACTIVE','REVIEWING'].includes(version.term?.status ?? '') && new Date() <= appealWindow.deadline,
         effectiveDeadlines: { submission: submissionWindow, review: reviewWindow, appeal: appealWindow },
       },
       categories: version.categories.map((category) => ({

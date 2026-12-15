@@ -1004,3 +1004,25 @@ test('F08: one click confirms 100 eligible drafts across pages and skips a locke
   assert.match(textOf(h.getVdom()), /100\/100/);
   h.unmount();
 });
+
+test('BL-073: Excel preserves numeric zero, leaves exclusions blank and exports publication revision', () => {
+  const XLSX = require('xlsx');
+  const { evaluationWorkbook } = loadRealComponent('../src/components/EvaluationBoard.tsx', {
+    AuthContext: {}, apiClient: {}, 'ui/Skeleton': {}, 'react-router-dom': {},
+  });
+  const book = evaluationWorkbook([
+    { state: 'PUBLISHED', officialScore: 0, publicationRevision: 4, classification: 'Yếu' },
+    { state: 'NOT_SUBMITTED_RECORDED', notSubmittedReason: 'Quá hạn', officialScore: null },
+    { state: 'NOT_SUBMITTED_RECORDED', exclusionReason: 'Loại trừ', officialScore: null },
+  ]);
+  const saved = XLSX.read(XLSX.write(book, { type: 'buffer', bookType: 'xlsx' }));
+  const rows = XLSX.utils.sheet_to_json(saved.Sheets['Ren-luyen'], { defval: null });
+  assert.equal(rows[0]['Điểm đã công bố'], 0);
+  assert.equal(rows[0]['Phiên bản công bố'], 4);
+  assert.equal(rows[1]['Trạng thái'], 'Không nộp');
+  assert.equal(rows[2]['Trạng thái'], 'Loại trừ');
+  for (const row of rows.slice(1)) {
+    assert.equal(row['Điểm đã công bố'], null);
+    assert.equal(row['Xếp loại'], null);
+  }
+});

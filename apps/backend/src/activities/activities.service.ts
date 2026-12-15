@@ -90,6 +90,7 @@ export class ActivitiesService {
         this.assertOwner(ref, actor);
         if (!ref.termId) throw new BadRequestException('Hoạt động lịch sử chưa gắn kỳ chỉ được tra cứu');
         const term = await this.workflow.lock(tx, ref.termId);
+        if (term.correctionOnly) throw new BadRequestException('Kỳ chỉ mở để hiệu chỉnh kết quả');
         const activity = await tx.activity.findUniqueOrThrow({ where: { id } });
         this.assertOwner(activity, actor);
         if (!['ACTIVE', 'REVIEWING'].includes(term.status))
@@ -224,6 +225,7 @@ export class ActivitiesService {
     this.validateDates(dto.startDate, dto.endDate);
     return this.prisma.$transaction(async (tx) => {
       const term = await this.workflow.lock(tx, dto.termId!);
+      if (term.correctionOnly) throw new BadRequestException('Kỳ chỉ mở để hiệu chỉnh kết quả');
       if (!['ACTIVE', 'REVIEWING'].includes(term.status))
         throw new BadRequestException('Kỳ chưa mở hoặc đã chốt');
       await this.checkCriterion(tx, dto.termId, dto.criterionId);

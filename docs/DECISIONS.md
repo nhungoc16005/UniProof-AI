@@ -1,5 +1,10 @@
 # Quyết định và câu hỏi cần làm rõ
 
+<a id="dec-023"></a>
+## DEC-023 — Admin và đính chính sau chốt · 14/12/2026
+
+Chủ dự án duyệt BL-065–073. BL-038 giữ phạm vi toàn trường. Chỉ ADMIN mở CLOSED → REVIEWING để đính chính, có lý do và lịch sử. Không phục hồi quyền nộp, khiếu nại hay gia hạn. Chốt lại khi không còn thay đổi dở dang. Với Q-06, giữ EXCLUDED trong sĩ số, tách khỏi điểm và hàng chờ. Điểm 0 có công bố vẫn tham gia thống kê. Xem [F10](features/10-publication-and-term-closure.md) và [F12](features/12-scores-reports-and-exports.md).
+
 <a id="dec-022"></a>
 ## DEC-022 — Phúc khảo theo từng phiên bản · 14/12/2026
 
@@ -60,6 +65,8 @@ Dùng Observed / Supported / Proposed / Needs clarification như [README](README
 | DEC-006 | Người dùng xác nhận ngày 2026-11-15: rubric giữ nguyên khi không có thay đổi thực sự, kể cả kỳ mới; chỉ thay nội dung khi có nhu cầu thay đổi được xác nhận | Accepted — yêu cầu nghiệp vụ |
 | DEC-007 | Hoãn AI: không triển khai BL-008/BL-022, không thay đổi worker/pipeline hoặc cấu hình bật/tắt AI theo chỉ thị người dùng | Superseded bởi DEC-014 (2026-11-23) |
 | DEC-014 | Người dùng xác nhận ngày 2026-11-23 mở khóa DEC-007 để hoàn thiện AI chạy thật: vá BL-008/BL-022, chạy FastAPI AI Service (`apps/ai-service` port 8000), bật `AI_MODE=ASSIST`, chạy phân tích AI cho 18 minh chứng mẫu kỳ `2026_1`, mở mục "Chạy thử AI" cho STAFF/ADMIN (ẩn với STUDENT). Điểm AI vẫn chỉ là gợi ý tham khảo, Cán bộ Khoa chốt điểm chính thức. | Accepted — yêu cầu triển khai |
+| DEC-017 | Ngày 2026-12-14, sau [lượt đo 80%](TEST_PLAN.md#groq80-20261214) đạt 27/33, dùng OCR mới + PhoBERT V3 FP32 + Groq dự phòng cho demo PBL6 theo yêu cầu. Khi confidence cục bộ dưới 0,80, chỉ thay nhãn nếu Groq đạt ít nhất 0,70. Khen học tập thuần túy, sinh viên giỏi và học bổng khuyến khích học tập thuộc KHONG_HOP_LE trong bài toán phân loại minh chứng này. Mục 16 cần căn cứ về nhiệm vụ cán bộ và cấp khen theo rubric. Cán bộ vẫn xác minh, không đổi quy tắc điểm hoặc tự duyệt. | Accepted — F14-AC-08, bổ sung DEC-016 |
+| DEC-016 | Người dùng chốt ngày 2026-12-14 dùng OCR mới, PhoBERT V3 FP32 và Groq dự phòng cho demo. Giữ DEC-015 về bảo mật, không dùng V4 thay V3. Đo riêng nhánh confidence thấp trên [33 tệp](TEST_PLAN.md#groq33-20261214), không sửa quy tắc tính điểm. | Accepted — F14-AC-08 |
 | DEC-015 | Người dùng xác nhận ngày 2026-11-24 kiến trúc **Hybrid Local-First AI** và đồng bộ lại cam kết bảo mật `D8/D9`: lõi chính gồm 2 mô hình Deep Learning tự huấn luyện nén ONNX chạy 100% nội bộ trên CPU 8GB (`PhoBERT-base-v2` ONNX INT8 cho NLP 11 tiêu chí Rubric; `MobileNetV3-Small` ONNX linh hoạt 4 lớp cốt lõi → 7 lớp mở rộng cho CV loại ảnh/sự kiện, giữ tắt nhận diện khuôn mặt theo `D3/D4`). **0 gửi ảnh gốc và 0 gửi PII ra ngoài**; LLM API ngoài (`EXTERNAL_LLM_EXTRACTION_ENABLED`, mặc định `false`) chỉ là tầng mở rộng tùy chọn cho văn bản sự kiện công khai đã đi qua Tường lửa PII 3 lớp (xóa tên theo hồ sơ SV + cắt bỏ nguyên dòng định danh + Regex), kèm Event Cache 7 ngày và fallback an toàn về ONNX nội bộ. | Accepted — yêu cầu triển khai |
 | DEC-008 | Gộp nguồn hoạt động (liên kết Q-01): trong cùng sinh viên/kỳ/tiêu chí, cùng `activityId` tính 1 lần; minh chứng không có `activityId` nhận diện riêng bằng `evidence.id`. Ưu tiên vai trò từ attendance `CONFIRMED`; nếu chỉ có nhiều evidence APPROVED cùng hoạt động nhưng vai trò mâu thuẫn thì giữ `NEEDS_VERIFICATION`, không tự chọn điểm cao nhất | Accepted — yêu cầu nghiệp vụ |
 | DEC-009 | Điểm vai trò và công thức cổ vũ (liên kết Q-02): Admin cấu hình `rolesScore`; giữ giá trị đã có, thiếu cấu hình báo blocker (không tự gán mặc định từ comment). Công thức cổ vũ giữ nguyên: điểm bậc nhóm tham gia chính + điểm bậc nhóm cổ vũ * hệ số, giới hạn trần | Accepted — yêu cầu nghiệp vụ |

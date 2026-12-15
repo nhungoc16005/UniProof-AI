@@ -19,6 +19,7 @@ interface AuthContextType {
   isAuthenticated: boolean;
   activeTerm: Term;
   terms: Term[];
+  refreshTerms: () => Promise<Term[]>;
   isLoading: boolean;
   login: (email: string, password: string, requestedRole?: Role) => Promise<{ success: boolean; error?: string }>;
   logout: () => void;
@@ -70,6 +71,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       : tList.find((term) => term.status === 'ACTIVE') || tList[0] || defaultTerm;
     setActiveTerm(chosen);
     localStorage.setItem('edupoint_active_term', JSON.stringify(chosen));
+    return tList;
   };
 
   useEffect(() => {
@@ -170,6 +172,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isAuthenticated,
         activeTerm,
         terms,
+        refreshTerms: loadTermsData,
         isLoading,
         login,
         logout,

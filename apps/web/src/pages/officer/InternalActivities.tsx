@@ -44,7 +44,7 @@ function Workspace({ term, admin, initial }: { term: Term; admin: boolean; initi
   const [version, reload] = useState(0);
   const [error, fail] = useState('');
   const [busy, setBusy] = useState(false);
-  const closed = !['ACTIVE', 'REVIEWING'].includes(term.status);
+  const closed = term.correctionOnly || !['ACTIVE', 'REVIEWING'].includes(term.status);
   const writable =
     !!selected && !!selected.termId && !closed && (admin ? !selected.facultyId : !!selected.facultyId);
   useEffect(() => {
@@ -114,7 +114,7 @@ function Workspace({ term, admin, initial }: { term: Term; admin: boolean; initi
           {error} <button onClick={() => reload((x) => x + 1)}>Tải lại</button>
         </p>
       )}
-      {closed && <p>Kỳ chưa mở hoặc đã đóng · Chỉ xem</p>}
+      {closed && <p>{term.correctionOnly ? 'Kỳ chỉ mở để đính chính kết quả' : 'Kỳ chưa mở hoặc đã đóng'} · Chỉ xem</p>}
       {!selected ? (
         <>
           {data && (

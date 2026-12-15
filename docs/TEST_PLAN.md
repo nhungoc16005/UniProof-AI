@@ -1,5 +1,28 @@
 # Kế hoạch kiểm chứng EduPoint
 
+<a id="phase5"></a>
+## Phần 5 · Admin · 14/12/2026
+
+Chạy tsc --noEmit cho Backend và Web sau mỗi đợt. Backend chạy node --test test/*.test.cjs, gồm integration trên PostgreSQL local mới có hậu tố _test. Web chạy node --test scripts/*.test.cjs và Vitest trên bản sao src với phụ thuộc khớp package-lock vì node_modules tại Web thiếu Vitest.
+
+| Đợt | TypeScript hai ứng dụng | Backend | Web Node | Vitest |
+|---|---|---|---|---|
+| 5.1 | Đạt | 244/244 | 33/33 | 5/5 |
+| 5.2 | Đạt | 245/245 | 33/33 | 5/5 |
+| 5.3 và lượt xác nhận cuối | Đạt | 246/246 | 34/34 | 5/5 |
+
+Lượt đầu 5.2 lỗi ba ca do mock audit cũ và khóa lặp. Đã bổ sung mock, dùng khóa sẵn có của auditMaster và chạy lại. Baseline Prisma báo P1014 khi khởi tạo database mới. Chỉ resolve baseline trên database thử sau khi kiểm tra bảng, sau đó deploy đủ 18 migration hiện có. Đã dọn các database thử do Phần 5 tạo.
+
+[Ca tích hợp](../apps/backend/test/workflow.integration.test.cjs) kiểm tra chặn bộ lọc khi công bố, tranh chấp hai lượt mở, lý do, audit, chặn sửa hoạt động, ghi không nộp, nộp lại và phúc khảo. Từ 93 xuống 0 vẫn giữ 93 tới lúc công bố, sau đó điểm trung bình toàn trường là 35 với sinh viên thứ hai đạt 70 và một trường hợp không nộp. [Excel](../apps/web/scripts/score-report-and-evidence-list.test.cjs) ghi và đọc lại tệp. [Chrome](../apps/web/scripts/navigation-smoke.cjs) đạt 70 mốc PASS gồm ba vai trò, tải Excel, mở lại có lý do, khóa sửa hạn và chốt lại, không lỗi runtime hoặc API bất ngờ.
+
+### Nghiệm thu tay còn lại trên edupoint_db
+
+1. Dùng kỳ thử đã có roster. Kiểm tra bộ lọc Khoa không thay đổi phạm vi công bố và điều kiện đóng kỳ nêu rõ hồ sơ chưa xong.
+2. Chốt sau hạn, mở lại có lý do rồi kiểm tra lịch sử TERM_REOPENED. Xác nhận không thể ghi nhận không nộp, sửa hoạt động, nộp phiếu, gia hạn hoặc gửi phúc khảo mới.
+3. Yêu cầu đính chính một hồ sơ. So sánh báo cáo và Excel trước khi gửi, sau khi gửi và sau khi công bố lại. Kiểm tra đúng người nhận thông báo, chốt lại và kiểm tra trạng thái chỉ xem.
+
+Chưa nghiệm thu tay toàn trình Phần 1–5. Không chạy AI hay Storage thật.
+
 <a id="phase4"></a>
 ## Phần 4 · Phúc khảo và công bố lại · 14/12/2026
 
@@ -105,6 +128,90 @@ Mốc Phần 1 `1913cf0`. Sau mỗi đợt kiểm tra tsc --noEmit của backend
 - Đã kiểm tra từ chối công bố riêng, công bố lặp, phúc khảo khi ACTIVE, trả phiếu kèm yêu cầu riêng, gia hạn và thu hồi, khóa gửi muộn, phúc khảo và hiệu chỉnh đúng revision. Test worker kỳ vọng INVALID cho fixture isDuplicate=true theo xử lý hiện tại.
 - Hai file Web deadline-dialog-and-access và score-report-and-evidence-list đạt 20/21. BL-039 kiểm payload và mở đúng tiêu chí. BL-029 tìm thẻ ACTIVITY bị lọc khỏi ImportGroundingData nên lỗi trước bước đổi hoạt động. Chưa chạy trình duyệt thực.
 - Còn kiểm tra giao diện ba vai trò, mốc đúng hạn theo giờ Việt Nam, hai cán bộ tranh cùng phiếu, thu hồi gia hạn đồng thời khi tải tệp, nộp đồng thời công bố và dữ liệu cũ có yêu cầu mở nhưng minh chứng đã về DRAFT. Chưa kiểm dịch vụ Storage hoặc AI thật.
+
+<a id="groq80-20261214"></a>
+
+## 2026-12-14 — OCR mới, PhoBERT V3 và Groq dưới ngưỡng 80% (DEC-017)
+
+Hệ thống hỗ trợ gợi ý mục. Cán bộ Khoa kiểm tra minh chứng, xác minh vai trò, quyết định cuối. Đây là đánh giá phân loại top-1 theo nhãn sơ bộ, không phải tỷ lệ duyệt đúng hoặc chấm điểm đúng.
+
+| Cấu hình | Đúng | Tỷ lệ |
+|---|---:|---:|
+| V3 cục bộ | 20/33 | 60,61% |
+| [Groq 65% trước đây](#groq33-20261214) | 22/33 | 66,67% |
+| Groq 80%, prompt và lọc PII mới | 27/33 | 81,82% |
+
+- Chạy lại 33 tệp gốc theo SHA-256 và đối chiếu test.csv cố định. V3 khớp nhãn và confidence lần trước trên cả 33 tệp. Không dùng nhãn đáp án hoặc tên khai báo để gợi ý. Chỉ 12 ca dưới 0,80 gọi Groq theo phép đo này. Người dùng đồng ý gửi 12 đoạn tự lọc kèm dự đoán cục bộ. Đã kiểm tra trước khi gửi, không sửa thủ công đoạn gửi, không dùng ảnh gốc hoặc thông tin nhận dạng làm đầu vào API.
+- 12 kết quả mới, không trúng cache. GPT-OSS 120B trả 8 kết quả, 4 lần HTTP 429 chuyển sang GPT-OSS 20B thành công. Tổng 16 yêu cầu HTTP. Cả 12 đạt ngưỡng 0,70. Trong nhóm này tăng từ 3 lên 10 ca đúng, sửa 8 lỗi và làm sai V4-155. V4-159 vẫn sai. Bốn lỗi V4-112, 122, 146, 151 ngoài nhóm gọi đều thuộc Mục 9. Mục 9 đúng 2/6, KHONG_HOP_LE đúng 3/3, Mục 12 đúng 10/12.
+- [Rà soát từng tệp](../research/activity-classification/v4/v3_groq80_review_33.csv) theo mô tả, OCR và rubric. Không thay nhãn. Cột needs_review đánh dấu 8 ca cần Khoa xác nhận. Ví dụ V4-155 có thư cảm ơn giải thể thao nhưng vai trò tình nguyện chưa rõ trong OCR. Không coi 33 tệp đã dùng để sửa prompt và chọn ngưỡng là tập xác nhận độc lập. Không tách được tác động riêng của ngưỡng, prompt và bộ lọc. Không suy rộng cho 4 nhãn còn thiếu.
+- 21 test đạt trong test_llm_assistant, test_v4, test_ml_and_flows, test_vietnamese_ocr_engine. Đã khởi động lại AI Service và kiểm tra health. Chưa kiểm thử UI, backend hay toàn bộ điều kiện gọi trợ lý ngoài nhánh confidence thấp. Regex có thể bỏ sót tên hoặc loại nhầm văn bản, cần kiểm thử riêng trên mẫu mới.
+
+<a id="groq33-20261214"></a>
+
+## 2026-12-14 — Đánh giá nhánh Groq dự phòng (DEC-016)
+
+- Khởi động lại AI Service tại cổng 8000 từ apps/ai-service. Health báo healthy, rapidocr_vietocr, VietOCR, model rubric và llmAssistantEnabled đều khả dụng. Cờ bật không chứng minh API key hợp lệ.
+- Đã kiểm SHA-256 của test.csv trong ZIP V4 và 33 tệp nguồn, nhãn trùng bảng cục bộ. Đọc tệp thật bằng OCR mới, dùng tên tự tách qua bộ lọc khi có căn cứ, không truyền tên khai báo hoặc mã mục đáp án. PhoBERT V3 ONNX 3.0.0 đúng top-1 20/33, top-3 27/33 theo [nhãn sơ bộ](../research/activity-classification/v4/v3_baseline_33.csv). Tập này có 25 nhóm và 7 nhãn, có sự kiện đã xuất hiện trong văn bản V3.
+- Confidence dưới 0,65 có 5 ca (1 đúng), từ 0,65 có 28 ca (19 đúng). Nhánh chỉ thay nhãn ở nhóm thấp khi Groq đạt ít nhất 0,70 có thể đạt tối đa 24/33. Không thay đổi ngưỡng, không chạy backend, web search hoặc UI.
+- Kiểm tra trước khi gọi API phát hiện còn tên người trong một số đoạn sau lọc khi thiếu dữ liệu hồ sơ. Đã loại dòng định danh, chữ ký và mã tài liệu khỏi phần dự kiến gửi. Xét duyệt tự động đã chặn lần gọi đầu tiên trước khi thực thi. Sau khi người dùng xác nhận gửi 5 đoạn đã lọc, Groq GPT-OSS 120B trả HTTP 200 cho cả 5, không dùng cache. Chỉ gửi mô tả đã kiểm tra và dự đoán V3 kèm confidence, không gửi ảnh hoặc nhãn đáp án.
+- [Kết quả từng tệp](../research/activity-classification/v4/v3_groq_33.csv) cho thấy cả 5 nhãn Groq đạt ngưỡng 0,70. Đúng 3/5 thay vì 1/5, sửa V4-152 và V4-190, giữ đúng V4-108. V4-101 và V4-136 đều bị xếp Mục 16 thay vì KHONG_HOP_LE. Tổng đúng 22/33 (66,67%), tăng 2/33 (6,06 điểm phần trăm). Còn 9 lỗi trong 28 tệp không gọi Groq. Có bước lọc thủ công, đây là đánh giá phân loại theo ngưỡng, không phải chạy tự động toàn bộ hệ thống.
+
+<a id="v4-20261214"></a>
+
+## 2026-12-14 — OCR nâng cấp và thử PhoBERT V4 (F14-AC-07/08)
+
+- Chạy RapidOCR + VietOCR cục bộ trên 191 tệp, tái sử dụng kết quả cho các bản trùng SHA-256. Tất cả có văn bản, 147 có tên hoạt động và 152 có ngày sau khi chạy lại hàm tách ngày trên văn bản đã nhận dạng. Trên nhóm [đối chiếu ban đầu](#ocr-phobert-20261214), toàn văn vẫn có cụm từ ở 14/16 ảnh, trường tên tăng từ 7 lên 9/16 và ngày cấp đúng từ 9 lên 11/12. Ảnh Dynamic DUE và PDF hiến tóc đọc được nội dung và ngày. Đây là kiểm tra lại trên mẫu đã dùng để chẩn đoán.
+- [Dữ liệu và notebook](../research/activity-classification/v4/README.md) dùng nhãn sơ bộ. Chạy mã huấn luyện trên CPU cục bộ từ PhoBERT gốc đã có, 10 epoch, chọn epoch 7 bằng validation, kiểm tra cấu trúc notebook và biên dịch các ô Python. Chưa chạy Kaggle. Kiểm tra SHA-256, tách nhóm, chuỗi trùng, mẫu định danh phổ biến và CRC của hai ZIP. ONNX và PyTorch khớp nhãn trên 33 đoạn test và logits trong sai số 1e-4.
+
+| Đầu vào, không có tên sinh viên khai báo | V3 | V4 |
+|---|---:|---:|
+| 33 trích đoạn trong ZIP | 19/33 | 16/33 |
+| 33 tệp tương ứng, toàn văn OCR và tên qua bộ lọc | 20/33 | 9/33 |
+| 17 tệp test cũ, cùng bộ lọc | 9/17 | 7/17 |
+| 21 tệp validation cũ, cùng bộ lọc | 17/21 | 11/21 |
+
+V3 khi thêm tên tự tách không lọc đúng 10/17 và 15/21 ở hai nhóm cũ. Bộ lọc bảo toàn kết quả toàn văn V3 nhưng không cải thiện mọi nhóm. V4 đạt 45/52 validation hỗn hợp, 26/27 ví dụ quy chế và macro-F1 0,2999 trên 7 nhãn có mặt trong 33 trích đoạn. [Báo cáo V4](../research/activity-classification/v4/local_metrics.json) tách nguồn. Chênh lệch giữa trích đoạn và OCR gốc lớn. Giữ V3 mặc định. Không suy rộng tập test thiếu 4 nhãn hoặc coi nó độc lập hoàn toàn với văn bản V3.
+
+Kiểm thử Python gồm test_v4, test_ocr_extractor, test_vietnamese_ocr_engine, test_ml_and_flows, test_llm_assistant và ba ca PDF/ngày của test_unified. 32 đạt, 2 bỏ qua do thiếu executable Tesseract. Bổ sung xử lý confidence không hữu hạn sau phép đo thư mục, kiểm tra bằng unit test. Chưa chạy lại cả thư mục sau bước này. Không gọi Groq thật, backend, Storage hoặc UI.
+
+<a id="ocr-phobert-20261214"></a>
+
+## 2026-12-14 — Đọc minh chứng gốc và phân loại mục (F14)
+
+Đo cục bộ bằng [OcrExtractorService](../apps/ai-service/src/ocr_extractor.py) với `rapidocr_vietocr` và [PhoBERT FP32](../apps/ai-service/src/predictor.py) có SHA-256 trùng [lượt tháng 11](#phobert-fp32-local-20261125). Không gọi Groq, không khởi động backend, không huấn luyện. Đây là kiểm tra từng thành phần, không phải kiểm thử toàn luồng.
+
+Quét 191 tệp trong `docs/Minh chứng Lọc` kể cả thư mục con, có 182 nội dung khác nhau theo SHA-256. Cả 187 ảnh và 1 PDF dùng RapidOCR + VietOCR, 3 PDF đọc lớp văn bản. Tất cả có chữ, 144 có tên hoạt động, 145 có ngày, 144 có đơn vị tổ chức do hàm trích xuất trả về. Đây là độ phủ, chưa xác nhận đúng từng trường trên 191 tệp. Trong 100 tệp ngoài hai danh sách gán nhãn, lấy cách 10 tệp từ vị trí thứ 5 theo đường dẫn NFC, 9/10 có cụm nhận diện trong toàn văn và 5/10 có cụm trong tên hoạt động khi bỏ dấu và chuẩn hóa khoảng trắng.
+
+### Đối chiếu ảnh với văn bản
+
+Chọn một cụm nhận diện hoạt động trên mỗi ảnh trong 16 ảnh test, bỏ PDF. So khớp chuỗi con sau khi chuẩn hóa Unicode, bỏ khoảng trắng, dấu câu và phân biệt hoa/thường. Khi bỏ dấu tiếng Việt, quy cả đ về d. So riêng ngày cấp trên 12 ảnh có ngày được chọn đối chiếu. Hai ảnh cùng mẫu giấy gần giống nhau nên các quan sát không hoàn toàn độc lập.
+
+| Phép đo | RapidOCR + VietOCR | RapidOCR |
+|---|---:|---:|
+| Cụm trong toàn văn, giữ dấu | 12/16 | 1/16 |
+| Cụm trong toàn văn, bỏ dấu | 14/16 | 14/16 |
+| Cụm trong tên hoạt động do hàm tách trường trả về, bỏ dấu | 7/16 | 7/16 |
+| Ngày trích được khớp ngày cấp | 9/12 | 8/12 |
+
+Các cụm theo thứ tự NEWFIL-0003, 0006, 0007, 0008, 0036, 0045, 0052, 0057, 0063, 0064, 0067, 0069, 0070 và BOSUNG-0004, 0005, 0011 lần lượt là Gieo Mầm, Khung Hình Trắng, AI thực chiến, Chủ nhật xanh, Người gieo mầm xanh, Khung Hình Trắng, Lục Sắc Á Châu, Vui trăng cùng em, tệ nạn ma túy, Tiệm Tạp Hóa Ước Mơ, Cho em đến trường, Trung thu nhân ái, World Cleanup Day, San sẻ yêu thương, San sẻ yêu thương và Chạy tích lũy. Đây là kiểm tra cụm từ, chưa đo tỷ lệ lỗi ký tự hoặc độ chính xác toàn bộ trường.
+
+### Phân loại theo nhãn v3
+
+Ghép theo hai danh sách tệp trong [prepare_dataset_v3.py](../research/activity-classification/prepare_dataset_v3.py) và sample_id của [test](../research/activity-classification/datasets_v3/test.csv), [validation](../research/activity-classification/datasets_v3/val.csv). Loại 53 tệp train khỏi đánh giá phân loại. Trong nguồn REAL_OCR trước tăng cường, train có 27 mẫu Mục 12, 16 mẫu Mục 9, chỉ 1 mẫu Mục 5 và 1 mẫu Mục 10. Script tạo dữ liệu dùng RapidOCR, trong khi lượt đo này dùng VietOCR cho nhận dạng chữ trên ảnh.
+
+| Đầu vào PhoBERT | Test | Validation |
+|---|---:|---:|
+| Văn bản từ tệp | 9/17 | 17/21 |
+| Văn bản kèm tên do hàm tách trường trả về nếu có | 10/17 | 15/21 |
+
+Với cách thứ hai, Mục 9 đúng 0/1 test và 0/4 validation. Trong 14 ảnh test có cụm từ đọc được khi bỏ dấu, PhoBERT đúng 10. Ví dụ Tiệm Tạp Hóa Ước Mơ có cụm trong trường tên nhưng dự đoán Mục 4 thay vì nhãn Mục 12. [Worker](../apps/backend/src/evidence/evidence-processing.worker.ts) truyền tên do sinh viên khai báo. Không có dữ liệu khai báo tương ứng để đo cấu hình đó.
+
+Thử nghiệm bổ sung trên cùng tập, chưa đưa vào ứng dụng. Chọn dòng có từ khóa hoạt động và dòng kế tiếp, loại dòng ký tên hoặc ngày theo mẫu. Chỉ đưa đoạn chọn lọc vào PhoBERT (dùng toàn văn nếu trống) đạt 7/17 test và 13/21 validation. Dùng tối đa 200 ký tự đoạn chọn lọc làm tên kèm toàn văn đạt 10/17 và 14/21. Chưa có bằng chứng nên thay toàn văn bằng đoạn rút gọn.
+
+### Hai ca có thể tái hiện
+
+- Ảnh chụp ngược Dynamic DUE trả 77 từ nhưng thiếu tên cuộc thi và ngày. Xoay 180° trong bộ nhớ rồi chạy lại trả 95 từ, tìm thấy tên và tách được một ngày. [Engine](../apps/ai-service/src/vietnamese_ocr_engine.py) hiện thử thêm 90° và 270° theo điều kiện.
+- PDF hiến tóc có lớp văn bản 8 từ. Hàm đọc PDF trả sớm, thiếu tiêu đề, nội dung hiến tóc và ngày cấp. Render trang ở tỷ lệ 2× và OCR trả 88 từ, có cả “Giấy chứng nhận”, “Hair Donation”, “tặng mái tóc” và đúng ngày cấp. Nên kiểm tra độ đầy đủ theo trang trước khi bỏ qua OCR.
 
 <a id="ai-score-review-20261212"></a>
 

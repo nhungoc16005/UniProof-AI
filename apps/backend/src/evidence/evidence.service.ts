@@ -1,3 +1,4 @@
+import { isCorrectionOnly } from '../evaluation-workflow/workflow-lock.helper';
 import { appealBlocker, supplementLimit } from '../evaluation-workflow/evaluation-policy';
 import { Injectable, NotFoundException, BadRequestException, ForbiddenException, ServiceUnavailableException } from '@nestjs/common';
 import { PrismaService } from '../common/prisma/prisma.service';
@@ -241,7 +242,8 @@ export class EvidenceService {
     const { studentId, termId, criterionAssessmentId } = evidence;
     const studentView = user.role === Role.STUDENT && user.id === studentId;
     const published = studentView ? await this.workflow.publication(studentId, termId) : null;
-    const appealReason = studentView ? appealBlocker(evidence.term.status,
+    const correctionOnly = studentView && await isCorrectionOnly(this.prisma, { id: termId, status: evidence.term.status });
+    const appealReason = correctionOnly ? 'Kỳ chỉ mở để hiệu chỉnh kết quả' : studentView ? appealBlocker(evidence.term.status,
       (await this.workflow.effectiveReviewOrAppeal(studentId, termId, 'APPEAL')).deadline,
       published?.snapshot, criterionAssessmentId) || (published && criterionAssessmentId && await this.prisma.appeal.count({
         where: { studentId, termId, criterionAssessmentId, publicationRevision: published.revision }
@@ -249,7 +251,7 @@ export class EvidenceService {
     const reviewDeadline = (await this.workflow.effectiveReviewOrAppeal(studentId, termId, 'REVIEW')).deadline;
     const open = evidence.status === 'NEEDS_SUPPLEMENT' && evidence.supplementRequests.find(r => !r.resolvedAt);
     const supplementDeadline = open ? supplementLimit(reviewDeadline, open.deadline) : null;
-    const canSupplement = studentView && !!supplementDeadline && new Date() <= supplementDeadline
+    const canSupplement = !correctionOnly && studentView && !!supplementDeadline && new Date() <= supplementDeadline
       && ['ACTIVE','REVIEWING'].includes(evidence.term.status) && !['SENT','EXCLUDED'].includes(handoff?.status ?? '');
     const window = user.role === Role.STAFF ? (await this.workflow.reviewWindows(this.prisma, termId, [studentId])).get(studentId) : null;
     const permissions = { canReview: canReview && !window?.reason, reviewReason: window?.reason, canSupplement, reviewDeadline, canAppeal: studentView && !appealReason, appealReason };
@@ -734,6 +736,7 @@ export class EvidenceService {
     if (dto.verificationUrl && !/^https?:\/\//i.test(dto.verificationUrl)) throw new BadRequestException('Liên kết xác minh phải dùng HTTP hoặc HTTPS');
     const validate = async (tx: import('@prisma/client').Prisma.TransactionClient) => {
       const term = await this.workflow.lock(tx, evidence.termId);
+      if (term.correctionOnly) throw new BadRequestException('Kỳ chỉ mở để hiệu chỉnh kết quả');
       const current = await tx.evidence.findUniqueOrThrow({ where: { id } });
       const request = await tx.supplementRequest.findFirst({ where: { evidenceId: id, resolvedAt: null }, orderBy: { createdAt: 'desc' } });
       const handoff = await tx.assessmentHandoff.findUnique({ where: { studentId_termId: { studentId, termId: evidence.termId } } });

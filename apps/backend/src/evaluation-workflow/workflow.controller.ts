@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { Type } from 'class-transformer';
 import { ValidateNested, IsInt, Min, MaxLength, ArrayMaxSize, ArrayMinSize, IsArray, IsOptional, IsString } from 'class-validator';
 import { Role } from '@prisma/client';
@@ -22,7 +22,7 @@ class AbsenceDto extends SelectionDto { @IsString() classId: string; }
 class RecordAbsenceDto extends AbsenceDto { @IsString() reason: string; }
 class ReasonDto { @IsString() reason: string; }
 class ReturnDto extends ReasonDto { @IsOptional() @IsInt() @Min(1) revision?: number; }
-class PublishDto { @IsOptional() @IsString() facultyId?: string; }
+
 @Controller('evaluation-workflow')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class WorkflowController {
@@ -60,7 +60,12 @@ export class WorkflowController {
   @Post(':termId/sync-roster') @Roles(Role.ADMIN)
   syncRoster(@CurrentUser() actor: WorkflowActor, @Param('termId') termId: string) { return this.workflow.syncRoster(actor, termId); }
   @Post(':termId/publish') @Roles(Role.ADMIN)
-  publish(@CurrentUser() actor: WorkflowActor, @Param('termId') termId: string, @Body() body?: PublishDto) { return this.workflow.publish(actor, termId, body?.facultyId); }
+  publish(@CurrentUser() actor: WorkflowActor, @Param('termId') termId: string, @Body() body: Record<string, unknown>, @Query() query: Record<string, unknown>) {
+    if (Object.keys(body ?? {}).length || Object.keys(query ?? {}).length) {
+      throw new BadRequestException('Chỉ công bố kết quả toàn trường, không nhận bộ lọc');
+    }
+    return this.workflow.publish(actor, termId);
+  }
   @Post(':termId/close') @Roles(Role.ADMIN)
   close(@CurrentUser() actor: WorkflowActor, @Param('termId') termId: string) { return this.workflow.close(actor, termId); }
 }

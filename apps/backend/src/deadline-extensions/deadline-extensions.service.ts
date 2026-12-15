@@ -38,6 +38,7 @@ export class DeadlineExtensionsService {
     if (Number.isNaN(deadline.getTime()) || !body.reason?.trim()) throw new BadRequestException('Hạn mới và lý do là bắt buộc');
     return this.prisma.$transaction(async tx => {
       const term = await lockTerm(tx, body.termId);
+      if (term.correctionOnly) throw new BadRequestException('Kỳ chỉ mở để hiệu chỉnh kết quả');
       if (term.status === 'CLOSED') throw new BadRequestException('Kỳ đã chốt, không thể gia hạn');
       const base = body.type === 'SUBMISSION' ? term.submissionDeadline : body.type === 'REVIEW' ? term.reviewDeadline : term.appealDeadline;
       if (deadline <= base) throw new BadRequestException('Hạn mới phải sau hạn chung của kỳ');
@@ -188,6 +189,7 @@ export class DeadlineExtensionsService {
       const initialRow = await tx.assessmentDeadlineExtension.findUnique({ where: { id } });
       if (!initialRow) throw new NotFoundException('Không tìm thấy gia hạn');
       const term = await lockTerm(tx, initialRow.termId);
+      if (term.correctionOnly) throw new BadRequestException('Kỳ chỉ mở để hiệu chỉnh kết quả');
       if (term.status === 'CLOSED') throw new BadRequestException('Kỳ đã chốt, không thể thu hồi');
 
       // Đọc lại bản ghi sau khi đã có khóa Term để ngăn race condition

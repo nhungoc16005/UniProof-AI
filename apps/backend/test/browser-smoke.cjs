@@ -71,15 +71,35 @@ const wait = async fn => { for(let i=0;i<120;i++){const value=await fn();if(valu
     await login(admin);
     for(const [route,title] of [['/admin','Tổng quan toàn trường'],['/admin/results','Tiếp nhận & công bố'],['/admin/reports','Báo cáo điểm rèn luyện toàn trường'],['/admin/users','Tài khoản'],['/admin/terms','Kỳ đánh giá'],['/admin/criteria','Bộ tiêu chí'],['/admin/knowledge-base','quy chế'],['/admin/monitoring?tab=audit','Nhật ký hệ thống'],['/admin/monitoring?tab=health','Trạng thái dịch vụ'],['/admin/results/'+student.id+'?termId='+term.id,'Chi tiết hồ sơ']]) await visit(route,title);
     await visit('/admin/reports?termId='+term.id,'Báo cáo điểm rèn luyện toàn trường');
-    // BL-042 republishes 94 after the earlier appeal score of 95.
-    assert.ok((await evaluate('document.body.innerText')).includes('94'),'latest published score should render');
+    const latest = await prisma.assessmentPublication.findFirstOrThrow({
+      where:{termId:term.id,studentId:student.id}, orderBy:{revision:'desc'}
+    });
+    const expected = latest.snapshot.totalScore;
+    assert.ok(await evaluate(`Array.from(document.querySelectorAll('tr')).some(r=>r.innerText.includes(${JSON.stringify(student.studentCode)}) && r.innerText.includes('${expected} đ') && r.innerText.includes('v${latest.revision}'))`),'latest published score should render');
     await evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Xuất Excel kết quả')).click()`);
     const workbookPath = await wait(()=>{ const file=readdirSync(profile).find(f=>f.endsWith('.xlsx')); return file&&path.join(profile,file); });
     const XLSX = require('../../web/node_modules/xlsx');
     const workbook = XLSX.readFile(workbookPath);
     const exported = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]]);
-    assert.ok(exported.some(row=>row['Điểm đã công bố']===94),'downloaded Excel contains latest publication');
+    assert.ok(exported.some(row=>row['MSSV']===student.studentCode && row['Điểm đã công bố']===expected && row['Phiên bản công bố']===latest.revision),'downloaded Excel contains latest publication');
     console.log('PASS downloaded Excel matches latest published score');
+
+    assert.ok(exported.some(r=>r['Trạng thái']==='Không nộp' && r['Điểm đã công bố']==null));
+    await visit('/admin/terms','Kỳ đánh giá');
+    const termRow = `Array.from(document.querySelectorAll('tr')).find(r=>r.innerText.includes(${JSON.stringify(term.code)}))`;
+    const termButton = label => `Array.from(${termRow}.querySelectorAll('button')).find(b=>b.textContent.includes('${label}'))`;
+    await evaluate(termButton('Mở lại để đính chính')+'.click()');
+    const confirmButton = label => `Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='${label}')`;
+    await wait(()=>evaluate(confirmButton('Mở để đính chính')+'?.disabled'));
+    await evaluate(`(()=>{const el=document.querySelector('textarea[placeholder="Nhập lý do..."]');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(el,'Đối chiếu kiểm thử');el.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+    await evaluate(confirmButton('Mở để đính chính')+'.click()');
+    await wait(()=>evaluate(termRow+"?.innerText.includes('Chỉ hiệu chỉnh')"));
+    assert.ok(await evaluate(termButton('Sửa hạn')+'.disabled'));
+    await evaluate(termButton('Chốt chính thức')+'.click()');
+    await wait(()=>evaluate(confirmButton('Xác nhận Chốt sổ')+'?.disabled===false'));
+    await evaluate(confirmButton('Xác nhận Chốt sổ')+'.click()');
+    await wait(()=>evaluate(termRow+"?.innerText.includes('Mở lại để đính chính')"));
+    console.log('PASS reopen with a reason and reclose without changes');
 
     if(evidence)await visit('/admin/evidence/'+evidence.id+'?termId='+term.id+'&studentId='+student.id,'Tra cứu minh chứng');
     const screenshot=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:true});writeFileSync(path.join(os.tmpdir(),'edupoint-admin-inspection.png'),Buffer.from(screenshot.data,'base64'));

@@ -12,18 +12,40 @@ export const evaluationStateLabels: Record<string, string> = {
   SUBMISSION_OVERDUE: 'Quá hạn nộp', RESUBMISSION_OVERDUE: 'Quá hạn nộp lại',
   WAITING_SUPPLEMENT: 'Chờ bổ sung minh chứng', TO_FINALIZE: 'Sẵn sàng chốt',
   NOT_SUBMITTED: 'Chưa nộp', STUDENT_RETURNED: 'Chờ sinh viên sửa', REVIEWING: 'Đang chấm',
-  READY: 'Hoàn tất chấm', SENT: 'Đã gửi CTSV', PUBLISHED: 'Đã công bố tạm',
+  READY: 'Hoàn tất chấm', SENT: 'Đã gửi CTSV', PUBLISHED: 'Đã công bố',
   FACULTY_RETURNED: 'CTSV trả lại', NOT_SUBMITTED_RECORDED: 'Đã ghi nhận không nộp',
 };
-export type EvaluationRow = { stage?: string; pendingSupplements?: number; requiresFeedback?: boolean; publication?: {revision:number} | null; batchBlockers?: string[]; canRecordNotSubmitted?: boolean; canRestore?: boolean; canFinalize?: boolean; reviewWindow?: { submissionDeadline: string; finalizeReason?: string | null; deadline: string; reason: string | null; reopened: string | null }; studentId: string; student?: { fullName: string; studentCode: string }; classId: string; class?: { id: string; code: string; name?: string }; facultyId: string; faculty?: { id: string; name: string }; state: string; ready: boolean; blockers: string[]; finalizedCriteria: number; totalCriteria: number; pendingAppeals: number; pendingEvidence: number; returnReason?: string; notSubmittedReason?: string; exclusionReason?: string; revision: number; officialScore?: number | null; classification?: string; publicationRevision?: number | null };
+export type EvaluationRow = { stage?: string; pendingSupplements?: number; requiresFeedback?: boolean; publication?: {revision:number} | null; batchBlockers?: string[]; canRecordNotSubmitted?: boolean; canRestore?: boolean; canFinalize?: boolean; reviewWindow?: { submissionDeadline: string; finalizeReason?: string | null; deadline: string; reason: string | null; reopened: string | null }; studentId: string; student?: { fullName: string; studentCode: string }; classId: string; class?: { id: string; code: string; name?: string }; facultyId: string; faculty?: { id: string; name: string }; state: string; ready: boolean; blockers: string[]; finalizedCriteria: number; totalCriteria: number; pendingAppeals: number; pendingEvidence: number; returnReason?: string; notSubmittedReason?: string; exclusionReason?: string; revision: number; officialScore?: number | null; classification?: string | null; publicationRevision?: number | null };
 export type ClassProgressRow = { id: string; code?: string; name?: string; facultyId: string; facultyName?: string; total: number; notSubmitted: number; reviewing: number; ready: number; sent: number; published: number; recordedNotSubmitted: number; pendingAppeals: number; pendingEvidence: number };
-export type EvaluationData = { items: EvaluationRow[]; summary: Record<string, number>; updatedAt: string; total: number; page: number; pageSize: number; facultyProgress: { id: string; name: string; total: number; sent: number; published: number; pendingAppeals: number }[]; classProgress?: ClassProgressRow[]; filters: { classes: { id: string; code: string; name?: string }[]; faculties: { id: string; name: string }[] }; term: { id: string; name: string; status: string; workflowEnabled: boolean; evidenceBasisWorkflowEnabled?: boolean; submissionDeadline: string; appealDeadline: string; reviewDeadline?: string } };
-export type PublicationConditions = { canPublish: boolean; canClose: boolean; publishBlockers: string[]; closeBlockers: string[] };
+export type EvaluationData = { items: EvaluationRow[]; summary: Record<string, number>; updatedAt: string; total: number; page: number; pageSize: number; facultyProgress: { id: string; name: string; total: number; excluded?: number; sent: number; published: number; pendingAppeals: number }[]; classProgress?: ClassProgressRow[]; filters: { classes: { id: string; code: string; name?: string }[]; faculties: { id: string; name: string }[] }; term: { id: string; name: string; status: string; workflowEnabled: boolean; evidenceBasisWorkflowEnabled?: boolean; submissionDeadline: string; appealDeadline: string; reviewDeadline?: string } };
+export type PublicationConditions = { correctionOnly?: boolean; canPublish: boolean; canClose: boolean; publishBlockers: string[]; closeBlockers: string[] };
 export const errorMessage = (err: any) => err.response?.data?.error?.message || err.response?.data?.message || err.message || 'Không thực hiện được thao tác';
-export function saveEvaluationExcel(items: EvaluationRow[], termId: string) {
+export function evaluationStatus(row: EvaluationRow) {
+  if (row.state === 'NOT_SUBMITTED_RECORDED') return row.exclusionReason ? 'Loại trừ' : 'Không nộp';
+  return evaluationStateLabels[row.stage || row.state] || row.state;
+}
+
+export function evaluationWorkbook(items: EvaluationRow[]) {
   const book = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(book, XLSX.utils.json_to_sheet(items.map(r => ({ 'MSSV': r.student?.studentCode, 'Họ tên': r.student?.fullName, 'Lớp': r.class?.name || r.class?.code, 'Khoa': r.faculty?.name, 'Trạng thái': evaluationStateLabels[r.stage || r.state], 'Tiêu chí hoàn tất': `${r.finalizedCriteria}/${r.totalCriteria}`, 'Minh chứng chờ': r.pendingEvidence, 'Phúc khảo chờ': r.pendingAppeals, ...(r.officialScore !== undefined ? { 'Điểm đã công bố': r.officialScore ?? '', 'Xếp loại': r.classification, 'Phiên bản công bố': r.publicationRevision ?? '' } : {}) }))), 'Ren-luyen');
-  XLSX.writeFile(book, `Ren-luyen-${termId}.xlsx`);
+  const rows = items.map(r => {
+    const excluded = r.state === 'NOT_SUBMITTED_RECORDED';
+    return {
+      'MSSV': r.student?.studentCode, 'Họ tên': r.student?.fullName,
+      'Lớp': r.class?.name || r.class?.code, 'Khoa': r.faculty?.name,
+      'Trạng thái': evaluationStatus(r),
+      'Tiêu chí hoàn tất': `${r.finalizedCriteria}/${r.totalCriteria}`,
+      'Minh chứng chờ': r.pendingEvidence, 'Phúc khảo chờ': r.pendingAppeals,
+      'Điểm đã công bố': excluded ? null : r.officialScore ?? null,
+      'Xếp loại': excluded ? null : r.classification ?? null,
+      'Phiên bản công bố': excluded ? null : r.publicationRevision ?? null,
+    };
+  });
+  XLSX.utils.book_append_sheet(book, XLSX.utils.json_to_sheet(rows), 'Ren-luyen');
+  return book;
+}
+
+export function saveEvaluationExcel(items: EvaluationRow[], termId: string) {
+  XLSX.writeFile(evaluationWorkbook(items), `Ren-luyen-${termId}.xlsx`);
 }
 
 export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> = ({ admin = false, compact = false }) => {
@@ -317,7 +339,7 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
         <div className="rounded-[12px] border border-blue-200 bg-blue-50/40 p-4 text-sm space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="font-semibold text-slate-900">
-              Trạng thái công bố:{' '}
+              Công bố toàn trường:{' '}
               <span className={conditions.canPublish ? 'text-emerald-700' : 'text-amber-700'}>
                 {conditions.canPublish ? 'Đủ điều kiện công bố' : 'Chưa đủ điều kiện toàn trường'}
               </span>
@@ -327,15 +349,19 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
             </Link>
           </div>
           <p className="text-xs text-[#475569]">
-            {conditions.canPublish ? 'Kết quả đủ điều kiện công bố.' : conditions.publishBlockers.join('; ')}
+            {conditions.canPublish ? 'Bộ lọc Khoa và lớp chỉ thay đổi danh sách đang xem.' : null}
           </p>
+          {!conditions.canPublish && <ul className="list-disc pl-5 text-xs text-amber-800">
+            {conditions.publishBlockers.map((reason, i) => <li key={i}>{reason}</li>)}
+          </ul>}
           <div className="flex flex-wrap items-center gap-3 pt-1">
+            {conditions.correctionOnly && <strong>Chỉ công bố lại kết quả đã hiệu chỉnh</strong>}
             <button disabled={loading || busy || !conditions.canPublish || closed} onClick={() => { setPublishConfirm(''); setShowPublish(true); }} className="rounded-[6px] bg-[#1D6FC2] px-4 py-2 text-xs font-semibold text-white hover:bg-[#175A9E] disabled:opacity-40">
               Công bố kết quả toàn trường
             </button>
             <button
               type="button"
-              disabled={loading || busy || closed}
+              disabled={loading || busy || closed || conditions.correctionOnly}
               onClick={() => void act(async () => {
                 const res = await apiClient.syncWorkflowRoster(termId);
                 return res;
@@ -380,14 +406,14 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
                 <th className="p-3.5">Lớp</th>
                 <th className="p-3.5">Khoa</th>
                 <th className="p-3.5 text-center">Sĩ số</th>
-                <th className="p-3.5 min-w-[180px]">Tiến độ gửi CTSV</th>
+                <th className="p-3.5 min-w-[180px]">Tiến độ xử lý</th>
                 <th className="p-3.5">Phân bố hồ sơ</th>
                 <th className="p-3.5 text-right">Thao tác</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E2E8F0]">
               {data.classProgress.map(cls => {
-                const pct = cls.total > 0 ? Math.round((cls.sent / cls.total) * 100) : 0;
+                const pct = cls.total > 0 ? Math.round(((cls.sent + cls.recordedNotSubmitted) / cls.total) * 100) : 0;
                 const classLabel = cls.name || cls.code || cls.id;
                 return (
                   <tr
@@ -417,12 +443,13 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
                           />
                         </div>
                         <span className="text-xs font-bold text-[#0F172A] tabular-nums w-16 text-right">
-                          {cls.sent}/{cls.total} ({pct}%)
+                          {cls.sent + cls.recordedNotSubmitted}/{cls.total} ({pct}%)
                         </span>
                       </div>
                     </td>
                     <td className="p-3.5">
                       <div className="flex flex-wrap gap-1.5 text-[11px]">
+                        {cls.recordedNotSubmitted > 0 && <span>Không nộp / loại trừ: {cls.recordedNotSubmitted}</span>}
                         {cls.notSubmitted > 0 && <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-medium">Chưa nộp: {cls.notSubmitted}</span>}
                         {cls.reviewing > 0 && <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-medium">Đang chấm: {cls.reviewing}</span>}
                         {cls.ready > 0 && <span className="px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 font-medium">Hoàn tất: {cls.ready}</span>}
@@ -548,8 +575,8 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
                     </button>
                   )}
                   {!compact && !closed && admin && r.state === 'PUBLISHED' && <button className="block text-xs font-semibold text-indigo-700 hover:underline ml-auto" onClick={() => { setReasonAction({ row: r, type: 'correction' }); setReason(''); }}>Yêu cầu điều chỉnh</button>}
-                  {!compact && !closed && admin && !['PUBLISHED','NOT_SUBMITTED_RECORDED'].includes(r.state) && <button className="block text-xs font-semibold text-rose-700 hover:underline ml-auto" onClick={() => { setReasonAction({ row: r, type: 'exclude' }); setReason(''); }}>Loại trừ khỏi kỳ</button>}
-                  {!compact && !closed && admin && r.canRestore && <button className="block text-xs font-semibold text-emerald-700 hover:underline ml-auto" onClick={() => void act(() => apiClient.restoreStudentToTerm(termId, r.studentId), 'Đã khôi phục sinh viên vào kỳ.')}>Khôi phục</button>}
+                  {!compact && !closed && admin && !conditions?.correctionOnly && !['PUBLISHED','NOT_SUBMITTED_RECORDED'].includes(r.state) && <button className="block text-xs font-semibold text-rose-700 hover:underline ml-auto" onClick={() => { setReasonAction({ row: r, type: 'exclude' }); setReason(''); }}>Loại trừ khỏi kỳ</button>}
+                  {!compact && !closed && admin && !conditions?.correctionOnly && r.canRestore && <button className="block text-xs font-semibold text-emerald-700 hover:underline ml-auto" onClick={() => void act(() => apiClient.restoreStudentToTerm(termId, r.studentId), 'Đã khôi phục sinh viên vào kỳ.')}>Khôi phục</button>}
                   {!compact && !closed && !admin && classId && r.canRecordNotSubmitted && (
                     <label className="block text-xs text-red-800"><input type="checkbox" disabled={busy || !!absence} checked={missing.includes(r.studentId)}
                       onChange={e => setMissing(ids => e.target.checked ? [...ids,r.studentId] : ids.filter(id => id !== r.studentId))}/> Chọn ghi nhận không nộp</label>
@@ -612,7 +639,7 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
     </section>
 
     {reasonAction && data && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0A0A0A]/40 backdrop-blur-xs p-4"><form onSubmit={e => { e.preventDefault(); const operations = { return: () => apiClient.returnFacultyResult(termId, reasonAction.row.studentId, reason, reasonAction.row.revision), 'not-submitted': () => apiClient.recordNonSubmission(termId, reasonAction.row.studentId, reason), correction: () => apiClient.requestPublicationCorrection(termId, reasonAction.row.studentId, reason), exclude: () => apiClient.excludeStudentFromTerm(termId, reasonAction.row.studentId, reason) }; void act(operations[reasonAction.type], 'Đã ghi nhận và lưu lịch sử.'); }} role="dialog" aria-modal="true" aria-label="Nhập lý do" className="w-full max-w-lg space-y-4 rounded-[12px] bg-[#FFFFFF] border border-[#E8E8EC] p-5 shadow-xl"><h2 className="font-bold font-heading text-sm sm:text-base text-[#0A0A0A]">{{ return: 'Trả kết quả cho Khoa', 'not-submitted': 'Ghi nhận không nộp', correction: 'Yêu cầu Khoa điều chỉnh sau công bố', exclude: 'Loại trừ sinh viên khỏi kỳ' }[reasonAction.type]} · {reasonAction.row.student?.fullName}</h2><textarea autoFocus required value={reason} onChange={e => setReason(e.target.value)} aria-label="Lý do bắt buộc" rows={3} className="w-full rounded-[6px] border border-[#E8E8EC] p-3 text-xs sm:text-sm text-[#0A0A0A] focus:outline-none focus:border-[#1D6FC2] focus:ring-2 focus:ring-[#1D6FC2]/15" /><div className="flex justify-end gap-3"><button type="button" disabled={loading || busy} onClick={() => setReasonAction(null)} className="px-3.5 py-2 text-xs font-medium text-[#6B6B6B] hover:text-[#0A0A0A]">Hủy</button><button disabled={loading || busy || !reason.trim()} className="rounded-[6px] bg-[#1D6FC2] hover:bg-[#175A9E] px-4 py-2 text-xs font-semibold text-white disabled:opacity-40 transition-colors btn-primary-lift">Xác nhận</button></div></form></div>}
-    {showPublish && data && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"><div role="dialog" aria-modal="true" className="w-full max-w-lg rounded-2xl bg-white p-5 space-y-4"><h2 className="font-bold text-slate-900">Xác nhận công bố kết quả toàn trường</h2><p className="text-sm text-slate-600">Hệ thống sẽ công bố các phiên bản mới của các kết quả chưa công bố và gửi thông báo đến sinh viên. Nhập <strong>CÔNG BỐ</strong> để tiếp tục.</p><input autoFocus value={publishConfirm} onChange={e => setPublishConfirm(e.target.value)} className="w-full rounded-lg border p-3 font-semibold" placeholder="CÔNG BỐ"/><div className="flex justify-end gap-2"><button onClick={() => setShowPublish(false)} className="px-3 py-2 text-sm">Hủy</button><button disabled={publishConfirm !== 'CÔNG BỐ' || busy} onClick={() => void act(() => apiClient.publishResults(termId), 'Đã công bố kết quả toàn trường.').then(() => setShowPublish(false))} className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">Công bố</button></div></div></div>}
+    {showPublish && data && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"><div role="dialog" aria-modal="true" className="w-full max-w-lg rounded-2xl bg-white p-5 space-y-4"><h2 className="font-bold text-slate-900">Xác nhận công bố kết quả toàn trường</h2><p className="text-sm text-slate-600">Thao tác áp dụng cho toàn trường, kể cả khi đang lọc theo Khoa hoặc lớp. Chỉ sinh viên có phiên bản kết quả mới nhận thông báo. Nhập <strong>CÔNG BỐ</strong> để tiếp tục.</p><input autoFocus value={publishConfirm} onChange={e => setPublishConfirm(e.target.value)} className="w-full rounded-lg border p-3 font-semibold" placeholder="CÔNG BỐ"/><div className="flex justify-end gap-2"><button onClick={() => setShowPublish(false)} className="px-3 py-2 text-sm">Hủy</button><button disabled={publishConfirm !== 'CÔNG BỐ' || busy} onClick={() => void act(() => apiClient.publishResults(termId), 'Đã công bố kết quả toàn trường.').then(() => setShowPublish(false))} className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">Công bố</button></div></div></div>}
 
     {/* Modal Chốt Phiếu Hàng Loạt */}
     {sendPreview === requestKey && !admin && (

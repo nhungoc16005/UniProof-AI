@@ -285,6 +285,7 @@ export class AppealsService {
     const termId = evidence?.termId ?? assessment!.termId;
     return this.prisma.$transaction(async (tx) => {
       const term = await this.workflow.lock(tx, termId);
+      if (term.correctionOnly) throw new BadRequestException('Kỳ chỉ mở để hiệu chỉnh kết quả');
       const effective = await this.deadlines.resolve(termId, studentId, DeadlineExtensionType.APPEAL, tx);
       if (term.status === 'CLOSED' || term.status === 'UPCOMING' || new Date() > effective.deadline)
         throw new BadRequestException('Kỳ không nhận phúc khảo hoặc đã hết hạn');
@@ -363,6 +364,7 @@ export class AppealsService {
       if (!source?.termId) throw new NotFoundException();
       const termId = source.termId;
       const term = await this.workflow.lock(tx, termId);
+      if (term.correctionOnly) throw new BadRequestException('Kỳ chỉ mở để hiệu chỉnh kết quả');
       const appeal = await tx.appeal.findUniqueOrThrow({ where: { id } });
       if (term.status === 'CLOSED' || appeal.status !== 'PENDING')
         throw new ConflictException('Đơn không còn chờ xét');
@@ -416,6 +418,7 @@ export class AppealsService {
     if (!termId) throw new BadRequestException('Không xác định được kỳ');
     return this.prisma.$transaction(async (tx) => {
       const term = await this.workflow.lock(tx, termId);
+      if (term.correctionOnly) throw new BadRequestException('Kỳ chỉ mở để hiệu chỉnh kết quả');
       await this.workflow.scope(officer, appeal.studentId, termId, tx);
       if (term.status === 'CLOSED') throw new BadRequestException('Kỳ đã chốt');
       if (term.workflowEnabled) {

@@ -15,8 +15,7 @@ import {
   EvaluationData,
   EvaluationRow,
   errorMessage,
-  saveEvaluationExcel,
-  evaluationStateLabels,
+  saveEvaluationExcel, evaluationStatus,
 } from './EvaluationBoard';
 import {
   Download,
@@ -34,6 +33,7 @@ import { MultiTermTrendsPanel } from './MultiTermTrendsPanel';
 type Report = EvaluationData & {
   totalEvaluated: number;
   pendingStudents: number;
+  excludedStudents: number;
   averageScore: number | null;
   distribution: Record<string, number>;
   source: string;
@@ -148,12 +148,6 @@ export const ResultReports: React.FC<{ admin?: boolean }> = ({ admin = false }) 
       { key: 'KHA', label: 'Khá (65–79)', count: dist.KHA || 0, color: 'bg-[#0284C7]' },
       { key: 'TRUNG_BINH', label: 'Trung bình (50–64)', count: dist.TRUNG_BINH || 0, color: 'bg-[#F59E0B]' },
       { key: 'YEU', label: 'Yếu (<50)', count: dist.YEU || 0, color: 'bg-[#EF4444]' },
-      {
-        key: 'NOT_SUBMITTED',
-        label: 'Ghi nhận không nộp',
-        count: data?.summary?.recordedNotSubmitted || 0,
-        color: 'bg-[#6B6B6B]',
-      },
     ];
   }, [data]);
 
@@ -185,6 +179,7 @@ export const ResultReports: React.FC<{ admin?: boolean }> = ({ admin = false }) 
           <span className="font-semibold text-[#10B981]">{row.completed}</span>
         ),
       },
+      { key: 'excluded', header: 'Không nộp / loại trừ', render: (row: any) => row.excluded },
       {
         key: 'pending',
         header: 'Chưa có kết quả',
@@ -198,7 +193,7 @@ export const ResultReports: React.FC<{ admin?: boolean }> = ({ admin = false }) 
         key: 'rate',
         header: 'Tỷ lệ hoàn thành',
         render: (row: any) => {
-          const pct = row.total > 0 ? Math.round((row.completed / row.total) * 100) : 0;
+          const pct = row.total > 0 ? Math.round(((row.completed + row.excluded) / row.total) * 100) : 0;
           return (
             <div className="flex items-center gap-2">
               <div className="w-16 h-1.5 rounded-full bg-[#F4F4F6] overflow-hidden">
@@ -261,6 +256,7 @@ export const ResultReports: React.FC<{ admin?: boolean }> = ({ admin = false }) 
           <span className="font-semibold text-[#10B981]">{row.published}</span>
         ),
       },
+      { key: 'excluded', header: 'Không nộp / loại trừ', render: (row: any) => row.excluded },
       {
         key: 'appeals',
         header: 'Phúc khảo',
@@ -404,13 +400,13 @@ export const ResultReports: React.FC<{ admin?: boolean }> = ({ admin = false }) 
               <StatCard
                 label="Sinh viên trong danh sách"
                 value={data.total}
-                subtitle="Sĩ số theo snapshot kỳ"
+                subtitle={`Không nộp / loại trừ: ${data.excludedStudents}`}
                 icon={Users}
               />
               <StatCard
                 label="Đã công bố kết quả"
                 value={data.totalEvaluated}
-                subtitle="Đã có publication revision"
+                subtitle="Có điểm chính thức"
                 icon={Award}
                 highlight
               />
@@ -430,9 +426,9 @@ export const ResultReports: React.FC<{ admin?: boolean }> = ({ admin = false }) 
 
             {/* 2. PHÂN BỐ XẾP LOẠI RÈN LUYỆN */}
             <StatusBreakdown
-              title="Phân bố xếp loại rèn luyện toàn bộ danh sách"
+              title="Phân bố xếp loại của sinh viên có điểm"
               items={distributionItems}
-              total={data.total}
+              total={data.totalEvaluated}
             />
 
             {/* 3. TỔNG HỢP THEO KHOA (CHO ADMIN) */}
@@ -521,7 +517,7 @@ export const ResultReports: React.FC<{ admin?: boolean }> = ({ admin = false }) 
                           )}
                           <td className="py-2.5 px-3.5">
                             <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-[#FAFAFA] border border-[#E8E8EC] text-[#0A0A0A]">
-                              {evaluationStateLabels[r.state] || r.state}
+                              {evaluationStatus(r)}
                             </span>
                           </td>
                           <td className="py-2.5 px-3.5 font-mono">
@@ -534,20 +530,20 @@ export const ResultReports: React.FC<{ admin?: boolean }> = ({ admin = false }) 
                           <td className="py-2.5 px-3.5">
                             <span
                               className={`px-2 py-0.5 rounded-[4px] text-xs font-semibold ${
-                                r.classification === 'XUAT_SAC'
+                                r.classification === 'Xuất sắc'
                                   ? 'bg-[#ECFDF5] text-[#065F46]'
-                                  : r.classification === 'TOT'
+                                  : r.classification === 'Tốt'
                                   ? 'bg-[#F0F6FC] text-[#12457A]'
-                                  : r.classification === 'KHA'
+                                  : r.classification === 'Khá'
                                   ? 'bg-[#F0F9FF] text-[#0369A1]'
-                                  : r.classification === 'TRUNG_BINH'
+                                  : r.classification === 'Trung bình'
                                   ? 'bg-[#FFFBEB] text-[#92400E]'
-                                  : r.classification === 'YEU'
+                                  : r.classification === 'Yếu'
                                   ? 'bg-[#FEF2F2] text-[#991B1B]'
                                   : 'text-[#6B6B6B]'
                               }`}
                             >
-                              {r.classification || 'Chưa công bố'}
+                              {r.state === 'NOT_SUBMITTED_RECORDED' ? '—' : r.classification || 'Chưa công bố'}
                             </span>
                           </td>
                           <td className="py-2.5 px-3.5 text-right font-mono text-xs text-[#6B6B6B]">

@@ -1,5 +1,11 @@
 # Nhật ký công việc
 
+## 2026-12-14 — Phần 5 · Admin · BL-065–073 · DEC-023
+
+Công bố toàn trường, chặn bộ lọc, đồng bộ kỳ và lịch sử Admin. Mở lại có lý do, chỉ cho hiệu chỉnh, chặn đóng khi còn hồ sơ dở dang. Đồng bộ Dashboard, báo cáo, Excel và phân biệt EXCLUDED với 0 điểm. Cập nhật F03, F10, F12, F14, API, quy tắc, kiến trúc, backlog và audit.
+
+TypeScript hai ứng dụng đạt qua ba đợt, tổng lần lượt 282, 283 và 285 kiểm thử đạt. Chrome qua 70 mốc trên dữ liệu giả. [Kết quả và nghiệm thu](TEST_PLAN.md#phase5). Không thêm migration, không ghi edupoint_db, chưa nghiệm thu toàn trình.
+
 Mỗi công việc trong dự án thêm mục mới ở đầu với ngày, phạm vi, feature/bug/quyết định liên quan, thay đổi thực tế, kiểm tra đã chạy và giới hạn. Không ghi test dự kiến như đã Passed, không ghi credential hoặc dữ liệu sinh viên.
 
 ## 2026-12-14 — Phần 4 · BL-058–064 · DEC-022
@@ -38,6 +44,24 @@ Sau mốc Phần 2 `70176dd`, bổ sung migration ImportBatch, phân quyền Act
 
 - [Kế hoạch ngày 15/12](RA_SOAT_NGHIEP_VU_2026-12-15.md) ghi BL-038–041 và đề xuất bố cục F08/F15. Đối chiếu tĩnh Web, API, Prisma và quy tắc F03–F11, kiểm liên kết và diff tài liệu. Chưa chạy ứng dụng hay test nghiệp vụ.
 - Chưa sửa tính năng hoặc quyết định chính sách nên giữ nguyên spec, API, rules và kế hoạch test hiện hành.
+
+## 2026-12-14 — Chốt cấu hình demo 80% và rà nhãn (DEC-017, F14)
+
+- Cập nhật config, .env.example, llm_assistant và test. Thêm ví dụ loại trừ khen học tập, lọc dòng định danh, tách cache theo prompt. [Đo lại 33 tệp](TEST_PLAN.md#groq80-20261214) đạt 27/33. Giữ nhãn gốc, đánh dấu 8 ca cần xác minh. Không train, không thay hợp đồng API hay công thức điểm.
+- 21 test đạt, 12 phản hồi Groq thật, health sau khởi động đạt. Chưa kiểm chứng trên tập độc lập hay E2E.
+
+## 2026-12-14 — Khởi động lại AI Service và đo 33 tệp cố định
+
+- F14, DEC-016. Kiểm tra health sau khởi động và [đo V3](TEST_PLAN.md#groq33-20261214) trên tệp gốc, đúng 20/33. Có 5 ca dưới ngưỡng. Sau xác nhận của người dùng, Groq trả 5/5 phản hồi thật trên đoạn OCR đã rà soát, nâng kết quả lên 22/33. Không đổi hợp đồng API hoặc quy chế.
+
+## 2026-12-14 — Nâng cấp OCR và đóng gói PhoBERT V4 thử nghiệm
+
+- [F14](features/14-audit-monitoring-and-ai-jobs.md) bổ sung xoay ảnh, đọc PDF từng trang, lọc tên và ngày, kiểm tra confidence, ví dụ Groq và điều kiện dùng nhãn dự phòng. Giữ nguyên schema API và quy tắc chấm điểm chính thức.
+- [Bộ Kaggle](../research/activity-classification/v4/README.md) gồm ZIP dữ liệu và notebook. Đã train CPU và xuất ONNX riêng. [Đo trên 33 tệp](TEST_PLAN.md#v4-20261214) cho V4 đúng 9 so với V3 đúng 20 nên giữ V3. 32 test đạt, 2 bỏ qua. Chưa chạy Kaggle hoặc E2E.
+
+## 2026-12-14 — Đo OCR và PhoBERT trên minh chứng gốc (F14)
+
+- [TEST_PLAN](TEST_PLAN.md#ocr-phobert-20261214) ghi phép đo offline trên 191 tệp, đối chiếu cụm từ và ngày, thử xoay 180° và đọc lại PDF. PhoBERT với tên trích từ tệp đúng 10/17 test và 15/21 validation. Chưa có bản chép chuẩn toàn thư mục hoặc kiểm thử đầu cuối. Chỉ đánh giá, giữ nguyên model, ứng dụng, spec, API và quy tắc.
 
 ## 2026-12-12 — Phân cấp theo Lớp ở Tiếp nhận & Công bố, thêm Sơ đồ thống kê Admin
 

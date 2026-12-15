@@ -1,5 +1,9 @@
 # F10 — Công bố và chốt kỳ
 
+## Phần 5 · BL-065–070
+
+ADMIN lọc Khoa để xem, chỉ công bố toàn trường. Danh sách điều kiện chỉ rõ hồ sơ còn thiếu. Kỳ CLOSED bật workflow có nút mở để đính chính và ô lý do trống. Sai quyền, lý do trắng, mở lặp hoặc đổi hạn khi đính chính đều bị từ chối. Kiểm tra hai yêu cầu mở đồng thời chỉ có một sự kiện TERM_REOPENED. Chốt ngay nếu không có thay đổi, hoặc sau khi Khoa gửi lại và Admin công bố phiên bản mới. Không tự mở lại nộp phiếu, ghi nhận không nộp, hoạt động và phúc khảo. Đối chiếu [kiểm thử](../TEST_PLAN.md#phase5) trước nghiệm thu tay.
+
 ## Phần 4 · Kiểm tra liên quan đến phúc khảo
 
 Kiểm tra đóng kỳ sau hạn APPEAL ở cả ba trạng thái còn đơn chờ, đã mở lại chưa gửi, đã gửi lại chưa công bố. Cả ba đều phải bị chặn. Thử công bố lặp, chỉ sinh viên có bản mới được nhận thông báo. Xem [F11](11-appeals-and-corrections.md) và [kết quả](../TEST_PLAN.md#phase4).
@@ -37,7 +41,7 @@ Luồng: ResultsReception / TermsMasterData → WorkflowController.conditions/pu
 - **F10-AC-02:** Publication chụp snapshot theo revision, không sửa đè lịch sử.
 - **F10-AC-03:** Công bố chuyển kỳ REVIEWING.
 - **F10-AC-04:** Chốt chỉ khi đủ publication mới nhất, hết thời gian phúc khảo có hiệu lực và không còn blockers.
-- **F10-AC-05:** CLOSED chỉ xem, reopen hiện không khả dụng.
+- **F10-AC-05:** CLOSED chỉ xem, ADMIN mở lại có lý do để đính chính.
 
 Các tiêu chí có gap audit là điều kiện cần đạt khi sửa, không phải tuyên bố hành vi hiện tại đã đúng. Chính sách chưa rõ theo [DECISIONS](../DECISIONS.md).
 
@@ -95,7 +99,7 @@ Lỗi validation/nghiệp vụ phải hiển thị lý do từ server; 401 yêu 
 | F10-TC-02 | Kiểm chứng: publication chụp snapshot theo revision, không sửa đè lịch sử | F10-AC-02 | Planned |
 | F10-TC-03 | Kiểm chứng: công bố chuyển kỳ REVIEWING | F10-AC-03 | Planned |
 | F10-TC-04 | Kiểm chứng: chốt chỉ khi đủ publication mới nhất, hết thời gian phúc khảo có hiệu lực và không còn blockers | F10-AC-04 | Planned |
-| F10-TC-05 | Kiểm chứng: cLOSED chỉ xem, reopen hiện không khả dụng | F10-AC-05 | Planned |
+| F10-TC-05 | Kiểm chứng: CLOSED chỉ xem, ADMIN mở lại có lý do để đính chính | F10-AC-05 | Planned |
 
 Bổ sung ca biên ở mục 7 và regression của từng BL liên quan; xem [TEST_PLAN](../TEST_PLAN.md) để chọn môi trường và bằng chứng. Không gán Passed nếu chưa chạy.
 

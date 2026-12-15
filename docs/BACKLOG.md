@@ -1,5 +1,15 @@
 # Backlog dự án
 
+## Phần 5 · Chờ nghiệm thu tay
+
+| Đợt | Phạm vi | Kiểm chứng |
+|---|---|---|
+| 5.1 | BL-065 công bố toàn trường, BL-066 điều kiện, BL-067 đồng bộ Admin | Từ chối lọc ở body và URL |
+| 5.2 | BL-068 đóng kỳ, BL-069 mở lại chỉ đính chính, BL-070 audit | Hai lần mở đồng thời, khóa nghiệp vụ, chốt lại |
+| 5.3 | BL-071 nguồn điểm, BL-072 loại trừ, BL-073 xuất Excel | Kiểm tra phiên bản, điểm 0, lọc và phân trang |
+
+[DEC-023](DECISIONS.md#dec-023) · [Kiểm thử](TEST_PLAN.md#phase5)
+
 ## Phần 4 · Chờ nghiệm thu tay
 
 [DEC-022](DECISIONS.md#dec-022) · [Kết quả kiểm thử](TEST_PLAN.md#phase4)

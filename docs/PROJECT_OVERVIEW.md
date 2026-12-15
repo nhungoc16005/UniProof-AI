@@ -1,5 +1,9 @@
 # Kiến trúc và bản đồ nghiệp vụ EduPoint
 
+## Phần 5 · Trạng thái đính chính
+
+[Khóa kỳ](../apps/backend/src/evaluation-workflow/workflow-lock.helper.ts) đọc sự kiện TERM_REOPENED theo Term và entityId khi kỳ REVIEWING. Sự kiện được ghi nguyên tử cùng chuyển trạng thái, phải giữ cùng dữ liệu kỳ khi sao lưu và phục hồi. Không xóa hoặc luân chuyển riêng sự kiện này. Sau lần mở đặc biệt đầu tiên, kỳ chỉ luân phiên giữa đính chính và CLOSED. Không đổi schema.
+
 ## Phúc khảo Phần 4
 
 [AppealsService](../apps/backend/src/appeals/appeals.service.ts) dùng khóa kỳ chung với WorkflowService. Tệp lưu riêng dạng bytea trong [AppealAttachment](../apps/backend/prisma/migrations/20261214000200_appeal_attachments/migration.sql), cùng giao dịch tạo đơn. Tệp nằm trong phạm vi backup PostgreSQL. Chỉ tải qua API xác thực, không có URL công khai. Tiến trình được suy ra từ đơn, mục, bàn giao và bản công bố.
