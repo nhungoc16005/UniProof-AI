@@ -62,29 +62,11 @@ export const AuditLogs: React.FC = () => {
   const filteredLogs = logs;
 
   return (
-    <div className="space-y-6 pb-12">
-      {error && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
-      {/* 1. Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900">Nhật ký hệ thống</h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Tra cứu các thao tác đã được hệ thống ghi nhận theo người thực hiện và thời gian.
-          </p>
-        </div>
+    <div className="space-y-4 pb-10">
+      {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">{error}</p>}
 
-        <button
-          onClick={loadAuditLogs}
-          disabled={isLoading}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-slate-600 hover:text-slate-900 hover:bg-slate-100 border border-slate-200 rounded-lg transition"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-          <span>Làm mới</span>
-        </button>
-      </div>
-
-      {/* 2. Filters & Search */}
-      <div className="bg-white border border-slate-200 rounded-xl p-3 shadow-xs flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+      {/* Filters & Search */}
+      <div className="bg-white border border-slate-200 rounded-xl p-3 shadow-2xs flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-2">
           {/* Action Filter */}
           <select
@@ -93,7 +75,7 @@ export const AuditLogs: React.FC = () => {
               setFilterAction(e.target.value);
               setPage(1);
             }}
-            className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white font-medium text-slate-700 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            className="px-2.5 py-2 text-xs border border-slate-200 rounded-lg bg-slate-50 font-medium text-slate-700 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#1D6FC2]"
           >
             <option value="ALL">Tất cả hành động</option>
             <option value="EVIDENCE_APPROVED">Duyệt minh chứng</option>
@@ -129,15 +111,26 @@ export const AuditLogs: React.FC = () => {
           </select>
         </div>
 
-        <div className="relative w-full md:w-72">
-          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => { setSearchQuery(e.target.value); setPage(1); }}
-            placeholder="Tìm theo người thực hiện, IP, ID..."
-            className="w-full pl-9 pr-3.5 py-1.5 text-xs border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none transition"
-          />
+        <div className="flex items-center gap-2 w-full md:w-auto">
+          <div className="relative flex-1 md:w-64">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => { setSearchQuery(e.target.value); setPage(1); }}
+              placeholder="Tìm người thực hiện, IP, ID..."
+              className="w-full pl-9 pr-3 py-2 text-xs border border-slate-200 bg-slate-50 rounded-lg focus:bg-white focus:ring-1 focus:ring-[#1D6FC2] focus:outline-none transition"
+            />
+          </div>
+          <button
+            onClick={loadAuditLogs}
+            disabled={isLoading}
+            title="Làm mới nhật ký"
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 border border-slate-200 bg-white rounded-lg transition shrink-0"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
+            <span>Làm mới</span>
+          </button>
         </div>
       </div>
 
@@ -206,12 +199,15 @@ export const AuditLogs: React.FC = () => {
                     <td className="py-3.5 px-4 font-mono text-[11px] text-slate-500">
                       {log.ipAddress || '127.0.0.1'}
                     </td>
-                    <td className="py-3.5 px-4 text-right">
+                    <td className="py-3 px-4 text-right">
                       <button
+                        type="button"
+                        title="Xem JSON chi tiết"
+                        aria-label="Xem JSON"
                         onClick={() => setSelectedLog(log)}
-                        className="px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-50 rounded border border-blue-200 transition"
+                        className="p-1.5 rounded-lg border border-blue-200 bg-blue-50 text-[#1D6FC2] hover:bg-blue-100 transition inline-flex items-center justify-center"
                       >
-                        Xem JSON
+                        <Eye className="w-3.5 h-3.5" />
                       </button>
                     </td>
                   </tr>

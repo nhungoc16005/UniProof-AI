@@ -24,38 +24,36 @@ export const roleNavigation: Record<string, NavigationItem[]> = {
     { label: 'Phúc khảo', path: '/officer/appeals', matches: ['/officer/appeals'] },
   ],
   ADMIN: [
-    { label: 'Quản lý hoạt động', path: '/admin/activities' },
     { label: 'Bảng điều hành', path: '/admin' },
     {
-      label: 'Tiếp nhận & Công bố',
-      path: '/admin/results',
-      matches: ['/admin/results', '/admin/reports', '/admin/evidence', '/admin/appeals'],
+      label: 'Quản lý đánh giá',
+      path: '/admin/activities',
+      matches: ['/admin/activities', '/admin/results', '/admin/evidence', '/admin/appeals', '/admin/reports', '/admin/historical-results'],
       tabs: [
-        { label: 'Tiếp nhận & công bố', path: '/admin/results' },
-        { label: 'Báo cáo kết quả', path: '/admin/reports' },
+        { label: 'Quản lý hoạt động', path: '/admin/activities' },
+        { label: 'Tiếp nhận & Công bố', path: '/admin/results' },
         { label: 'Giám sát phúc khảo', path: '/admin/appeals' },
       ],
     },
     {
-      label: 'Dữ liệu & Kỳ đánh giá',
+      label: 'Thiết lập kỳ & Tiêu chí',
       path: '/admin/terms',
-      matches: ['/admin/terms', '/admin/criteria', '/admin/knowledge-base', '/admin/rules'],
+      matches: ['/admin/terms', '/admin/criteria', '/admin/rules', '/admin/knowledge-base'],
       tabs: [
         { label: 'Kỳ đánh giá', path: '/admin/terms' },
         { label: 'Bộ tiêu chí', path: '/admin/criteria' },
-        { label: 'Văn bản quy chế', path: '/admin/knowledge-base' },
       ],
     },
     {
-      label: 'Quản lý tài khoản',
+      label: 'Người dùng & Hệ thống',
       path: '/admin/users',
-      matches: ['/admin/users', '/admin/users/issues'],
+      matches: ['/admin/users', '/admin/users/issues', '/admin/monitoring', '/admin/audit-logs', '/admin/health', '/ai-test'],
       tabs: [
-        { label: 'Tài khoản & đơn vị', path: '/admin/users' },
+        { label: 'Tài khoản & Đơn vị', path: '/admin/users' },
         { label: 'Yêu cầu sửa thông tin', path: '/admin/users/issues' },
+        { label: 'Giám sát & AI', path: '/admin/monitoring' },
       ],
     },
-    { label: 'Giám sát & AI', path: '/admin/monitoring', matches: ['/admin/monitoring', '/admin/audit-logs', '/admin/health', '/ai-test'] },
   ],
 };
 export const matchesNavigation = (item: NavigationItem, pathname: string) =>

@@ -248,75 +248,101 @@ export const AdminDashboard: React.FC = () => {
           </Link>
         }
       >
-        {/* 1. KHỐI TIẾN ĐỘ THỜI GIAN & ĐIỀU KIỆN CÔNG BỐ / CHỐT KỲ */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          {/* Cột 1 & 2: Các mốc Deadline */}
-          <div className="lg:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <DeadlineCard
-              label="Hạn sinh viên nộp phiếu"
-              deadline={term?.submissionDeadline}
-              statusText={
+        {/* 1. DẢI MỐC THỜI GIAN & ĐIỀU KIỆN CÔNG BỐ (COMPACT) */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-2.5">
+          {/* Mốc 1: Hạn nộp */}
+          <div
+            title="Sau hạn này sinh viên không thể tạo hồ sơ mới, trừ trường hợp được Khoa trả phiếu để sửa."
+            className="rounded-xl border border-[#E2E8F0] border-l-[3px] border-l-[#1D6FC2] bg-white px-3.5 py-2.5 flex items-center justify-between gap-2 shadow-2xs"
+          >
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#64748B]">
+                <Calendar className="w-3.5 h-3.5 text-[#1D6FC2] shrink-0" />
+                <span className="truncate">Hạn sinh viên nộp phiếu</span>
+              </div>
+              <div className="text-sm font-bold text-[#0F172A] tabular-nums mt-0.5">
+                {term?.submissionDeadline
+                  ? new Date(term.submissionDeadline).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' })
+                  : '—'}
+              </div>
+            </div>
+            <span
+              className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold border ${
                 term?.submissionDeadline && new Date() > new Date(term.submissionDeadline)
-                  ? 'Đã hết hạn nộp'
-                  : 'Đang mở nộp'
-              }
-              expired={Boolean(term?.submissionDeadline && new Date() > new Date(term.submissionDeadline))}
-              note="Sau hạn này sinh viên không thể tạo hồ sơ mới, trừ trường hợp được Khoa trả phiếu để sửa."
-            />
-            <DeadlineCard
-              label="Hạn tiếp nhận phúc khảo"
-              deadline={term?.appealDeadline}
-              statusText={
-                term?.appealDeadline && new Date() > new Date(term.appealDeadline)
-                  ? 'Đã hết hạn phúc khảo'
-                  : 'Thời hạn mở'
-              }
-              expired={Boolean(term?.appealDeadline && new Date() > new Date(term.appealDeadline))}
-              note="Chỉ được chốt kỳ đánh giá khi đã qua hạn phúc khảo và không còn đơn khiếu nại chờ."
-            />
+                  ? 'bg-rose-50 text-rose-700 border-rose-200'
+                  : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+              }`}
+            >
+              {term?.submissionDeadline && new Date() > new Date(term.submissionDeadline) ? 'Đã hết hạn' : 'Đang mở nộp'}
+            </span>
           </div>
 
-          {/* Cột 3: Trạng thái điều kiện công bố / chốt kỳ */}
-          <InsightPanel
-            title="Điều kiện Công bố & Chốt kỳ"
-            type={conditions?.canPublish && conditions?.canClose ? 'success' : conditions?.canPublish ? 'info' : 'warning'}
-            className="flex flex-col justify-between"
+          {/* Mốc 2: Hạn phúc khảo */}
+          <div
+            title="Chỉ được chốt kỳ đánh giá khi đã qua hạn phúc khảo và không còn đơn khiếu nại chờ."
+            className="rounded-xl border border-[#E2E8F0] border-l-[3px] border-l-[#1D6FC2] bg-white px-3.5 py-2.5 flex items-center justify-between gap-2 shadow-2xs"
           >
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <span className="text-[#6B6B6B]">Công bố tạm:</span>
-                <strong className={conditions?.canPublish ? 'text-[#10B981]' : 'text-[#D97706]'}>
-                  {conditions?.canPublish ? 'Đủ điều kiện' : 'Chưa đủ điều kiện'}
-                </strong>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#64748B]">
+                <Calendar className="w-3.5 h-3.5 text-[#1D6FC2] shrink-0" />
+                <span className="truncate">Hạn tiếp nhận phúc khảo</span>
               </div>
-              {!conditions?.canPublish && conditions?.publishBlockers?.length ? (
-                <p className="text-[11px] text-[#6B6B6B] leading-tight">
-                  Lý do: {conditions.publishBlockers[0]}
-                </p>
-              ) : null}
-
-              <div className="flex items-center justify-between pt-1 border-t border-[#E8E8EC]">
-                <span className="text-[#6B6B6B]">Chốt toàn bộ kỳ:</span>
-                <strong className={conditions?.canClose ? 'text-[#10B981]' : 'text-[#6B6B6B]'}>
-                  {conditions?.canClose ? 'Đủ điều kiện' : 'Đang chờ điều kiện'}
-                </strong>
+              <div className="text-sm font-bold text-[#0F172A] tabular-nums mt-0.5">
+                {term?.appealDeadline
+                  ? new Date(term.appealDeadline).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' })
+                  : '—'}
               </div>
-              {!conditions?.canClose && conditions?.closeBlockers?.length ? (
-                <p className="text-[11px] text-[#6B6B6B] leading-tight">
-                  Cần giải quyết: {conditions.closeBlockers[0]}
-                </p>
-              ) : null}
             </div>
+            <span
+              className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold border ${
+                term?.appealDeadline && new Date() > new Date(term.appealDeadline)
+                  ? 'bg-slate-100 text-slate-600 border-slate-200'
+                  : 'bg-blue-50 text-[#1D6FC2] border-blue-200'
+              }`}
+            >
+              {term?.appealDeadline && new Date() > new Date(term.appealDeadline) ? 'Đã hết hạn' : 'Thời hạn mở'}
+            </span>
+          </div>
 
-            <div className="mt-3 pt-2 border-t border-[#E8E8EC] flex justify-end">
-              <Link
-                to={`/admin/results?termId=${termId}`}
-                className="text-xs font-semibold text-[#1D6FC2] hover:text-[#175A9E] hover:underline inline-flex items-center gap-1"
-              >
-                Vào trang bàn giao & công bố <ExternalLink className="w-3 h-3" />
-              </Link>
+          {/* Mốc 3: Điều kiện Công bố & Chốt kỳ */}
+          <div
+            title={
+              conditions?.publishBlockers?.[0] ||
+              conditions?.closeBlockers?.[0] ||
+              'Đủ điều kiện công bố & chốt kỳ'
+            }
+            className={`rounded-xl border px-3.5 py-2.5 flex items-center justify-between gap-2 shadow-2xs ${
+              conditions?.canPublish && conditions?.canClose
+                ? 'border-emerald-200 bg-emerald-50/50'
+                : conditions?.canPublish
+                  ? 'border-blue-200 bg-blue-50/50'
+                  : 'border-amber-200 bg-amber-50/60'
+            }`}
+          >
+            <div className="min-w-0 space-y-0.5">
+              <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#0F172A]">
+                <AlertTriangle className={`w-3.5 h-3.5 shrink-0 ${conditions?.canPublish ? 'text-[#1D6FC2]' : 'text-amber-600'}`} />
+                <span className="truncate">
+                  Công bố: <span className={conditions?.canPublish ? 'text-emerald-700' : 'text-amber-700'}>{conditions?.canPublish ? 'Đủ ĐK' : 'Chưa đủ'}</span>
+                  {' · '}
+                  Chốt kỳ: <span className={conditions?.canClose ? 'text-emerald-700' : 'text-slate-600'}>{conditions?.canClose ? 'Đủ ĐK' : 'Đang chờ'}</span>
+                </span>
+              </div>
+              <p className="text-[11px] text-[#64748B] truncate">
+                {!conditions?.canPublish && conditions?.publishBlockers?.length
+                  ? conditions.publishBlockers[0]
+                  : !conditions?.canClose && conditions?.closeBlockers?.length
+                    ? conditions.closeBlockers[0]
+                    : 'Sẵn sàng công bố & chốt kỳ'}
+              </p>
             </div>
-          </InsightPanel>
+            <Link
+              to={`/admin/results?termId=${termId}`}
+              className="shrink-0 text-[11px] font-bold text-[#1D6FC2] hover:text-[#175A9E] hover:underline inline-flex items-center gap-1"
+            >
+              Bàn giao <ExternalLink className="w-3 h-3" />
+            </Link>
+          </div>
         </div>
 
         {/* 2. GRID 6 KPI CHỦ CHỐT TOÀN TRƯỜNG (1 hàng gọn trên màn lớn) */}
@@ -473,7 +499,7 @@ export const AdminDashboard: React.FC = () => {
 
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-[#E8E8EC] bg-white p-4 text-sm">
           <p>{reportData ? <><strong>{reportData.totalEvaluated}</strong> sinh viên có kết quả công bố · Điểm trung bình: <strong>{reportData.averageScore ?? '—'}</strong></> : 'Chưa tải được tóm tắt kết quả công bố.'}</p>
-          <Link className="font-semibold text-[#1D6FC2] hover:underline" to={`/admin/reports?termId=${termId}`}>Xem báo cáo kết quả →</Link>
+          <Link className="font-semibold text-[#1D6FC2] hover:underline" to={`/admin/results?termId=${termId}`}>Xem chi tiết &amp; Xuất Excel →</Link>
         </div>
       </DataState>
     </div>

@@ -41,7 +41,10 @@ const navIconMap: Record<string, React.ComponentType<{ className?: string }>> = 
   '/officer/criteria': BookOpen,
   '/admin': LayoutDashboard,
   '/admin/results': Award,
+  '/admin/appeals': MessageSquareWarning,
+  '/admin/reports': FileSpreadsheet,
   '/admin/terms': Layers,
+  '/admin/criteria': BookOpen,
   '/admin/users': Users,
   '/admin/monitoring': ShieldAlert,
   '/ai-test': Sparkles,
@@ -188,10 +191,13 @@ export const AppLayout: React.FC = () => {
     } else if (p.startsWith('/admin')) {
       crumbs.push({ label: 'Quản trị hệ thống', path: '/admin' });
       if (p === '/admin') return crumbs;
-      if (p === '/admin/users') crumbs.push({ label: 'Tài khoản & đơn vị' });
+      if (p === '/admin/users') crumbs.push({ label: 'Quản lý tài khoản' });
       else if (p === '/admin/terms') crumbs.push({ label: 'Kỳ đánh giá' });
-      else if (p === '/admin/criteria' || p === '/admin/rules') crumbs.push({ label: 'Bộ tiêu chí' });
-      else if (p === '/admin/knowledge-base') crumbs.push({ label: 'Tài liệu quy chế' });
+      else if (p === '/admin/criteria' || p === '/admin/rules' || p === '/admin/knowledge-base') crumbs.push({ label: 'Bộ tiêu chí' });
+      else if (p === '/admin/activities') crumbs.push({ label: 'Quản lý hoạt động' });
+      else if (p === '/admin/results') crumbs.push({ label: 'Tiếp nhận & công bố' });
+      else if (p === '/admin/appeals') crumbs.push({ label: 'Giám sát phúc khảo' });
+      else if (p === '/admin/reports' || p === '/admin/historical-results') crumbs.push({ label: 'Báo cáo kết quả' });
       else if (p === '/admin/ai-center' || p === '/admin/ai-config' || p === '/admin/ground-truth' || p === '/admin/ai-evaluation') crumbs.push({ label: 'Trung tâm AI' });
       else if (p === '/admin/monitoring' || p === '/admin/audit-logs' || p === '/admin/health') crumbs.push({ label: 'Giám sát & Kiểm toán' });
     } else if (p === '/ai-test') {
@@ -217,7 +223,9 @@ export const AppLayout: React.FC = () => {
 
   useEffect(() => {
     if (currentSection?.path) {
-      setOpenAccordions((prev) => ({ ...prev, [currentSection.path]: true }));
+      setOpenAccordions({ [currentSection.path]: true });
+    } else {
+      setOpenAccordions({});
     }
   }, [currentSection?.path]);
 
@@ -291,6 +299,11 @@ export const AppLayout: React.FC = () => {
               {workCounts?.appeals}
             </span>
           )}
+          {item.path === '/admin/users' && adminOpenIssues > 0 && (
+            <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${darkSidebar ? 'bg-amber-400 text-slate-900' : 'bg-amber-100 text-amber-800'}`}>
+              {adminOpenIssues}
+            </span>
+          )}
         </Link>
       );
     }
@@ -351,6 +364,7 @@ export const AppLayout: React.FC = () => {
               const isTabActive =
                 location.pathname === tab.path ||
                 (location.pathname.startsWith(tab.path + '/') && tab.path !== item.path) ||
+                (tab.path === '/admin/results' && location.pathname.startsWith('/admin/evidence/')) ||
                 (tab.path === '/officer/queue' && location.pathname.startsWith('/officer/review/'));
               const count =
                 workCounts?.key === countsKey && tab.path === '/officer/queue'

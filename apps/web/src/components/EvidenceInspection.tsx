@@ -5,12 +5,24 @@ import { Evidence } from '../types';
 import { errorMessage } from './EvaluationBoard';
 import { StatusBadge } from './ui/StatusBadge';
 
+const verifLabel = (status?: string) => {
+  if (status === 'PASS') return { text: 'Đạt', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
+  if (status === 'REVIEW') return { text: 'Cần xem xét', cls: 'bg-amber-50 text-amber-800 border-amber-200' };
+  if (status === 'FAIL') return { text: 'Chưa đạt', cls: 'bg-rose-50 text-rose-700 border-rose-200' };
+  return { text: status || 'Chưa kiểm tra', cls: 'bg-slate-100 text-slate-600 border-slate-200' };
+};
+
+const isImageFile = (fileName?: string, fileUrl?: string) => {
+  const target = `${fileName || ''} ${fileUrl || ''}`.toLowerCase();
+  return /\.(png|jpe?g|webp|gif|bmp)(\?|$)/.test(target);
+};
+
 export const EvidenceInspection: React.FC = () => {
   const { id } = useParams();
   const [params] = useSearchParams();
-  const [data,setData] = useState<Evidence | null>(null);
-  const [error,setError] = useState('');
-  const [loading,setLoading] = useState(true);
+  const [data, setData] = useState<Evidence | null>(null);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
   const activeRequestIdRef = useRef(0);
 
   const loadData = useCallback((targetId?: string) => {
@@ -23,7 +35,7 @@ export const EvidenceInspection: React.FC = () => {
     const requestId = ++activeRequestIdRef.current;
     setLoading(true);
     setError('');
-    setData(null); // Xóa dữ liệu cũ khi đổi hồ sơ hoặc bắt đầu tải mới
+    setData(null);
 
     apiClient.getEvidenceById(currentId)
       .then((value) => {
@@ -50,8 +62,223 @@ export const EvidenceInspection: React.FC = () => {
     };
   }, [id, loadData]);
 
-  return <div className="space-y-4"><Link className="text-sm text-blue-700" to={params.get('studentId') ? `/admin/results/${params.get('studentId')}?termId=${params.get('termId') || ''}&tab=evidence` : '/admin/results'}>← Quay lại phiếu</Link><h1 className="text-xl font-bold">Tra cứu minh chứng</h1><p className="text-sm text-slate-600">CTSV xem căn cứ; cán bộ Khoa chịu trách nhiệm thẩm định.</p>{loading && <p role="status">Đang tải hồ sơ…</p>}{error && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}{data && <><section className="rounded-xl border bg-white p-4"><h2 className="font-semibold">{data.declaredActivityName}</h2><p className="my-2 text-sm">{data.student?.studentCode} · {data.student?.fullName}</p><StatusBadge status={data.status}/><p className="mt-3 whitespace-pre-wrap text-sm">{data.description}</p><h3 className="mt-4 text-sm font-semibold">Tệp minh chứng</h3><ul className="mt-2 space-y-2">{data.files?.map(f=>{
-  const isSigned = f.signedUrlAvailable !== false && !f.fileUrl.startsWith('evidence/');
-  return <li key={f.id} className="flex flex-wrap items-center gap-2">{isSigned ? <a className="text-sm text-blue-700 underline" href={f.fileUrl} target="_blank" rel="noreferrer">{f.fileName || 'Mở tệp minh chứng'}</a> : <div className="flex flex-wrap items-center gap-2"><span className="text-sm text-slate-700 font-medium">{f.fileName || 'Tệp minh chứng'}</span><span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs font-semibold text-amber-800">Đã lưu, chưa có liên kết xem</span><button type="button" onClick={() => loadData()} className="text-xs font-semibold text-blue-700 hover:underline">Thử tải lại</button></div>}</li>;
-})}</ul>{!data.files?.length && <p className="text-sm text-slate-500">Chưa có tệp.</p>}</section><section className="rounded-xl border bg-white p-4"><h2 className="font-semibold">Căn cứ xác minh</h2>{data.verificationResults?.map(v=><p key={v.id} className="mt-2 whitespace-pre-wrap text-sm">L{v.verificationLevel} · {v.status} · {v.sourceDescription}</p>)}{!data.verificationResults?.length && <p className="mt-2 text-sm text-slate-500">Chưa có kết quả xác minh.</p>}</section><section className="rounded-xl border bg-white p-4"><h2 className="font-semibold">Đề xuất AI</h2>{data.aiSuggestions?.map(a=><p key={a.id} className="mt-2 text-sm">{a.suggestedScore ?? 'Chưa đề xuất điểm'} · {a.reasoning}</p>)}{!data.aiSuggestions?.length && <p className="mt-2 text-sm text-slate-500">Chưa có đề xuất AI còn hiệu lực.</p>}</section><section className="rounded-xl border bg-white p-4"><h2 className="font-semibold">Lịch sử thẩm định</h2>{data.reviews?.map(r=><p key={r.id} className="mt-2 text-sm">{new Date(r.createdAt).toLocaleString('vi-VN')} · {r.decision} · {r.reason}</p>)}</section></>}</div>;
+  const backTo = params.get('studentId')
+    ? `/admin/results/${params.get('studentId')}?termId=${params.get('termId') || ''}&tab=evidence`
+    : '/admin/results';
+
+  const ocr = data?.ocrResults?.[0];
+  const ai = data?.aiSuggestions?.[0];
+  const previewFile = data?.files?.find(
+    (f) => f.signedUrlAvailable !== false && !f.fileUrl.startsWith('evidence/') && isImageFile(f.fileName ?? undefined, f.fileUrl)
+  );
+  const ocrConfidencePct = ocr?.confidenceScore != null ? Math.round(Number(ocr.confidenceScore) * (Number(ocr.confidenceScore) <= 1 ? 100 : 1)) : null;
+  const aiConfidencePct = ai?.confidenceScore != null ? Math.round(Number(ai.confidenceScore) * (Number(ai.confidenceScore) <= 1 ? 100 : 1)) : null;
+
+  return (
+    <div className="space-y-4 font-sans">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Link className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1D6FC2] hover:underline" to={backTo}>
+          ← Quay lại phiếu
+        </Link>
+        <span className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-[11px] font-medium text-slate-600">
+          CTSV xem căn cứ; cán bộ Khoa chịu trách nhiệm thẩm định.
+        </span>
+      </div>
+      <h1 className="sr-only">Tra cứu minh chứng</h1>
+
+      {loading && (
+        <div role="status" className="rounded-xl border border-slate-200 bg-white p-6 text-center text-xs text-slate-500">
+          Đang tải hồ sơ…
+        </div>
+      )}
+
+      {error && (
+        <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-800 flex items-center justify-between gap-2">
+          <span>{error}</span>
+          <button type="button" onClick={() => loadData()} className="font-semibold underline shrink-0">
+            Thử lại
+          </button>
+        </div>
+      )}
+
+      {data && (
+        <>
+          {/* Header Card */}
+          <div className="rounded-xl border border-slate-200 border-t-[3px] border-t-[#1D6FC2] bg-white p-4 shadow-2xs flex flex-wrap items-start justify-between gap-3">
+            <div className="space-y-1">
+              <h2 className="text-lg sm:text-xl font-bold font-heading text-slate-900">
+                {data.declaredActivityName}
+              </h2>
+              <p className="text-xs text-slate-600">
+                <span className="font-mono font-semibold text-[#1D6FC2]">{data.student?.studentCode}</span>
+                {' · '}
+                <strong className="text-slate-900">{data.student?.fullName}</strong>
+                {data.criterionAssessment?.criterion?.code && (
+                  <>
+                    {' · '}
+                    <span>Tiêu chí {data.criterionAssessment.criterion.code}</span>
+                  </>
+                )}
+              </p>
+            </div>
+            <StatusBadge status={data.status} />
+          </div>
+
+          {/* 2-Column Inspection Workspace */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            {/* Left Column (7 cols): Preview, Files & Description */}
+            <div className="lg:col-span-7 space-y-4">
+              <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs space-y-3">
+                <h3 className="text-sm font-bold font-heading text-slate-900">Tệp minh chứng &amp; Mô tả</h3>
+
+                {previewFile && (
+                  <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
+                    <img
+                      src={previewFile.fileUrl}
+                      alt={previewFile.fileName || 'Ảnh minh chứng'}
+                      className="max-h-[420px] w-full object-contain mx-auto"
+                    />
+                  </div>
+                )}
+
+                <ul className="space-y-2">
+                  {data.files?.map((f) => {
+                    const isSigned = f.signedUrlAvailable !== false && !f.fileUrl.startsWith('evidence/');
+                    return (
+                      <li key={f.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs">
+                        {isSigned ? (
+                          <a className="font-semibold text-[#1D6FC2] hover:underline truncate" href={f.fileUrl} target="_blank" rel="noreferrer">
+                            {f.fileName || 'Mở tệp minh chứng'}
+                          </a>
+                        ) : (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-medium text-slate-700">{f.fileName || 'Tệp minh chứng'}</span>
+                            <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800">
+                              Đã lưu, chưa có liên kết xem
+                            </span>
+                            <button type="button" onClick={() => loadData()} className="text-xs font-semibold text-[#1D6FC2] hover:underline">
+                              Thử tải lại
+                            </button>
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+                {!data.files?.length && <p className="text-xs text-slate-500">Chưa có tệp.</p>}
+
+                {data.description && (
+                  <div className="rounded-lg border border-slate-100 bg-slate-50 p-3 text-xs text-slate-700 whitespace-pre-wrap">
+                    <div className="font-semibold text-slate-900 mb-1">Mô tả của sinh viên</div>
+                    {data.description}
+                  </div>
+                )}
+              </section>
+            </div>
+
+            {/* Right Column (5 cols): AI, OCR, Verification & History */}
+            <div className="lg:col-span-5 space-y-4">
+              {/* 1. OCR Extraction Card */}
+              <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-bold font-heading text-slate-900">Trích xuất OCR</h3>
+                  {ocrConfidencePct !== null && (
+                    <span className="rounded-full bg-blue-50 border border-blue-200 px-2 py-0.5 text-[11px] font-bold text-[#1D6FC2] tabular-nums">
+                      Tin cậy {ocrConfidencePct}%
+                    </span>
+                  )}
+                </div>
+                {ocr ? (
+                  <div className="space-y-2 text-xs">
+                    <div className="grid grid-cols-1 gap-1.5 rounded-lg bg-slate-50 border border-slate-100 p-2.5">
+                      <div><span className="text-slate-500">Tên hoạt động:</span> <strong className="text-slate-900">{ocr.activityNameExtracted || '—'}</strong></div>
+                      <div><span className="text-slate-500">Đơn vị tổ chức:</span> <strong className="text-slate-900">{ocr.organizerExtracted || '—'}</strong></div>
+                      <div><span className="text-slate-500">Ngày ghi nhận:</span> <strong className="text-slate-900">{ocr.dateExtracted ? new Date(ocr.dateExtracted).toLocaleDateString('vi-VN') : '—'}</strong></div>
+                    </div>
+                    {ocr.extractedText && (
+                      <details className="rounded-lg border border-slate-200 bg-slate-50/50 p-2">
+                        <summary className="cursor-pointer font-semibold text-slate-700">Văn bản thô OCR</summary>
+                        <p className="mt-2 whitespace-pre-wrap text-[11px] text-slate-600 max-h-40 overflow-y-auto">{ocr.extractedText}</p>
+                      </details>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-500">Chưa có kết quả trích xuất OCR.</p>
+                )}
+              </section>
+
+              {/* 2. Verification Results */}
+              <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs space-y-2.5">
+                <h3 className="text-sm font-bold font-heading text-slate-900">Căn cứ xác minh</h3>
+                {data.verificationResults?.length ? (
+                  <div className="space-y-2">
+                    {data.verificationResults.map((v) => {
+                      const badge = verifLabel(v.status);
+                      return (
+                        <div key={v.id} className="rounded-lg border border-slate-200 bg-slate-50/70 p-2.5 text-xs space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-bold text-slate-800">Mức L{v.verificationLevel}</span>
+                            <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${badge.cls}`}>{badge.text}</span>
+                          </div>
+                          <p className="whitespace-pre-wrap text-slate-600">{v.sourceDescription}</p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-500">Chưa có kết quả xác minh.</p>
+                )}
+              </section>
+
+              {/* 3. AI Suggestion */}
+              <section className="rounded-xl border border-purple-200/80 bg-purple-50/20 p-4 shadow-2xs space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-bold font-heading text-slate-900">Đề xuất AI</h3>
+                  {aiConfidencePct !== null && (
+                    <span className="rounded-full bg-purple-100 border border-purple-200 px-2 py-0.5 text-[11px] font-bold text-purple-800 tabular-nums">
+                      Độ tin cậy {aiConfidencePct}%
+                    </span>
+                  )}
+                </div>
+                {data.aiSuggestions?.length ? (
+                  <div className="space-y-2">
+                    {data.aiSuggestions.map((a) => (
+                      <div key={a.id} className="rounded-lg border border-purple-100 bg-white p-3 text-xs space-y-1">
+                        <div className="font-bold text-purple-900">
+                          {a.suggestedScore != null ? `Điểm gợi ý: ${a.suggestedScore} đ` : 'Chưa đề xuất điểm'}
+                        </div>
+                        {a.reasoning && <p className="text-slate-600 whitespace-pre-wrap">{a.reasoning}</p>}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-500">Chưa có đề xuất AI còn hiệu lực.</p>
+                )}
+              </section>
+
+              {/* 4. Review History */}
+              <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs space-y-2.5">
+                <h3 className="text-sm font-bold font-heading text-slate-900">Lịch sử thẩm định</h3>
+                {data.reviews?.length ? (
+                  <div className="space-y-2">
+                    {data.reviews.map((r) => (
+                      <div key={r.id} className="rounded-lg border border-slate-100 bg-slate-50 p-2.5 text-xs space-y-0.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <strong className="text-slate-900">{r.decision}</strong>
+                          <span className="text-[11px] text-slate-500">{new Date(r.createdAt).toLocaleString('vi-VN')}</span>
+                        </div>
+                        {r.reason && <p className="text-slate-600">{r.reason}</p>}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-500">Chưa có lịch sử thẩm định.</p>
+                )}
+              </section>
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
 };

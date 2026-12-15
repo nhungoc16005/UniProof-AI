@@ -56,42 +56,51 @@ export const SystemHealth: React.FC = () => {
   );
 
   return (
-    <div className="space-y-6 pb-12">
-      <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900">Theo dõi hệ thống</h1>
-          <p className="mt-1 text-sm text-slate-500">Trạng thái được lấy từ API kiểm tra sức khỏe của Backend.</p>
-        </div>
-        <button onClick={loadHealth} disabled={isRefreshing} className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold disabled:opacity-50">
-          <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} /> Làm mới
+    <div className="space-y-4 pb-10">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-slate-500">Trạng thái được lấy trực tiếp từ API kiểm tra sức khỏe của Backend.</p>
+        <button onClick={loadHealth} disabled={isRefreshing} className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+          <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} /> Làm mới
         </button>
-      </header>
+      </div>
 
-      {loadError && <div role="alert" className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-sm text-rose-800">{loadError}</div>}
+      {loadError && <div role="alert" className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800">{loadError}</div>}
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <article className="bg-white border border-slate-200 rounded-xl p-5">
-          <Database className="w-5 h-5 text-blue-700" />
-          <p className="mt-3 text-xs text-slate-500">Cơ sở dữ liệu</p>
-          <div className="mt-2"><Status value={healthData?.database} /></div>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <article className="bg-white border border-slate-200 border-t-[3px] border-t-[#1D6FC2] rounded-xl p-4 shadow-2xs">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold uppercase tracking-wide text-slate-600">Cơ sở dữ liệu</span>
+            <div className="h-7 w-7 rounded-lg bg-blue-50 text-[#1D6FC2] border border-blue-100 flex items-center justify-center">
+              <Database className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="mt-3"><Status value={healthData?.database} /></div>
         </article>
-        <article className="bg-white border border-slate-200 rounded-xl p-5">
-          <Server className="w-5 h-5 text-indigo-700" />
-          <p className="mt-3 text-xs text-slate-500">Backend API</p>
-          <div className="mt-2"><Status value={healthData?.status} /></div>
+        <article className="bg-white border border-slate-200 border-t-[3px] border-t-indigo-500 rounded-xl p-4 shadow-2xs">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold uppercase tracking-wide text-slate-600">Backend API</span>
+            <div className="h-7 w-7 rounded-lg bg-indigo-50 text-indigo-600 border border-indigo-100 flex items-center justify-center">
+              <Server className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="mt-3"><Status value={healthData?.status} /></div>
         </article>
-        <article className="bg-white border border-slate-200 rounded-xl p-5">
-          <Cpu className="w-5 h-5 text-slate-700" />
-          <p className="mt-3 text-xs text-slate-500">Dịch vụ AI</p>
-          <div className="mt-2"><Status value={healthData?.aiService} /></div>
+        <article className="bg-white border border-slate-200 border-t-[3px] border-t-emerald-500 rounded-xl p-4 shadow-2xs">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold uppercase tracking-wide text-slate-600">Dịch vụ AI</span>
+            <div className="h-7 w-7 rounded-lg bg-emerald-50 text-emerald-600 border border-emerald-100 flex items-center justify-center">
+              <Cpu className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="mt-3"><Status value={healthData?.aiService} /></div>
         </article>
       </div>
 
-      <section className="bg-white border border-slate-200 rounded-xl p-5">
-        <div className="flex items-center gap-2 font-semibold text-slate-900"><Activity className="w-4 h-4" /> Thông tin lần kiểm tra gần nhất</div>
-        <dl className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
-          <div><dt className="text-slate-500">Thời điểm</dt><dd className="mt-1 font-medium">{checkedAt}</dd></div>
-          <div><dt className="text-slate-500">Thời gian hoạt động</dt><dd className="mt-1 font-medium">{uptimeMinutes == null ? 'Chưa có dữ liệu' : `${uptimeMinutes} phút`}</dd></div>
+      <section className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs">
+        <div className="flex items-center gap-2 text-sm font-bold text-slate-900"><Activity className="w-4 h-4 text-[#1D6FC2]" /> Thông tin lần kiểm tra gần nhất</div>
+        <dl className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+          <div className="rounded-lg bg-slate-50 border border-slate-100 p-3"><dt className="text-slate-500">Thời điểm</dt><dd className="mt-1 font-bold text-slate-900">{checkedAt}</dd></div>
+          <div className="rounded-lg bg-slate-50 border border-slate-100 p-3"><dt className="text-slate-500">Thời gian hoạt động</dt><dd className="mt-1 font-bold text-slate-900">{uptimeMinutes == null ? 'Chưa có dữ liệu' : `${uptimeMinutes} phút`}</dd></div>
         </dl>
       </section>
     </div>

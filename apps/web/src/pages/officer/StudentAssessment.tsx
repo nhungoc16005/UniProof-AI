@@ -97,6 +97,8 @@ export const CriterionCard: React.FC<CardProps> = ({ studentId, termId, criterio
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const [showReopenModal, setShowReopenModal] = useState(false);
+  const [reopenReason, setReopenReason] = useState('');
 
   useEffect(() => {
     const initial: Record<string, string> = {};
@@ -166,9 +168,9 @@ export const CriterionCard: React.FC<CardProps> = ({ studentId, termId, criterio
           )}
         </div>
         <div className="shrink-0 sm:text-right">
-          {canReopen&&assessment?.status==='FINALIZED'&&assessment.updatedAt&&<button className="rounded-lg border border-amber-500 px-3 py-2 font-semibold text-amber-900" disabled={busy} onClick={()=>{
-            const reason=window.prompt('Mở lại mục '+criterion.code+' sẽ xóa điểm chính thức của riêng mục này. Ghi lý do để tiếp tục.')?.trim()
-            if(reason)void action(()=>apiClient.reopenCriterion(studentId,termId,criterion.id,reason,assessment.updatedAt!),'Đã mở lại mục. Cần xác minh và chốt lại.')
+          {canReopen&&assessment?.status==='FINALIZED'&&assessment.updatedAt&&<button className="rounded-lg border border-amber-500 px-3 py-2 font-semibold text-amber-900 hover:bg-amber-50 transition-colors" disabled={busy} onClick={()=>{
+            setReopenReason('');
+            setShowReopenModal(true);
           }}>Mở lại mục</button>}
           {assessment?.status === 'FINALIZED' ? (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800 border border-emerald-200">
@@ -527,6 +529,71 @@ export const CriterionCard: React.FC<CardProps> = ({ studentId, termId, criterio
           <span>{message}</span>
         </div>
       )}
+
+      {showReopenModal && assessment?.updatedAt && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+          <div role="dialog" aria-modal="true" aria-labelledby={`reopen-title-${criterion.id}`} className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl space-y-4">
+            <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-3">
+              <div>
+                <h3 id={`reopen-title-${criterion.id}`} className="font-heading font-bold text-base text-slate-900">
+                  Mở lại mục {criterion.code}
+                </h3>
+                <p className="mt-1 text-xs text-slate-600">
+                  Mở lại mục {criterion.code} sẽ xóa điểm chính thức của riêng mục này. Vui lòng nhập lý do để tiếp tục.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setShowReopenModal(false)}
+                className="text-slate-400 hover:text-slate-600 p-1"
+                aria-label="Đóng"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                Lý do mở lại <span className="text-rose-600">*</span>
+              </label>
+              <textarea
+                autoFocus
+                rows={3}
+                value={reopenReason}
+                onChange={(e) => setReopenReason(e.target.value)}
+                placeholder="Nhập lý do mở lại mục..."
+                className="w-full rounded-lg border border-slate-200 bg-slate-50/50 px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:bg-white focus:border-amber-500 focus:ring-1 focus:ring-amber-500 focus:outline-none"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 text-xs">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setShowReopenModal(false)}
+                className="px-3.5 py-2 rounded-lg border border-slate-200 font-semibold text-slate-600 hover:bg-slate-50"
+              >
+                Hủy bỏ
+              </button>
+              <button
+                type="button"
+                disabled={busy || !reopenReason.trim()}
+                onClick={() => {
+                  const trimmed = reopenReason.trim();
+                  if (!trimmed || !assessment.updatedAt) return;
+                  setShowReopenModal(false);
+                  void action(
+                    () => apiClient.reopenCriterion(studentId, termId, criterion.id, trimmed, assessment.updatedAt!),
+                    'Đã mở lại mục. Cần xác minh và chốt lại.'
+                  );
+                }}
+                className="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 font-bold text-white transition disabled:opacity-40"
+              >
+                Xác nhận mở lại
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </article>
   );
 };
@@ -544,6 +611,8 @@ export const StudentAssessment: React.FC = () => {
   const [error, setError] = useState('');
   const [returnReason, setReturnReason] = useState('');
   const [busy, setBusy] = useState(false);
+  const [showSendModal, setShowSendModal] = useState(false);
+  const [ctsvFeedback, setCtsvFeedback] = useState('');
   const [opened, setOpened] = useState<string | null>(null);
   const [relatedAppeals, setRelatedAppeals] = useState<Array<{ id: string; content: string; status: string; page: number }>>([]);
   const [appealLoad, setAppealLoad] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -649,6 +718,7 @@ export const StudentAssessment: React.FC = () => {
   useEffect(() => {
     setOpened(params.get('criterionId')); setStudent(null); setHistory([]); setPayload(null);
     setShowFinalizeModal(false); setPreviewFinalize(null); setReturnReason('');
+    setShowSendModal(false); setCtsvFeedback('');
     if (studentId && termId) void load();
   }, [studentId, termId]);
 
@@ -756,16 +826,16 @@ export const StudentAssessment: React.FC = () => {
       </div>
 
       {/* Executive Student Score Banner */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-        <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
+      <div className="rounded-xl border border-slate-200 border-t-[3px] border-t-[#1D6FC2] bg-white p-4 shadow-2xs">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           {/* Left: Student Identity Details */}
-          <div className="flex items-start gap-4">
-            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-blue-50 text-[#1D6FC2] border border-blue-100 font-heading text-xl font-bold shadow-2xs">
-              {student?.fullName ? student.fullName.split(' ').slice(-1)[0][0] : <UserIcon className="h-6 w-6" />}
+          <div className="flex items-start gap-3.5">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-[#1D6FC2] border border-blue-100 font-heading text-lg font-bold shadow-2xs">
+              {student?.fullName ? student.fullName.split(' ').slice(-1)[0][0] : <UserIcon className="h-5 w-5" />}
             </div>
-            <div className="space-y-1.5">
+            <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="font-heading text-xl font-bold text-slate-900 tracking-tight">
+                <h1 className="font-heading text-lg sm:text-xl font-bold text-slate-900 tracking-tight">
                   {student?.fullName || 'Đang tải thông tin sinh viên...'}
                 </h1>
                 {student?.studentCode && (
@@ -777,7 +847,7 @@ export const StudentAssessment: React.FC = () => {
               <div className="flex flex-wrap items-center gap-y-1 gap-x-3 text-xs text-slate-600">
                 <div className="flex items-center gap-1">
                   <GraduationCap className="h-3.5 w-3.5 text-slate-400" />
-                  <span>Lớp: <strong className="font-semibold text-slate-800">{student?.class?.code || '—'}</strong></span>
+                  <span>Lớp: <strong className="font-semibold text-slate-800">{student?.class?.name || student?.class?.code || '—'}</strong></span>
                 </div>
                 <span className="text-slate-300">·</span>
                 <div className="flex items-center gap-1">
@@ -893,11 +963,11 @@ export const StudentAssessment: React.FC = () => {
       )}
 
       {payload?.permissions?.reviewWindow && (
-        <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+        <div className="rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs font-medium text-amber-900">
           Hạn chấm · {new Date(payload.permissions.reviewWindow.deadline).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})}
           {' '}{payload.permissions.reviewWindow.finalizeReason || payload.permissions.reviewWindow.reopened}
           {' · Hạn nộp '}{new Date(payload.permissions.reviewWindow.submissionDeadline).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})}
-        </p>
+        </div>
       )}
       {payload?.permissions?.sendBlockers?.length && !isReadOnly ? (
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900 flex items-start gap-2.5">
@@ -965,13 +1035,8 @@ export const StudentAssessment: React.FC = () => {
             <button
               disabled={busy || !payload?.permissions?.canSend}
               onClick={() => {
-                const feedback = payload?.permissions?.requiresFeedback
-                  ? window.prompt('Phản hồi bắt buộc cho CTSV · ' + payload.handoff?.returnReason)?.trim() : undefined;
-                if (payload?.permissions?.requiresFeedback && !feedback) return;
-                const revision = payload?.handoff?.revision;
-                if (revision != null && window.confirm('Gửi phiên bản ' + (revision + 1) + ' đến CTSV và khóa sửa phiếu?')) {
-                  void act(() => apiClient.sendFacultyResults(termId, [studentId], [{ studentId, revision, feedback }]));
-                }
+                setCtsvFeedback('');
+                setShowSendModal(true);
               }}
               className="inline-flex items-center gap-1.5 rounded-lg bg-[#1D6FC2] px-4 py-2 text-xs font-semibold text-white hover:bg-[#175A9E] disabled:opacity-40 disabled:pointer-events-none transition-colors shadow-xs"
             >
@@ -1499,6 +1564,83 @@ export const StudentAssessment: React.FC = () => {
                 className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 font-bold text-white transition disabled:opacity-40"
               >
                 {isFinalizing ? 'Đang chốt phiếu...' : 'Xác nhận Chốt phiếu'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showSendModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+          <div role="dialog" aria-modal="true" aria-labelledby="send-ctsv-title" className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl space-y-4">
+            <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-3">
+              <div>
+                <h3 id="send-ctsv-title" className="font-heading font-bold text-base text-slate-900">
+                  Gửi kết quả đến CTSV
+                </h3>
+                <p className="mt-1 text-xs text-slate-600">
+                  Gửi phiên bản {(payload?.handoff?.revision ?? 0) + 1} đến CTSV và khóa sửa phiếu?
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setShowSendModal(false)}
+                className="text-slate-400 hover:text-slate-600 p-1"
+                aria-label="Đóng"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            {payload?.permissions?.requiresFeedback && (
+              <div className="space-y-2">
+                {payload.handoff?.returnReason && (
+                  <div className="rounded-lg bg-amber-50 border border-amber-200 p-2.5 text-xs text-amber-900">
+                    <span className="font-semibold">Lý do CTSV trả lại:</span> {payload.handoff.returnReason}
+                  </div>
+                )}
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Phản hồi bắt buộc cho CTSV <span className="text-rose-600">*</span>
+                  </label>
+                  <textarea
+                    autoFocus
+                    rows={3}
+                    value={ctsvFeedback}
+                    onChange={(e) => setCtsvFeedback(e.target.value)}
+                    placeholder="Nhập phản hồi giải trình gửi CTSV..."
+                    className="w-full rounded-lg border border-slate-200 bg-slate-50/50 px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:bg-white focus:border-[#1D6FC2] focus:ring-1 focus:ring-[#1D6FC2] focus:outline-none"
+                  />
+                </div>
+              </div>
+            )}
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 text-xs">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setShowSendModal(false)}
+                className="px-3.5 py-2 rounded-lg border border-slate-200 font-semibold text-slate-600 hover:bg-slate-50"
+              >
+                Hủy bỏ
+              </button>
+              <button
+                type="button"
+                disabled={
+                  busy ||
+                  payload?.handoff?.revision == null ||
+                  (Boolean(payload?.permissions?.requiresFeedback) && !ctsvFeedback.trim())
+                }
+                onClick={() => {
+                  const revision = payload?.handoff?.revision;
+                  if (revision == null) return;
+                  const feedback = payload?.permissions?.requiresFeedback ? ctsvFeedback.trim() : undefined;
+                  if (payload?.permissions?.requiresFeedback && !feedback) return;
+                  setShowSendModal(false);
+                  void act(() => apiClient.sendFacultyResults(termId, [studentId], [{ studentId, revision, feedback }]));
+                }}
+                className="px-4 py-2 rounded-lg bg-[#1D6FC2] hover:bg-[#175A9E] font-bold text-white transition disabled:opacity-40"
+              >
+                Xác nhận gửi
               </button>
             </div>
           </div>

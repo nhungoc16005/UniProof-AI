@@ -19,8 +19,16 @@ type Issue = {
   };
 };
 
-export const ProfileDataIssues: React.FC = () => {
+export const ProfileDataIssues: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const [params, setParams] = useSearchParams();
+  const updateQuery = (nextStatus: string, nextPage: string) => {
+    setParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set('status', nextStatus);
+      next.set('page', nextPage);
+      return next;
+    });
+  };
   const status = params.get('status') || 'OPEN';
   const page = Math.max(1, Number(params.get('page')) || 1);
   const [data, setData] = useState<{ items: Issue[]; total: number; pageSize: number }>({
@@ -83,16 +91,20 @@ export const ProfileDataIssues: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Yêu cầu cập nhật dữ liệu" />
-      <Link to="/admin/users" className="inline-flex items-center gap-1 text-sm font-semibold text-blue-700">
-        <ChevronLeft className="h-4 w-4" />
-        Tài khoản & đơn vị
-      </Link>
+      {!embedded && (
+        <>
+          <PageHeader title="Yêu cầu cập nhật dữ liệu" />
+          <Link to="/admin/users" className="inline-flex items-center gap-1 text-sm font-semibold text-blue-700">
+            <ChevronLeft className="h-4 w-4" />
+            Tài khoản & đơn vị
+          </Link>
+        </>
+      )}
       <div className="flex gap-2">
         {['OPEN', 'RESOLVED', 'REJECTED'].map((value) => (
           <button
             key={value}
-            onClick={() => setParams({ status: value, page: '1' })}
+            onClick={() => updateQuery(value, '1')}
             className={`rounded-lg px-3 py-2 text-sm font-semibold transition ${
               status === value ? 'bg-blue-700 text-white shadow-sm' : 'border bg-white text-slate-700 hover:bg-slate-50'
             }`}
@@ -189,7 +201,7 @@ export const ProfileDataIssues: React.FC = () => {
                 <button
                   type="button"
                   disabled={page <= 1}
-                  onClick={() => setParams({ status, page: String(page - 1) })}
+                  onClick={() => updateQuery(status, String(page - 1))}
                   className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed font-medium transition"
                 >
                   <ChevronLeft className="w-4 h-4" />
@@ -201,7 +213,7 @@ export const ProfileDataIssues: React.FC = () => {
                 <button
                   type="button"
                   disabled={page >= totalPages}
-                  onClick={() => setParams({ status, page: String(page + 1) })}
+                  onClick={() => updateQuery(status, String(page + 1))}
                   className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed font-medium transition"
                 >
                   Trang sau

@@ -40,10 +40,8 @@ import { AdminDashboard } from './pages/admin/Dashboard';
 import { UserManagement } from './pages/admin/UserManagement';
 import { TermsMasterData } from './pages/admin/TermsMasterData';
 import { CriteriaManager } from './pages/admin/CriteriaManager';
-import { KnowledgeBase } from './pages/admin/KnowledgeBase';
 import { EvidenceInspection } from './components/EvidenceInspection';
 import { ResultsReception } from './pages/admin/ResultsReception';
-import { ResultReports } from './components/ResultReports';
 import { Monitoring } from './pages/admin/Monitoring';
 import { ProfileDataIssues } from './pages/admin/ProfileDataIssues';
 
@@ -163,13 +161,13 @@ export const AppRoutes: React.FC = () => {
           <Route path="appeals" element={<AppealMonitor />} />
           <Route path="results" element={<ResultsReception />} />
           <Route path="evidence/:id" element={<EvidenceInspection />} />
-          <Route path="reports" element={<ResultReports admin />} />
-          <Route path="historical-results" element={<Navigate to="/admin/reports" replace />} />
+          <Route path="reports" element={<Navigate to="/admin/results" replace />} />
+          <Route path="historical-results" element={<Navigate to="/admin/results" replace />} />
           <Route path="results/:studentId" element={<StudentAssessment />} />
           <Route path="terms" element={<TermsMasterData />} />
           <Route path="criteria" element={<CriteriaManager />} />
           <Route path="rules" element={<Navigate to="/admin/criteria" replace />} />
-          <Route path="knowledge-base" element={<KnowledgeBase />} />
+          <Route path="knowledge-base" element={<Navigate to="/admin/criteria" replace />} />
           <Route path="ai-center" element={<Navigate to="/admin" replace />} />
           <Route path="ai-config" element={<Navigate to="/admin" replace />} />
           <Route path="ground-truth" element={<Navigate to="/admin" replace />} />

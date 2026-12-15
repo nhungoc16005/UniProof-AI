@@ -4,7 +4,6 @@ import { useAuth } from '../context/AuthContext';
 import { apiClient } from '../lib/apiClient';
 import {
   PageHeader,
-  SectionHeader,
   StatCard,
   StatusBreakdown,
   FilterBar,
@@ -15,7 +14,8 @@ import {
   EvaluationData,
   EvaluationRow,
   errorMessage,
-  saveEvaluationExcel, evaluationStatus,
+  saveEvaluationExcel,
+  evaluationStatus,
 } from './EvaluationBoard';
 import {
   Download,
@@ -27,6 +27,8 @@ import {
   FileSpreadsheet,
   RefreshCw,
   TrendingUp,
+  Layers,
+  Eye,
 } from 'lucide-react';
 import { MultiTermTrendsPanel } from './MultiTermTrendsPanel';
 
@@ -40,9 +42,11 @@ type Report = EvaluationData & {
   classProgress: {
     id: string;
     code: string;
+    name?: string;
     total: number;
     completed: number;
     pending: number;
+    excluded?: number;
     average: number | null;
   }[];
 };
@@ -59,6 +63,9 @@ export const ResultReports: React.FC<{ admin?: boolean }> = ({ admin = false }) 
   const [refresh, setRefresh] = useState(0);
   const [reportView, setReportView] = useState<'term' | 'multi-term'>(
     params.get('view') === 'multi-term' ? 'multi-term' : 'term',
+  );
+  const [tableTab, setTableTab] = useState<'faculties' | 'classes' | 'students'>(
+    admin ? 'faculties' : 'classes',
   );
 
   const facultyId = params.get('facultyId') || '';
@@ -107,6 +114,7 @@ export const ResultReports: React.FC<{ admin?: boolean }> = ({ admin = false }) 
       const next = new URLSearchParams(current);
       if (value) next.set(key, value);
       else next.delete(key);
+      if (key === 'facultyId') next.delete('classId');
       if (key !== 'page') next.delete('page');
       next.set('termId', termId);
       return next;
@@ -119,6 +127,7 @@ export const ResultReports: React.FC<{ admin?: boolean }> = ({ admin = false }) 
       next.set('termId', termId);
       return next;
     });
+    setTableTab(admin ? 'faculties' : 'classes');
   };
 
   const exportRows = async () => {
@@ -139,7 +148,12 @@ export const ResultReports: React.FC<{ admin?: boolean }> = ({ admin = false }) 
   const groups = data?.classProgress || [];
   const facultyGroups = data?.facultyProgress || [];
 
-  // Distribution horizontal items
+  const effectiveTableTab = useMemo(() => {
+    if (query.trim() || classId) return 'students';
+    if (tableTab === 'faculties' && (!admin || facultyId)) return 'classes';
+    return tableTab;
+  }, [tableTab, query, classId, admin, facultyId]);
+
   const distributionItems = useMemo(() => {
     const dist = data?.distribution || {};
     return [
@@ -151,7 +165,6 @@ export const ResultReports: React.FC<{ admin?: boolean }> = ({ admin = false }) 
     ];
   }, [data]);
 
-  // Cột bảng tổng hợp theo lớp
   const classSummaryColumns = useMemo(
     () => [
       {
@@ -160,31 +173,34 @@ export const ResultReports: React.FC<{ admin?: boolean }> = ({ admin = false }) 
         render: (row: any) => (
           <button
             type="button"
-            onClick={() => setFilter('classId', row.id)}
+            onClick={() => {
+              setFilter('classId', row.id);
+              setTableTab('students');
+            }}
             className="font-bold text-[#1D6FC2] hover:text-[#175A9E] hover:underline text-left"
           >
-            {row.code}
+            {row.name || row.code}
           </button>
         ),
       },
       {
         key: 'total',
         header: 'Sĩ số kỳ',
-        render: (row: any) => <span>{row.total}</span>,
+        render: (row: any) => <span className="tabular-nums">{row.total}</span>,
       },
       {
         key: 'completed',
         header: 'Đã có kết quả',
         render: (row: any) => (
-          <span className="font-semibold text-[#10B981]">{row.completed}</span>
+          <span className="font-semibold text-[#10B981] tabular-nums">{row.completed}</span>
         ),
       },
-      { key: 'excluded', header: 'Không nộp / loại trừ', render: (row: any) => row.excluded },
+      { key: 'excluded', header: 'Không nộp / loại trừ', render: (row: any) => <span className="tabular-nums">{row.excluded ?? 0}</span> },
       {
         key: 'pending',
         header: 'Chưa có kết quả',
         render: (row: any) => (
-          <span className={row.pending > 0 ? 'text-[#F59E0B] font-semibold' : 'text-[#6B6B6B]'}>
+          <span className={`tabular-nums ${row.pending > 0 ? 'text-[#F59E0B] font-semibold' : 'text-[#6B6B6B]'}`}>
             {row.pending}
           </span>
         ),
@@ -193,16 +209,16 @@ export const ResultReports: React.FC<{ admin?: boolean }> = ({ admin = false }) 
         key: 'rate',
         header: 'Tỷ lệ hoàn thành',
         render: (row: any) => {
-          const pct = row.total > 0 ? Math.round(((row.completed + row.excluded) / row.total) * 100) : 0;
+          const pct = row.total > 0 ? Math.round(((row.completed + (row.excluded ?? 0)) / row.total) * 100) : 0;
           return (
             <div className="flex items-center gap-2">
-              <div className="w-16 h-1.5 rounded-full bg-[#F4F4F6] overflow-hidden">
+              <div className="w-20 h-1.5 rounded-full bg-[#E2E8F0] overflow-hidden">
                 <div
                   style={{ width: `${pct}%` }}
                   className={`h-full ${pct === 100 ? 'bg-[#10B981]' : 'bg-[#1D6FC2]'}`}
                 />
               </div>
-              <span className="text-xs text-[#6B6B6B]">{pct}%</span>
+              <span className="text-xs text-[#6B6B6B] tabular-nums">{pct}%</span>
             </div>
           );
         },
@@ -212,7 +228,7 @@ export const ResultReports: React.FC<{ admin?: boolean }> = ({ admin = false }) 
         header: 'Điểm TB',
         align: 'right' as const,
         render: (row: any) => (
-          <span className="font-bold text-[#0A0A0A]">
+          <span className="font-bold text-[#0A0A0A] tabular-nums">
             {row.average !== null && row.average !== undefined ? row.average : '—'}
           </span>
         ),
@@ -221,7 +237,6 @@ export const ResultReports: React.FC<{ admin?: boolean }> = ({ admin = false }) 
     []
   );
 
-  // Cột bảng tổng hợp theo Khoa (cho Admin)
   const facultySummaryColumns = useMemo(
     () => [
       {
@@ -230,7 +245,10 @@ export const ResultReports: React.FC<{ admin?: boolean }> = ({ admin = false }) 
         render: (row: any) => (
           <button
             type="button"
-            onClick={() => setFilter('facultyId', row.id)}
+            onClick={() => {
+              setFilter('facultyId', row.id);
+              setTableTab('classes');
+            }}
             className="font-bold text-[#1D6FC2] hover:text-[#175A9E] hover:underline text-left"
           >
             {row.name}
@@ -240,29 +258,29 @@ export const ResultReports: React.FC<{ admin?: boolean }> = ({ admin = false }) 
       {
         key: 'total',
         header: 'Sĩ số',
-        render: (row: any) => <span>{row.total}</span>,
+        render: (row: any) => <span className="tabular-nums">{row.total}</span>,
       },
       {
         key: 'sent',
-        header: 'Đã gửi CTSV',
+        header: 'Khoa đã gửi',
         render: (row: any) => (
-          <span className="font-semibold text-[#1D6FC2]">{row.sent}</span>
+          <span className="font-semibold text-[#1D6FC2] tabular-nums">{row.sent}</span>
         ),
       },
       {
         key: 'published',
         header: 'Đã công bố',
         render: (row: any) => (
-          <span className="font-semibold text-[#10B981]">{row.published}</span>
+          <span className="font-semibold text-[#10B981] tabular-nums">{row.published}</span>
         ),
       },
-      { key: 'excluded', header: 'Không nộp / loại trừ', render: (row: any) => row.excluded },
+      { key: 'excluded', header: 'Không nộp / loại trừ', render: (row: any) => <span className="tabular-nums">{row.excluded ?? 0}</span> },
       {
         key: 'appeals',
         header: 'Phúc khảo',
         align: 'right' as const,
         render: (row: any) => (
-          <span className={row.pendingAppeals > 0 ? 'text-[#D97706] font-semibold' : 'text-[#6B6B6B]'}>
+          <span className={`tabular-nums ${row.pendingAppeals > 0 ? 'text-[#D97706] font-semibold' : 'text-[#6B6B6B]'}`}>
             {row.pendingAppeals}
           </span>
         ),
@@ -272,319 +290,369 @@ export const ResultReports: React.FC<{ admin?: boolean }> = ({ admin = false }) 
   );
 
   return (
-    <div className="space-y-6 pb-12 font-sans">
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
-        <button
-          type="button"
-          onClick={() => setReportView('term')}
-          className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
-            reportView === 'term'
-              ? 'bg-[#1D6FC2] text-white shadow-xs'
-              : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-          }`}
-        >
-          <FileSpreadsheet className="h-3.5 w-3.5" />
-          Chi tiết theo kỳ đang chọn
-        </button>
-        <button
-          type="button"
-          onClick={() => setReportView('multi-term')}
-          className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
-            reportView === 'multi-term'
-              ? 'bg-[#1D6FC2] text-white shadow-xs'
-              : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-          }`}
-        >
-          <TrendingUp className="h-3.5 w-3.5" />
-          Tổng hợp xu hướng đa kỳ
-        </button>
-      </div>
-
-      {reportView === 'multi-term' ? (
-        <MultiTermTrendsPanel admin={admin} />
-      ) : (
-        <>
+    <div className="space-y-4 pb-10 font-sans">
       <PageHeader
         title={admin ? 'Báo cáo điểm rèn luyện toàn trường' : 'Báo cáo điểm rèn luyện Khoa'}
         badge={
           data?.term && (
-            <span className="px-2.5 py-1 rounded-[6px] text-xs font-semibold bg-[#F0F6FC] text-[#1D6FC2] border border-[#C2DBF2]">
+            <span className="px-2.5 py-0.5 rounded-md text-xs font-semibold bg-[#F0F6FC] text-[#1D6FC2] border border-[#C2DBF2]">
               {data.term.name}
             </span>
           )
         }
         meta={
-          data && (
+          reportView === 'term' && data ? (
             <span>
               Cập nhật: {new Date(data.updatedAt).toLocaleString('vi-VN')} · Nguồn:{' '}
               {data.source === 'LEGACY_RUBRIC' ? 'Rubric kỳ lịch sử' : 'Kết quả công bố chính thức'}
             </span>
-          )
+          ) : undefined
         }
         action={
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setRefresh((n) => n + 1)}
-              disabled={loading}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#0A0A0A] bg-[#FFFFFF] hover:bg-[#FAFAFA] border border-[#E8E8EC] rounded-[6px] transition-colors"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-              Làm mới
-            </button>
-            <button
-              disabled={loading || exporting || !data?.total}
-              onClick={exportRows}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#1D6FC2] hover:bg-[#175A9E] rounded-[6px] btn-primary-lift disabled:opacity-40"
-            >
-              <Download className="w-3.5 h-3.5" />
-              {exporting ? 'Đang xuất…' : 'Xuất Excel kết quả'}
-            </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+              <button
+                type="button"
+                onClick={() => setReportView('term')}
+                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold transition ${
+                  reportView === 'term'
+                    ? 'bg-white text-[#1D6FC2] shadow-2xs border border-slate-200'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <FileSpreadsheet className="h-3.5 w-3.5" />
+                Theo kỳ
+              </button>
+              <button
+                type="button"
+                onClick={() => setReportView('multi-term')}
+                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold transition ${
+                  reportView === 'multi-term'
+                    ? 'bg-white text-[#1D6FC2] shadow-2xs border border-slate-200'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <TrendingUp className="h-3.5 w-3.5" />
+                Xu hướng đa kỳ
+              </button>
+            </div>
+            {reportView === 'term' && (
+              <>
+                <button
+                  onClick={() => setRefresh((n) => n + 1)}
+                  disabled={loading}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#0A0A0A] bg-white hover:bg-slate-50 border border-slate-200 rounded-lg transition-colors"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+                  Làm mới
+                </button>
+                <button
+                  disabled={loading || exporting || !data?.total}
+                  onClick={exportRows}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#1D6FC2] hover:bg-[#175A9E] rounded-lg btn-primary-lift disabled:opacity-40"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  {exporting ? 'Đang xuất…' : 'Xuất Excel'}
+                </button>
+              </>
+            )}
           </div>
         }
       />
 
-      {exportNotice && (
-        <div
-          role="status"
-          className="p-3 rounded-[8px] bg-[#ECFDF5] border border-[#A7F3D0] text-xs text-[#065F46] font-medium"
-        >
-          {exportNotice}
-        </div>
-      )}
-
-      {/* FILTER BAR */}
-      <FilterBar
-        searchQuery={query}
-        onSearchChange={(q) => setFilter('q', q)}
-        searchPlaceholder="Tìm theo MSSV hoặc họ tên sinh viên..."
-        searchAriaLabel="Tìm sinh viên"
-        hasActiveFilters={hasFilters}
-        onClearFilters={clearFilters}
-        selects={[
-          ...(admin
-            ? [
-                {
-                  key: 'facultyId',
-                  label: 'Tất cả Khoa',
-                  value: facultyId,
-                  options: options.faculties.map((f) => ({ value: f.id, label: f.name })),
-                  onChange: (val: string) => setFilter('facultyId', val),
-                  ariaLabel: 'Khoa',
-                },
-              ]
-            : []),
-          {
-            key: 'classId',
-            label: 'Tất cả lớp',
-            value: classId,
-            options: options.classes.map((c) => ({ value: c.id, label: c.code })),
-            onChange: (val: string) => setFilter('classId', val),
-            ariaLabel: 'Lớp',
-          },
-        ]}
-      />
-
-      <DataState
-        loading={loading}
-        loadingMessage="Đang tổng hợp báo cáo điểm rèn luyện…"
-        error={loadError}
-        onRetry={() => setRefresh((n) => n + 1)}
-        isEmpty={!termId}
-        emptyTitle="Chưa có kỳ đánh giá"
-        emptyDescription="Vui lòng chọn kỳ đánh giá để xem báo cáo thống kê."
-      >
-        {data && (
-          <div className="space-y-6">
-            {/* 1. GRID 4 STAT CARDS */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-              <StatCard
-                label="Sinh viên trong danh sách"
-                value={data.total}
-                subtitle={`Không nộp / loại trừ: ${data.excludedStudents}`}
-                icon={Users}
-              />
-              <StatCard
-                label="Đã công bố kết quả"
-                value={data.totalEvaluated}
-                subtitle="Có điểm chính thức"
-                icon={Award}
-                highlight
-              />
-              <StatCard
-                label="Chưa có kết quả"
-                value={data.pendingStudents}
-                subtitle="Đang chấm hoặc chờ duyệt"
-                icon={Clock}
-              />
-              <StatCard
-                label="Điểm trung bình"
-                value={data.averageScore !== null && data.averageScore !== undefined ? data.averageScore : '—'}
-                subtitle="Tính trên sinh viên có điểm"
-                icon={GraduationCap}
-              />
+      {reportView === 'multi-term' ? (
+        <MultiTermTrendsPanel admin={admin} />
+      ) : (
+        <>
+          {exportNotice && (
+            <div
+              role="status"
+              className="p-3 rounded-lg bg-[#ECFDF5] border border-[#A7F3D0] text-xs text-[#065F46] font-medium"
+            >
+              {exportNotice}
             </div>
+          )}
 
-            {/* 2. PHÂN BỐ XẾP LOẠI RÈN LUYỆN */}
-            <StatusBreakdown
-              title="Phân bố xếp loại của sinh viên có điểm"
-              items={distributionItems}
-              total={data.totalEvaluated}
-            />
+          {/* FILTER BAR (ẩn dropdown Lớp khi Admin đang ở cấp toàn trường) */}
+          <FilterBar
+            searchQuery={query}
+            onSearchChange={(q) => setFilter('q', q)}
+            searchPlaceholder="Tìm theo MSSV hoặc họ tên sinh viên..."
+            searchAriaLabel="Tìm sinh viên"
+            hasActiveFilters={hasFilters}
+            onClearFilters={clearFilters}
+            selects={[
+              ...(admin
+                ? [
+                    {
+                      key: 'facultyId',
+                      label: 'Tất cả Khoa',
+                      value: facultyId,
+                      options: options.faculties.map((f) => ({ value: f.id, label: f.name })),
+                      onChange: (val: string) => setFilter('facultyId', val),
+                      ariaLabel: 'Khoa',
+                    },
+                  ]
+                : []),
+              ...(!admin || facultyId || classId
+                ? [
+                    {
+                      key: 'classId',
+                      label: 'Tất cả lớp',
+                      value: classId,
+                      options: options.classes.map((c) => ({ value: c.id, label: c.name || c.code })),
+                      onChange: (val: string) => setFilter('classId', val),
+                      ariaLabel: 'Lớp',
+                    },
+                  ]
+                : []),
+            ]}
+          />
 
-            {/* 3. TỔNG HỢP THEO KHOA (CHO ADMIN) */}
-            {admin && facultyGroups.length > 0 && (
-              <div className="space-y-3">
-                <SectionHeader
-                  title="Tổng hợp kết quả theo Khoa"
-                  description="Bấm vào tên Khoa để lọc sinh viên"
-                  count={facultyGroups.length}
+          <DataState
+            loading={loading}
+            loadingMessage="Đang tổng hợp báo cáo điểm rèn luyện…"
+            error={loadError}
+            onRetry={() => setRefresh((n) => n + 1)}
+            isEmpty={!termId}
+            emptyTitle="Chưa có kỳ đánh giá"
+            emptyDescription="Vui lòng chọn kỳ đánh giá để xem báo cáo thống kê."
+          >
+            {data && (
+              <div className="space-y-4">
+                {/* 1. GRID 4 STAT CARDS + 2. PHÂN BỐ XẾP LOẠI */}
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+                  <StatCard
+                    label="Sinh viên kỳ"
+                    value={data.total}
+                    subtitle={`Không nộp / loại trừ: ${data.excludedStudents}`}
+                    icon={Users}
+                  />
+                  <StatCard
+                    label="Đã công bố"
+                    value={data.totalEvaluated}
+                    subtitle="Có điểm chính thức"
+                    icon={Award}
+                    highlight
+                  />
+                  <StatCard
+                    label="Chưa có kết quả"
+                    value={data.pendingStudents}
+                    subtitle="Đang chấm hoặc chờ duyệt"
+                    icon={Clock}
+                  />
+                  <StatCard
+                    label="Điểm trung bình"
+                    value={data.averageScore !== null && data.averageScore !== undefined ? data.averageScore : '—'}
+                    subtitle="Tính trên SV có điểm"
+                    icon={GraduationCap}
+                  />
+                </div>
+
+                <StatusBreakdown
+                  title="Phân bố xếp loại của sinh viên có điểm"
+                  items={distributionItems}
+                  total={data.totalEvaluated}
                 />
-                <RankingTable
-                  columns={facultySummaryColumns}
-                  data={facultyGroups}
-                  keyExtractor={(r: any) => r.id}
-                  emptyMessage="Chưa có dữ liệu phân công Khoa cho kỳ này."
-                />
+
+                {/* 3. TAB CHUYỂN GỌN GIỮA: THEO KHOA | THEO LỚP | CHI TIẾT SINH VIÊN */}
+                <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3 shadow-2xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                    <div className="inline-flex flex-wrap items-center gap-1.5">
+                      {admin && !facultyId && facultyGroups.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setTableTab('faculties')}
+                          className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                            effectiveTableTab === 'faculties'
+                              ? 'bg-[#1D6FC2] text-white shadow-2xs'
+                              : 'bg-slate-50 text-slate-600 border border-slate-200 hover:bg-slate-100'
+                          }`}
+                        >
+                          <Building2 className="w-3.5 h-3.5" />
+                          Theo Khoa ({facultyGroups.length})
+                        </button>
+                      )}
+                      {groups.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setTableTab('classes')}
+                          className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                            effectiveTableTab === 'classes'
+                              ? 'bg-[#1D6FC2] text-white shadow-2xs'
+                              : 'bg-slate-50 text-slate-600 border border-slate-200 hover:bg-slate-100'
+                          }`}
+                        >
+                          <Layers className="w-3.5 h-3.5" />
+                          Theo Lớp ({groups.length})
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setTableTab('students')}
+                        className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                          effectiveTableTab === 'students'
+                            ? 'bg-[#1D6FC2] text-white shadow-2xs'
+                            : 'bg-slate-50 text-slate-600 border border-slate-200 hover:bg-slate-100'
+                        }`}
+                      >
+                        <Users className="w-3.5 h-3.5" />
+                        Chi tiết Sinh viên ({data.total})
+                      </button>
+                    </div>
+                    <span className="text-[11px] text-slate-500">
+                      {effectiveTableTab === 'faculties'
+                        ? 'Bấm tên Khoa để xem các lớp thuộc Khoa'
+                        : effectiveTableTab === 'classes'
+                          ? 'Bấm tên Lớp để xem kết quả chi tiết sinh viên'
+                          : `Trang ${page} / ${Math.max(1, Math.ceil(data.total / pageSize))}`}
+                    </span>
+                  </div>
+
+                  {effectiveTableTab === 'faculties' && admin && facultyGroups.length > 0 && (
+                    <RankingTable
+                      columns={facultySummaryColumns}
+                      data={facultyGroups}
+                      keyExtractor={(r: any) => r.id}
+                      emptyMessage="Chưa có dữ liệu phân công Khoa cho kỳ này."
+                    />
+                  )}
+
+                  {effectiveTableTab === 'classes' && groups.length > 0 && (
+                    <RankingTable
+                      columns={classSummaryColumns}
+                      data={groups}
+                      keyExtractor={(r: any) => r.id}
+                      emptyMessage="Chưa có dữ liệu tổng hợp theo lớp."
+                    />
+                  )}
+
+                  {effectiveTableTab === 'students' && (
+                    <>
+                      {rows.length === 0 ? (
+                        <div className="p-8 text-center text-xs text-[#6B6B6B] border border-dashed border-slate-200 rounded-xl bg-slate-50/50">
+                          Không tìm thấy sinh viên nào phù hợp với bộ lọc hiện tại.
+                        </div>
+                      ) : (
+                        <div className="overflow-x-auto rounded-xl border border-slate-200">
+                          <table className="w-full text-left text-xs sm:text-sm">
+                            <thead>
+                              <tr className="border-b border-slate-200 bg-slate-50 text-slate-600 font-semibold text-[11px] uppercase tracking-wider">
+                                <th className="py-2.5 px-3.5">Sinh viên</th>
+                                <th className="py-2.5 px-3.5">Lớp</th>
+                                {admin && <th className="py-2.5 px-3.5">Khoa</th>}
+                                <th className="py-2.5 px-3.5">Trạng thái</th>
+                                <th className="py-2.5 px-3.5">Điểm</th>
+                                <th className="py-2.5 px-3.5">Xếp loại</th>
+                                <th className="py-2.5 px-3.5 text-right">Thao tác</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-200">
+                              {rows.map((r) => (
+                                <tr key={r.studentId} className="hover:bg-slate-50/70 transition-colors">
+                                  <td className="py-2.5 px-3.5">
+                                    <div className="font-bold text-slate-900">{r.student?.fullName}</div>
+                                    <span className="text-[11px] text-slate-500 font-mono">
+                                      {r.student?.studentCode}
+                                    </span>
+                                  </td>
+                                  <td className="py-2.5 px-3.5 text-slate-700 font-medium">
+                                    {r.class?.name || r.class?.code}
+                                  </td>
+                                  {admin && (
+                                    <td className="py-2.5 px-3.5 text-slate-500 text-xs">{r.faculty?.name}</td>
+                                  )}
+                                  <td className="py-2.5 px-3.5">
+                                    <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 border border-slate-200 text-slate-700">
+                                      {evaluationStatus(r)}
+                                    </span>
+                                  </td>
+                                  <td className="py-2.5 px-3.5 font-mono">
+                                    <strong className="text-sm font-bold text-slate-900">
+                                      {r.officialScore !== null && r.officialScore !== undefined
+                                        ? `${r.officialScore} đ`
+                                        : '—'}
+                                    </strong>
+                                  </td>
+                                  <td className="py-2.5 px-3.5">
+                                    <span
+                                      className={`px-2 py-0.5 rounded text-xs font-semibold ${
+                                        r.classification === 'Xuất sắc'
+                                          ? 'bg-[#ECFDF5] text-[#065F46]'
+                                          : r.classification === 'Tốt'
+                                          ? 'bg-[#F0F6FC] text-[#12457A]'
+                                          : r.classification === 'Khá'
+                                          ? 'bg-[#F0F9FF] text-[#0369A1]'
+                                          : r.classification === 'Trung bình'
+                                          ? 'bg-[#FFFBEB] text-[#92400E]'
+                                          : r.classification === 'Yếu'
+                                          ? 'bg-[#FEF2F2] text-[#991B1B]'
+                                          : 'text-slate-500'
+                                      }`}
+                                    >
+                                      {r.state === 'NOT_SUBMITTED_RECORDED' ? '—' : r.classification || 'Chưa công bố'}
+                                    </span>
+                                  </td>
+                                  <td className="py-2.5 px-3.5 text-right whitespace-nowrap">
+                                    <div className="inline-flex items-center gap-2">
+                                      {r.publicationRevision && (
+                                        <span className="font-mono text-[11px] text-slate-400">
+                                          v{r.publicationRevision}
+                                        </span>
+                                      )}
+                                      <Link
+                                        title="Xem phiếu"
+                                        aria-label="Xem phiếu"
+                                        className="p-1.5 rounded-lg border border-blue-200 bg-blue-50 text-[#1D6FC2] hover:bg-blue-100 transition inline-flex items-center justify-center"
+                                        to={
+                                          (admin ? '/admin/results/' : '/officer/students/') +
+                                          r.studentId +
+                                          (admin ? '' : '/assessment') +
+                                          '?termId=' +
+                                          termId
+                                        }
+                                      >
+                                        <Eye className="w-3.5 h-3.5" />
+                                      </Link>
+                                    </div>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+
+                      <div className="flex items-center justify-between gap-3 pt-2 text-xs text-[#6B6B6B]">
+                        <span>
+                          Hiển thị {rows.length} / {data.total} sinh viên
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <button
+                            disabled={page <= 1}
+                            onClick={() => setFilter('page', String(page - 1))}
+                            className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 font-medium"
+                          >
+                            Trước
+                          </button>
+                          <span className="font-semibold text-slate-900">
+                            {page} / {Math.max(1, Math.ceil(data.total / pageSize))}
+                          </span>
+                          <button
+                            disabled={page * pageSize >= data.total}
+                            onClick={() => setFilter('page', String(page + 1))}
+                            className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 font-medium"
+                          >
+                            Sau
+                          </button>
+                        </div>
+                      </div>
+                    </>
+                  )}
+                </div>
               </div>
             )}
-
-            {/* 4. TỔNG HỢP THEO LỚP */}
-            {groups.length > 0 && (
-              <div className="space-y-3">
-                <SectionHeader
-                  title="Tổng hợp kết quả theo lớp"
-                  description="Bấm vào mã lớp để lọc danh sách chi tiết"
-                  count={groups.length}
-                />
-                <RankingTable
-                  columns={classSummaryColumns}
-                  data={groups}
-                  keyExtractor={(r: any) => r.id}
-                  emptyMessage="Chưa có dữ liệu tổng hợp theo lớp."
-                />
-              </div>
-            )}
-
-            {/* 5. BẢNG CHI TIẾT SINH VIÊN */}
-            <div className="space-y-3">
-              <SectionHeader
-                title="Danh sách kết quả chi tiết từng sinh viên"
-                description={`Hiển thị trang ${page} / ${Math.max(1, Math.ceil(data.total / pageSize))}`}
-                count={data.total}
-              />
-
-              {rows.length === 0 ? (
-                <div className="p-8 text-center text-xs text-[#6B6B6B] border border-[#E8E8EC] rounded-[12px] bg-[#FFFFFF]">
-                  Không tìm thấy sinh viên nào phù hợp với bộ lọc hiện tại.
-                </div>
-              ) : (
-                <div className="overflow-x-auto rounded-[12px] border border-[#E8E8EC] bg-[#FFFFFF]">
-                  <table className="w-full text-left text-xs sm:text-sm">
-                    <thead>
-                      <tr className="border-b border-[#E8E8EC] bg-[#FAFAFA] text-[#6B6B6B] font-medium text-xs">
-                        <th className="py-3 px-3.5">Sinh viên</th>
-                        <th className="py-3 px-3.5">Lớp</th>
-                        {admin && <th className="py-3 px-3.5">Khoa</th>}
-                        <th className="py-3 px-3.5">Trạng thái phiếu</th>
-                        <th className="py-3 px-3.5">Điểm công bố</th>
-                        <th className="py-3 px-3.5">Xếp loại</th>
-                        <th className="py-3 px-3.5 text-right">Phiên bản</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#E8E8EC]">
-                      {rows.map((r) => (
-                        <tr key={r.studentId} className="hover:bg-[#FAFAFA] transition-colors">
-                          <td className="py-2.5 px-3.5">
-                            <Link
-                              className="font-bold text-[#1D6FC2] hover:text-[#175A9E] hover:underline block"
-                              to={
-                                (admin ? '/admin/results/' : '/officer/students/') +
-                                r.studentId +
-                                (admin ? '' : '/assessment') +
-                                '?termId=' +
-                                termId
-                              }
-                            >
-                              {r.student?.fullName}
-                            </Link>
-                            <span className="text-[11px] text-[#6B6B6B]">
-                              {r.student?.studentCode}
-                            </span>
-                          </td>
-                          <td className="py-2.5 px-3.5 text-[#0A0A0A]">{r.class?.code}</td>
-                          {admin && (
-                            <td className="py-2.5 px-3.5 text-[#6B6B6B]">{r.faculty?.name}</td>
-                          )}
-                          <td className="py-2.5 px-3.5">
-                            <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-[#FAFAFA] border border-[#E8E8EC] text-[#0A0A0A]">
-                              {evaluationStatus(r)}
-                            </span>
-                          </td>
-                          <td className="py-2.5 px-3.5 font-mono">
-                            <strong className="text-sm font-bold text-[#0A0A0A]">
-                              {r.officialScore !== null && r.officialScore !== undefined
-                                ? `${r.officialScore} đ`
-                                : '—'}
-                            </strong>
-                          </td>
-                          <td className="py-2.5 px-3.5">
-                            <span
-                              className={`px-2 py-0.5 rounded-[4px] text-xs font-semibold ${
-                                r.classification === 'Xuất sắc'
-                                  ? 'bg-[#ECFDF5] text-[#065F46]'
-                                  : r.classification === 'Tốt'
-                                  ? 'bg-[#F0F6FC] text-[#12457A]'
-                                  : r.classification === 'Khá'
-                                  ? 'bg-[#F0F9FF] text-[#0369A1]'
-                                  : r.classification === 'Trung bình'
-                                  ? 'bg-[#FFFBEB] text-[#92400E]'
-                                  : r.classification === 'Yếu'
-                                  ? 'bg-[#FEF2F2] text-[#991B1B]'
-                                  : 'text-[#6B6B6B]'
-                              }`}
-                            >
-                              {r.state === 'NOT_SUBMITTED_RECORDED' ? '—' : r.classification || 'Chưa công bố'}
-                            </span>
-                          </td>
-                          <td className="py-2.5 px-3.5 text-right font-mono text-xs text-[#6B6B6B]">
-                            {r.publicationRevision ? `v${r.publicationRevision}` : '—'}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-
-              {/* PAGINATION */}
-              <div className="flex items-center justify-between gap-3 pt-2 text-xs text-[#6B6B6B]">
-                <span>
-                  Hiển thị {rows.length} / {data.total} sinh viên
-                </span>
-                <div className="flex items-center gap-2">
-                  <button
-                    disabled={page <= 1}
-                    onClick={() => setFilter('page', String(page - 1))}
-                    className="px-3 py-1.5 rounded-[6px] border border-[#E8E8EC] bg-[#FFFFFF] hover:bg-[#FAFAFA] disabled:opacity-40 font-medium"
-                  >
-                    Trước
-                  </button>
-                  <span className="font-semibold text-[#0A0A0A]">
-                    Trang {page} / {Math.max(1, Math.ceil(data.total / pageSize))}
-                  </span>
-                  <button
-                    disabled={page * pageSize >= data.total}
-                    onClick={() => setFilter('page', String(page + 1))}
-                    className="px-3 py-1.5 rounded-[6px] border border-[#E8E8EC] bg-[#FFFFFF] hover:bg-[#FAFAFA] disabled:opacity-40 font-medium"
-                  >
-                    Tiếp
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-      </DataState>
+          </DataState>
         </>
       )}
     </div>

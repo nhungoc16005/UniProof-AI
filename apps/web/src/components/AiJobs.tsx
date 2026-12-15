@@ -106,8 +106,15 @@ export const AiJobs: React.FC = () => {
             className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-800 focus:bg-white focus:border-[#1D6FC2] focus:outline-none"
           >
             <option value="">Tất cả trạng thái</option>
-            {['QUEUED', 'PROCESSING', 'COMPLETED', 'FAILED', 'UNAVAILABLE', 'CANCELLED'].map((s) => (
-              <option key={s} value={s}>{s}</option>
+            {[
+              { code: 'QUEUED', label: 'Đang chờ' },
+              { code: 'PROCESSING', label: 'Đang xử lý' },
+              { code: 'COMPLETED', label: 'Hoàn tất' },
+              { code: 'FAILED', label: 'Lỗi' },
+              { code: 'UNAVAILABLE', label: 'Chưa khả dụng' },
+              { code: 'CANCELLED', label: 'Đã hủy' },
+            ].map((s) => (
+              <option key={s.code} value={s.code}>{s.label}</option>
             ))}
           </select>
         </div>
@@ -132,9 +139,9 @@ export const AiJobs: React.FC = () => {
           <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-600">
             <tr>
               <th className="px-4 py-3">Sinh viên / Minh chứng</th>
-              <th className="px-4 py-3">Trạng thái / Lượt</th>
-              <th className="px-4 py-3">Phiên bản & Bước xử lý</th>
-              <th className="px-4 py-3 text-right">Thao tác</th>
+              <th className="px-4 py-3 whitespace-nowrap">Trạng thái</th>
+              <th className="px-4 py-3">Mô hình &amp; Bước xử lý</th>
+              <th className="px-4 py-3 text-right whitespace-nowrap">Thao tác</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -153,32 +160,37 @@ export const AiJobs: React.FC = () => {
             ) : (
               data.items.map((j) => (
                 <tr key={j.id} className="hover:bg-slate-50/70 transition-colors align-top">
-                  <td className="px-4 py-3">
+                  <td className="px-4 py-3 max-w-md">
                     <div className="font-semibold text-slate-900">
                       <span className="font-mono text-[#1D6FC2]">{j.evidence.student.studentCode}</span> · {j.evidence.student.fullName}
                     </div>
-                    <p className="mt-0.5 text-xs text-slate-500">{j.evidence.declaredActivityName || 'Chưa có tên hoạt động'}</p>
+                    <p className="mt-0.5 text-xs text-slate-500 line-clamp-1" title={j.evidence.declaredActivityName || ''}>
+                      {j.evidence.declaredActivityName || 'Chưa có tên hoạt động'}
+                    </p>
                   </td>
-                  <td className="px-4 py-3 space-y-1">
+                  <td className="px-4 py-3 whitespace-nowrap space-y-1">
                     <div className="flex items-center gap-2">
-                      <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${statusBadgeMap[j.status] || 'bg-slate-100 text-slate-700 border-slate-200'}`}>
-                        {j.status}
+                      <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${statusBadgeMap[j.status] || 'bg-slate-100 text-slate-700 border-slate-200'}`}>
+                        {({ QUEUED: 'Đang chờ', PROCESSING: 'Đang xử lý', COMPLETED: 'Hoàn tất', FAILED: 'Lỗi', UNAVAILABLE: 'Chưa khả dụng', CANCELLED: 'Đã hủy' } as Record<string, string>)[j.status] || j.status}
                       </span>
                       <span className="text-xs text-slate-500">Lượt {j.attempts}</span>
                     </div>
-                    {j.error && <p className="max-w-xs break-words text-xs text-rose-700">{j.error}</p>}
+                    {j.error && <p className="max-w-xs break-words whitespace-normal text-xs text-rose-700">{j.error}</p>}
                   </td>
                   <td className="px-4 py-3">
                     {j.pipelineRuns.length ? (
                       j.pipelineRuns.map((r) => (
                         <div key={r.id} className="space-y-1 text-xs text-slate-600">
                           <div className="font-medium text-slate-800">
-                            Input v{r.inputVersion} · {r.modelName || 'Local Pipeline'} {r.modelVersion || ''}
+                            v{r.inputVersion} · {r.modelName || 'Local Pipeline'} {r.modelVersion || ''}
                           </div>
                           <div className="flex flex-wrap gap-1">
                             {r.steps.map((s) => (
-                              <span key={s.id} className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-mono text-slate-700">
-                                {s.stepKey}: {s.status}
+                              <span key={s.id} className="rounded-md bg-slate-100 border border-slate-200/70 px-2 py-0.5 text-[11px] text-slate-700">
+                                {s.stepKey === 'EXTERNAL_PIPELINE' ? 'Pipeline' : s.stepKey}:{' '}
+                                <strong className={s.status === 'COMPLETED' ? 'text-emerald-700' : 'text-slate-800'}>
+                                  {s.status === 'COMPLETED' ? 'Hoàn tất' : s.status === 'FAILED' ? 'Lỗi' : s.status}
+                                </strong>
                               </span>
                             ))}
                           </div>

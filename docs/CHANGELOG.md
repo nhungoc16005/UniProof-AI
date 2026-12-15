@@ -1,5 +1,100 @@
 # Nhật ký công việc
 
+## 2026-12-15 — Nâng cấp giao diện Chi tiết phiếu (/admin/results/:id) & Tra cứu minh chứng 2 cột AI/OCR (/admin/evidence/:id)
+
+- **Phạm vi:** [EvidenceInspection.tsx](../apps/web/src/components/EvidenceInspection.tsx), [StudentAssessment.tsx](../apps/web/src/pages/officer/StudentAssessment.tsx).
+- **Thay đổi thực tế:**
+  - Nâng cấp `EvidenceInspection.tsx` (`/admin/evidence/:id`) thành bố cục 2 cột đồng bộ với màn hình kiểm tra bên Officer/Student: cột trái hiển thị ảnh xem trước minh chứng, danh sách tệp, mô tả; cột phải hiển thị đầy đủ kết quả **Trích xuất OCR** (độ tin cậy, tên hoạt động, đơn vị tổ chức, ngày, văn bản thô), **Căn cứ xác minh** theo từng mức L1–L3, **Đề xuất AI** và **Lịch sử thẩm định**.
+  - Tinh gọn banner thông tin sinh viên trên `StudentAssessment.tsx` (`border-t-[3px]`, padding gọn hơn, hiển thị tên lớp thật thay mã lớp và đồng bộ hộp thông báo hạn chấm).
+- **Kiểm chứng:** `BROWSERSLIST="defaults" npm --prefix apps/web run build` (`tsc && vite build`) -> **PASS** (`✓ built in 2.54s`); `npm --prefix apps/web test` -> **5/5 PASS**; `node --test apps/web/scripts/*.test.cjs` -> **34/34 PASS**.
+
+## 2026-12-15 — Bỏ tab Trạng thái dịch vụ thừa trong Giám sát & AI (/admin/monitoring)
+
+- **Phạm vi:** [Monitoring.tsx](../apps/web/src/pages/admin/Monitoring.tsx).
+- **Thay đổi thực tế:** Gỡ tab `Trạng thái dịch vụ` vì thông tin `DB`, `Backend`, `AI` đã hiển thị trực tiếp ngay góc trên bên phải (kèm tooltip thời gian kiểm tra/uptime và nút làm mới nhanh), chỉ giữ 3 tab cần thiết: `Nhật ký xử lý`, `Hàng đợi AI Jobs`, `Chạy thử AI`.
+- **Kiểm chứng:** `BROWSERSLIST="defaults" npm --prefix apps/web run build` (`tsc && vite build`) -> **PASS** (`✓ built in 2.66s`).
+
+## 2026-12-15 — Việt hóa & làm gọn bảng Hàng đợi AI Jobs và badge trạng thái Giám sát
+
+- **Phạm vi:** [Monitoring.tsx](../apps/web/src/pages/admin/Monitoring.tsx), [AiJobs.tsx](../apps/web/src/components/AiJobs.tsx).
+- **Thay đổi thực tế:**
+  - Chuyển `CONFIGURED_NOT_CHECKED` / `NOT_CONFIGURED` / `DOWN` trên badge trạng thái `Monitoring.tsx` sang tiếng Việt (`Đã cấu hình`, `Chưa cấu hình`, `Không khả dụng`).
+  - Việt hóa trạng thái trong bảng & bộ lọc `AiJobs.tsx` (`Đang chờ`, `Đang xử lý`, `Hoàn tất`, `Lỗi`, `Chưa khả dụng`, `Đã hủy`), giữ `whitespace-nowrap` để không rớt dòng `Lượt 1` và `THAO TÁC`, rút gọn tên hoạt động 1 dòng (`line-clamp-1`) và format bước xử lý (`Pipeline: Hoàn tất`).
+- **Kiểm chứng:** `BROWSERSLIST="defaults" npm --prefix apps/web run build` (`tsc && vite build`) -> **PASS** (`✓ built in 2.76s`); `npm --prefix apps/web test` -> **5/5 PASS**; `node --test apps/web/scripts/*.test.cjs` -> **34/34 PASS**.
+
+## 2026-12-15 — Nâng cấp giao diện Giám sát & AI (/admin/monitoring)
+
+- **Phạm vi:** [Monitoring.tsx](../apps/web/src/pages/admin/Monitoring.tsx), [AuditLogs.tsx](../apps/web/src/pages/admin/AuditLogs.tsx), [SystemHealth.tsx](../apps/web/src/pages/admin/SystemHealth.tsx).
+- **Thay đổi thực tế:**
+  - Nâng cấp `Monitoring.tsx` với header gọn, dải badge trạng thái dịch vụ trực tiếp (`DB`, `Backend`, `AI`) ở góc trên và thanh chuyển pill tabs (`Nhật ký xử lý`, `Trạng thái dịch vụ`, `Hàng đợi AI Jobs`, `Chạy thử AI`).
+  - Loại bỏ tiêu đề `<h1>` bị lặp ở `AuditLogs.tsx` và `SystemHealth.tsx`; đồng bộ 3 thẻ trạng thái dịch vụ viền `border-t-[3px]` và chuyển nút `Xem JSON` ở `AuditLogs` sang nút icon `Eye`.
+- **Kiểm chứng:** `BROWSERSLIST="defaults" npm --prefix apps/web run build` (`tsc && vite build`) -> **PASS** (`✓ built in 2.59s`); `npm --prefix apps/web test` -> **5/5 PASS**; `node --test apps/web/scripts/*.test.cjs` -> **34/34 PASS**.
+
+## 2026-12-15 — Bổ sung Xuất Excel & nâng cấp giao diện Quản lý hoạt động (/admin/activities) và Quản lý tài khoản (/admin/users)
+
+- **Phạm vi:** [InternalActivities.tsx](../apps/web/src/pages/officer/InternalActivities.tsx), [UserManagement.tsx](../apps/web/src/pages/admin/UserManagement.tsx).
+- **Thay đổi thực tế:**
+  - Nâng cấp `InternalActivities.tsx` (`/admin/activities` và `/officer/activities`): bổ sung nút **Xuất Excel** danh sách hoạt động, làm mới 4 thẻ Stat KPI có icon và viền màu, đồng bộ thanh lọc, hiển thị badge phân biệt `Toàn trường`/`Cấp Khoa` và `Trong trường`/`Ngoài trường`, thanh tiến độ xác nhận và nút icon `Eye` (`Chi tiết`).
+  - Làm gọn và đồng bộ `UserManagement.tsx` (`/admin/users`): thu gọn header, bỏ dải tab thừa vì `Yêu cầu sửa thông tin` đã tách riêng trên menu, đồng bộ 4 thẻ Stat KPI viền trên `border-t-[3px]`.
+- **Kiểm chứng:** `BROWSERSLIST="defaults" npm --prefix apps/web run build` (`tsc && vite build`) -> **PASS** (`✓ built in 2.65s`); `npm --prefix apps/web test` -> **5/5 PASS**; `node --test apps/web/scripts/*.test.cjs` -> **34/34 PASS**.
+
+## 2026-12-15 — Gỡ mục Báo cáo kết quả trùng lặp khỏi menu Admin & thêm thanh Thống kê nhanh ở /admin/results
+
+- **Phạm vi:** [roleNavigation.ts](../apps/web/src/lib/roleNavigation.ts), [routes.tsx](../apps/web/src/routes.tsx), [admin/Dashboard.tsx](../apps/web/src/pages/admin/Dashboard.tsx), [AdminCharts.tsx](../apps/web/src/components/admin/AdminCharts.tsx), [EvaluationBoard.tsx](../apps/web/src/components/EvaluationBoard.tsx).
+- **Thay đổi thực tế:**
+  - Gỡ mục `Báo cáo kết quả` (`/admin/reports`) khỏi nhánh `Quản lý đánh giá` của Admin (còn 3 mục: `Quản lý hoạt động`, `Tiếp nhận & Công bố`, `Giám sát phúc khảo`); chuyển hướng `/admin/reports` và `/admin/historical-results` về `/admin/results`.
+  - Cập nhật liên kết cuối trang ở `/admin` Dashboard và `AdminCharts` thành `Xem chi tiết & Xuất Excel →` trỏ thẳng về `/admin/results`.
+  - Bổ sung thanh **Thống kê nhanh** ngay trên bảng dữ liệu `/admin/results` hiển thị tỷ lệ hoàn thành, Điểm trung bình và phân bố số lượng theo 5 mức xếp loại (`Xuất sắc`, `Tốt`, `Khá`, `TB`, `Yếu`) theo bộ lọc hiện tại.
+- **Kiểm chứng:** `BROWSERSLIST="defaults" npm --prefix apps/web run build` (`tsc && vite build`) -> **PASS** (`✓ built in 3.12s`); `npm --prefix apps/web test` -> **5/5 PASS**; `node --test apps/web/scripts/*.test.cjs` -> **34/34 PASS**.
+
+## 2026-12-15 — Đổi cột Thao tác sinh viên sang icon & tối ưu giao diện Báo cáo kết quả (/admin/reports)
+
+- **Phạm vi:** [EvaluationBoard.tsx](../apps/web/src/components/EvaluationBoard.tsx), [ResultReports.tsx](../apps/web/src/components/ResultReports.tsx).
+- **Thay đổi thực tế:**
+  - Chuyển các thao tác ở bảng sinh viên trong `EvaluationBoard.tsx` (`Xem phiếu`, `Trả Khoa`, `Yêu cầu điều chỉnh`, `Loại trừ khỏi kỳ`, `Khôi phục`) thành dải nút icon gọn 1 hàng có tooltip.
+  - Sắp xếp lại `ResultReports.tsx` (`/admin/reports`): gộp nút chuyển `Theo kỳ` / `Xu hướng đa kỳ` lên thanh tiêu đề; ẩn dropdown lớp khi chưa chọn Khoa (và hiển thị tên lớp thật thay cho mã lớp); gom 3 bảng (`Theo Khoa`, `Theo Lớp`, `Chi tiết Sinh viên`) vào hệ thống tab trong 1 khung gọn thay vì xếp chồng 3 bảng dài liên tiếp; thêm nút icon `Xem phiếu` cho từng sinh viên.
+- **Kiểm chứng:** `BROWSERSLIST="defaults" npm --prefix apps/web run build` (`tsc && vite build`) -> **PASS** (`✓ built in 2.73s`); `npm --prefix apps/web test` -> **5/5 PASS**; `node --test apps/web/scripts/*.test.cjs` -> **34/34 PASS**.
+
+## 2026-12-15 — Gọn hóa bộ lọc & StatCard lọc trên /admin/results, chuyển nút Thao tác Kỳ đánh giá thành icon
+
+- **Phạm vi:** [EvaluationBoard.tsx](../apps/web/src/components/EvaluationBoard.tsx), [TermsMasterData.tsx](../apps/web/src/pages/admin/TermsMasterData.tsx).
+- **Thay đổi thực tế:**
+  - Ẩn dropdown `Tất cả lớp` ở chế độ `Theo Khoa → Lớp` trên `/admin/results` để thanh lọc chỉ còn 1 hàng gọn; bỏ dải pill trạng thái nhỏ bị trùng lặp ở Admin và biến 6 thẻ Stat KPI (`Tổng SV`, `Chưa nộp`, `Khoa chấm`, `Khoa đã gửi`, `Đã công bố`, `Phúc khảo`) thành nút bấm lọc trực tiếp, giải thích rõ `Chưa nộp` vs `Khoa đã gửi`.
+  - Chuyển các nút chữ ở cột `THAO TÁC` trong `TermsMasterData.tsx` (`Sửa hạn`, `Ngoại lệ`, `Mở kỳ`, `Chốt chính thức`, `Tiếp nhận & công bố`, `Mở lại để đính chính`) sang các nút icon gọn 1 hàng có tooltip.
+- **Kiểm chứng:** `BROWSERSLIST="defaults" npm --prefix apps/web run build` (`tsc && vite build`) -> **PASS** (`✓ built in 2.57s`); `npm --prefix apps/web test` -> **5/5 PASS**; `node --test apps/web/scripts/*.test.cjs` -> **34/34 PASS**.
+
+## 2026-12-15 — Nâng cấp /admin/results theo phân cấp Khoa → Lớp → Sinh viên, thêm Stat KPI & thu gọn khối Công bố
+
+- **Phạm vi:** [EvaluationBoard.tsx](../apps/web/src/components/EvaluationBoard.tsx).
+- **Thay đổi thực tế:**
+  - Chuyển luồng mặc định ở `/admin/results` từ liệt kê dàn trải các lớp sang 3 cấp rõ ràng: **Khoa** (lưới card 2 cột hiển thị số lớp, sĩ số, thanh tiến độ, phân bố hồ sơ) → bấm chọn Khoa để xem **Lớp** thuộc Khoa (bỏ lặp cột Khoa) → bấm chọn Lớp để xem **Sinh viên**, kèm breadcrumb `← Tất cả Khoa` / `← Danh sách Lớp`.
+  - Bổ sung 5 thẻ Stat KPI gọn (`Tổng SV`, `Chưa nộp`, `Khoa chấm`, `Đã gửi CTSV`, `Đã công bố`) ngay đầu trang.
+  - Thu gọn khối **Công bố toàn trường** thành thanh ngang compact 2 dòng, gom danh sách chi tiết lý do chưa đủ điều kiện vào nút bật/tắt `Xem chi tiết (N)`.
+- **Kiểm chứng:** `BROWSERSLIST="defaults" npm --prefix apps/web run build` (`tsc && vite build`) -> **PASS** (`✓ built in 2.56s`); `npm --prefix apps/web test` -> **5/5 PASS**; `node --test apps/web/scripts/*.test.cjs` -> **34/34 PASS**.
+
+## 2026-12-15 — Thu gọn dải hạn nộp & điều kiện công bố trên Dashboard Admin
+
+- **Phạm vi:** [admin/Dashboard.tsx](../apps/web/src/pages/admin/Dashboard.tsx).
+- **Thay đổi thực tế:** Thu gọn 3 thẻ lớn (`Hạn sinh viên nộp phiếu`, `Hạn tiếp nhận phúc khảo`, `Điều kiện Công bố & Chốt kỳ`) thành dải compact 1 hàng (`px-3.5 py-2.5`), đưa ghi chú chi tiết vào tooltip để tiết kiệm diện tích hiển thị cho KPI và biểu đồ.
+- **Kiểm chứng:** `BROWSERSLIST="defaults" npm --prefix apps/web run build` (`tsc && vite build`) -> **PASS** (`✓ built in 2.50s`).
+
+## 2026-12-15 — Cây menu Admin phân tầng (1 mục đơn + 3 nhánh lớn) & tự thu gọn nhánh khác
+
+- **Phạm vi:** [roleNavigation.ts](../apps/web/src/lib/roleNavigation.ts), [routes.tsx](../apps/web/src/routes.tsx), [AppLayout.tsx](../apps/web/src/layouts/AppLayout.tsx).
+- **Thay đổi thực tế:**
+  - Tổ chức lại menu Admin thành 1 mục đơn (`Bảng điều hành`) và 3 nhánh lớn: `Quản lý đánh giá` (`Quản lý hoạt động`, `Tiếp nhận & Công bố`, `Giám sát phúc khảo`, `Báo cáo kết quả`), `Thiết lập kỳ & Tiêu chí` (`Kỳ đánh giá`, `Bộ tiêu chí`), `Người dùng & Hệ thống` (`Tài khoản & Đơn vị`, `Yêu cầu sửa thông tin`, `Giám sát & AI`); bỏ hẳn mục `Văn bản quy chế` (không dùng RAG).
+  - Cập nhật `AppLayout.tsx` để mặc định chỉ mở nhánh chứa route hiện tại và tự thu gọn các nhánh còn lại khi chuyển trang.
+  - Khôi phục route `/admin/users/issues` trỏ trực tiếp tới `ProfileDataIssues`, giữ redirect `/admin/knowledge-base` → `/admin/criteria`, không xóa code backend/database.
+- **Kiểm chứng:** `BROWSERSLIST="defaults" npm --prefix apps/web run build` (`tsc && vite build`) -> **PASS** (`✓ built in 3.16s`); `npm --prefix apps/web test` (Vitest) -> **5/5 PASS**; `node --test apps/web/scripts/*.test.cjs` -> **34/34 PASS**.
+
+## 2026-12-15 — Tinh gọn menu Admin phẳng, bỏ mục Văn bản quy chế & gộp tab Yêu cầu sửa thông tin
+
+- **Phạm vi:** [roleNavigation.ts](../apps/web/src/lib/roleNavigation.ts), [routes.tsx](../apps/web/src/routes.tsx), [AppLayout.tsx](../apps/web/src/layouts/AppLayout.tsx), [UserManagement.tsx](../apps/web/src/pages/admin/UserManagement.tsx), [ProfileDataIssues.tsx](../apps/web/src/pages/admin/ProfileDataIssues.tsx).
+- **Thay đổi thực tế:**
+  - Chuyển sidebar Admin sang menu phẳng gồm 9 mục (bỏ toàn bộ dropdown, bỏ mục `Văn bản quy chế` / RAG khỏi menu Admin): `Bảng điều hành`, `Kỳ đánh giá`, `Bộ tiêu chí`, `Quản lý hoạt động`, `Tiếp nhận & công bố`, `Giám sát phúc khảo`, `Báo cáo kết quả`, `Quản lý tài khoản`, `Giám sát & AI`.
+  - Gộp `Yêu cầu sửa thông tin` (`ProfileDataIssues`) thành 1 tab trong `/admin/users` (`?tab=issues`) kèm badge số lượng chờ xử lý; redirect `/admin/users/issues` → `/admin/users?tab=issues` và `/admin/knowledge-base` → `/admin/criteria` để giữ tương thích link cũ; giữ nguyên code backend/database.
+- **Kiểm chứng:** `BROWSERSLIST="defaults" npm --prefix apps/web run build` (`tsc && vite build`) -> **PASS** (`✓ built in 2.83s`); `npm --prefix apps/web test` (Vitest) -> **5/5 PASS**; `node --test apps/web/scripts/*.test.cjs` -> **34/34 PASS**.
+
 ## 2026-12-14 — Phần 5 · Admin · BL-065–073 · DEC-023
 
 Công bố toàn trường, chặn bộ lọc, đồng bộ kỳ và lịch sử Admin. Mở lại có lý do, chỉ cho hiệu chỉnh, chặn đóng khi còn hồ sơ dở dang. Đồng bộ Dashboard, báo cáo, Excel và phân biệt EXCLUDED với 0 điểm. Cập nhật F03, F10, F12, F14, API, quy tắc, kiến trúc, backlog và audit.

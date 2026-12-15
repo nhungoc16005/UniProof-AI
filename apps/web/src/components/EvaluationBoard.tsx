@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import * as XLSX from 'xlsx';
 import { useAuth } from '../context/AuthContext';
-import { ClipboardList, SearchX, CheckCircle2, XCircle, AlertTriangle, Loader2, ArrowLeft, Layers, Users, ChevronRight } from 'lucide-react';
+import { ClipboardList, SearchX, CheckCircle2, XCircle, AlertTriangle, Loader2, ArrowLeft, Layers, Users, ChevronRight, Building2, ChevronDown, ChevronUp, FileClock, Send, FileCheck, MessageSquareWarning, Eye, Undo2, FileEdit, UserMinus, RotateCcw } from 'lucide-react';
 import { TableSkeleton } from './ui/Skeleton';
 import { apiClient } from '../lib/apiClient';
 import { BatchFinalizeResult } from '../types';
@@ -52,7 +52,7 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
   const { activeTerm } = useAuth();
   const [params, setParams] = useSearchParams();
   const termId = params.get('termId') || activeTerm.id;
-  const [response, setResponse] = useState<{ key: string; data: EvaluationData; conditions: PublicationConditions | null; quickSummary: Record<string, number> } | null>(null);
+  const [response, setResponse] = useState<{ key: string; data: EvaluationData; conditions: PublicationConditions | null; quickSummary: Record<string, number>; reportSummary?: { averageScore?: number | null; totalEvaluated?: number; distribution?: Record<string, number> } | null } | null>(null);
   const [failure, setFailure] = useState<{ key: string; message: string } | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -64,6 +64,7 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
   const [reason, setReason] = useState('');
   const [refresh, setRefresh] = useState(0);
   const [adminViewMode, setAdminViewMode] = useState<'classes' | 'students'>('classes');
+  const [showAllBlockers, setShowAllBlockers] = useState(false);
 
   const [sendPreview,setSendPreview] = useState('');
   const [feedback,setFeedback] = useState<Record<string,string>>({});
@@ -134,6 +135,7 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
   };
   const data = response?.key === requestKey ? response.data : null;
   const conditions = response?.key === requestKey ? response.conditions : null;
+  const reportSummary = response?.key === requestKey ? response.reportSummary : null;
   const loadError = failure?.key === requestKey ? failure.message : '';
   const loading = Boolean(termId && !data && !loadError);
   const options = response?.data.term.id === termId ? response.data.filters : { classes: [], faculties: [] };
@@ -144,8 +146,15 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
     setSelected([]); setError(''); setReasonAction(null); setReason('');
     setSendPreview(''); setFeedback({}); setShowPublish(false); setPublishConfirm('');
     if (!termId) return;
-    Promise.all([apiClient.getEvaluationWorkflow(termId, filters), admin ? apiClient.getPublicationConditions(termId) : Promise.resolve(null), state ? apiClient.getEvaluationWorkflow(termId, { ...filters, state: undefined, page: 1, pageSize: 1 }) : Promise.resolve(null)])
-      .then(([result, policy, quickCounts]) => { if (!cancelled) setResponse({ key: requestKey, data: result, conditions: policy, quickSummary: quickCounts?.summary || result.summary }); })
+    Promise.all([
+      apiClient.getEvaluationWorkflow(termId, filters),
+      admin ? apiClient.getPublicationConditions(termId) : Promise.resolve(null),
+      state ? apiClient.getEvaluationWorkflow(termId, { ...filters, state: undefined, page: 1, pageSize: 1 }) : Promise.resolve(null),
+      admin && !compact && typeof apiClient.getResultReport === 'function'
+        ? apiClient.getResultReport(termId, { ...(facultyId ? { facultyId } : {}), ...(classId ? { classId } : {}), ...(query ? { q: query } : {}), page: 1, pageSize: 1 }).catch(() => null)
+        : Promise.resolve(null),
+    ])
+      .then(([result, policy, quickCounts, reportData]) => { if (!cancelled) setResponse({ key: requestKey, data: result, conditions: policy, quickSummary: quickCounts?.summary || result.summary, reportSummary: reportData }); })
       .catch(err => { if (!cancelled) setFailure({ key: requestKey, message: errorMessage(err) }); });
     return () => { cancelled = true; };
   }, [requestKey]);
@@ -229,15 +238,17 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
                 {options.faculties.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
               </select>
             )}
-            <select
-              aria-label="Lớp"
-              value={classId}
-              onChange={e => setFilter('classId', e.target.value)}
-              className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs sm:text-sm text-[#0F172A] font-medium focus:bg-white focus:outline-none focus:border-[#1D6FC2] cursor-pointer transition-colors"
-            >
-              <option value="">Tất cả lớp</option>
-              {options.classes.map(c => <option key={c.id} value={c.id}>{c.name || c.code}</option>)}
-            </select>
+            {(!admin || adminViewMode === 'students' || Boolean(classId)) && (
+              <select
+                aria-label="Lớp"
+                value={classId}
+                onChange={e => setFilter('classId', e.target.value)}
+                className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs sm:text-sm text-[#0F172A] font-medium focus:bg-white focus:outline-none focus:border-[#1D6FC2] cursor-pointer transition-colors"
+              >
+                <option value="">Tất cả lớp</option>
+                {options.classes.map(c => <option key={c.id} value={c.id}>{c.name || c.code}</option>)}
+              </select>
+            )}
           </div>
 
           <div className="flex items-center gap-2">
@@ -296,7 +307,7 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
               }`}
             >
               <Layers className="w-3.5 h-3.5" />
-              Theo Lớp ({data.classProgress?.length ?? 0})
+              Theo Khoa → Lớp
             </button>
             <button
               type="button"
@@ -314,97 +325,287 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
         )}
       </div>
       {!data.term.workflowEnabled && <p className="rounded-[12px] bg-[#F4F4F6] p-3 text-xs sm:text-sm text-[#6B6B6B]">Kỳ lịch sử: tra cứu kết quả theo bộ tiêu chí của kỳ; không áp dụng bàn giao mới.</p>}
-      <div aria-label="Lọc nhanh trạng thái" className="flex flex-wrap gap-2">
-        {cards.map(([title, key, filterKey]) => {
-          const isActive = (filterKey === 'APPEALS' && state === 'APPEALS') || state === filterKey;
-          return (
-            <Link
-              key={key}
-              to={(filterKey === 'APPEALS' && !admin ? '/officer/appeals' : base) + '?termId=' + termId + '&state=' + filterKey}
-              className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold transition-all ${
-                isActive
-                  ? 'bg-[#1D6FC2] text-white border-[#1D6FC2] shadow-2xs'
-                  : 'bg-white text-[#475569] border-[#E2E8F0] hover:border-[#CBD5E1] hover:bg-[#F8FAFC]'
-              }`}
-            >
-              <span>{title}</span>
-              <strong className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${isActive ? 'bg-white/20 text-white' : 'bg-slate-100 text-[#0F172A]'}`}>
-                {response?.quickSummary[key] ?? 0}
-              </strong>
-            </Link>
-          );
-        })}
-      </div>
+      {!admin && (
+        <div aria-label="Lọc nhanh trạng thái" className="flex flex-wrap gap-2">
+          {cards.map(([title, key, filterKey]) => {
+            const isActive = (filterKey === 'APPEALS' && state === 'APPEALS') || state === filterKey;
+            return (
+              <Link
+                key={key}
+                to={(filterKey === 'APPEALS' ? '/officer/appeals' : base) + '?termId=' + termId + '&state=' + filterKey}
+                className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold transition-all ${
+                  isActive
+                    ? 'bg-[#1D6FC2] text-white border-[#1D6FC2] shadow-2xs'
+                    : 'bg-white text-[#475569] border-[#E2E8F0] hover:border-[#CBD5E1] hover:bg-[#F8FAFC]'
+                }`}
+              >
+                <span>{title}</span>
+                <strong className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${isActive ? 'bg-white/20 text-white' : 'bg-slate-100 text-[#0F172A]'}`}>
+                  {response?.quickSummary[key] ?? 0}
+                </strong>
+              </Link>
+            );
+          })}
+        </div>
+      )}
+      {admin && !compact && (
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+          {[
+            { label: 'Tổng SV', value: response?.quickSummary.total ?? data.total, subtitle: 'Tất cả trạng thái', Icon: Users, filterKey: '' },
+            { label: 'Chưa nộp', value: response?.quickSummary.notSubmitted ?? data.summary.notSubmitted ?? 0, subtitle: 'SV chưa gửi phiếu', Icon: FileClock, filterKey: 'NOT_SUBMITTED' },
+            { label: 'Khoa chấm', value: response?.quickSummary.reviewing ?? data.summary.reviewing ?? 0, subtitle: 'SV đã nộp, Khoa xét', Icon: Building2, filterKey: 'REVIEWING' },
+            { label: 'Khoa đã gửi', value: response?.quickSummary.sent ?? data.summary.sent ?? 0, subtitle: 'Chờ CTSV công bố', Icon: Send, filterKey: 'SENT' },
+            { label: 'Đã công bố', value: response?.quickSummary.published ?? data.summary.published ?? 0, subtitle: 'Đã công bố điểm', Icon: FileCheck, filterKey: 'PUBLISHED' },
+            { label: 'Phúc khảo', value: response?.quickSummary.pendingAppeals ?? data.summary.pendingAppeals ?? 0, subtitle: 'Đơn phúc khảo chờ', Icon: MessageSquareWarning, filterKey: 'APPEALS' },
+          ].map(({ label, value, subtitle, Icon, filterKey }) => {
+            const isSelected = filterKey ? state === filterKey : !state;
+            return (
+              <button
+                key={label}
+                type="button"
+                onClick={() => setFilter('state', filterKey && state === filterKey ? '' : filterKey)}
+                className={`text-left rounded-xl border border-t-[3px] p-3 shadow-2xs transition-all cursor-pointer ${
+                  isSelected
+                    ? 'bg-gradient-to-br from-blue-50 via-white to-blue-100/40 border-[#1D6FC2] border-t-[#1D6FC2] ring-1 ring-[#1D6FC2]/25'
+                    : 'bg-white border-slate-200 border-t-[#1D6FC2]/60 hover:border-[#1D6FC2]/50 hover:shadow-sm'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <span className="text-[11px] font-bold text-slate-600 uppercase tracking-wide">{label}</span>
+                  <div className={`h-7 w-7 rounded-lg border flex items-center justify-center shrink-0 ${isSelected ? 'bg-[#1D6FC2] text-white border-[#1D6FC2]' : 'bg-blue-50 text-[#1D6FC2] border-blue-100'}`}>
+                    <Icon className="w-4 h-4" />
+                  </div>
+                </div>
+                <div className={`mt-1 text-2xl font-extrabold font-heading tabular-nums ${isSelected ? 'text-[#1D6FC2]' : 'text-slate-900'}`}>
+                  {value}
+                </div>
+                <div className="mt-0.5 text-[11px] text-slate-500 truncate">{subtitle}</div>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {admin && conditions && (
-        <div className="rounded-[12px] border border-blue-200 bg-blue-50/40 p-4 text-sm space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="font-semibold text-slate-900">
-              Công bố toàn trường:{' '}
-              <span className={conditions.canPublish ? 'text-emerald-700' : 'text-amber-700'}>
-                {conditions.canPublish ? 'Đủ điều kiện công bố' : 'Chưa đủ điều kiện toàn trường'}
-              </span>
+        <div className="rounded-xl border border-blue-200 bg-blue-50/40 px-4 py-3 text-xs space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-bold text-sm text-slate-900">
+                  Công bố toàn trường:{' '}
+                  <span className={conditions.canPublish ? 'text-emerald-700' : 'text-amber-700'}>
+                    {conditions.canPublish ? 'Đủ điều kiện công bố' : 'Chưa đủ điều kiện toàn trường'}
+                  </span>
+                </span>
+                {conditions.correctionOnly && (
+                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                    Chỉ công bố lại kết quả đã hiệu chỉnh
+                  </span>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2 text-[#475569]">
+                <span>
+                  {conditions.canPublish
+                    ? 'Bộ lọc Khoa và lớp chỉ thay đổi danh sách đang xem.'
+                    : conditions.publishBlockers[0] || 'Còn điều kiện chưa hoàn tất.'}
+                </span>
+                {!conditions.canPublish && conditions.publishBlockers.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllBlockers((v) => !v)}
+                    className="inline-flex items-center gap-1 font-semibold text-[#1D6FC2] hover:underline"
+                  >
+                    {showAllBlockers ? (
+                      <>Thu gọn <ChevronUp className="w-3.5 h-3.5" /></>
+                    ) : (
+                      <>Xem chi tiết ({conditions.publishBlockers.length}) <ChevronDown className="w-3.5 h-3.5" /></>
+                    )}
+                  </button>
+                )}
+              </div>
             </div>
-            <Link className="text-xs font-semibold text-[#1D6FC2] hover:underline" to={'/admin/terms?termId=' + termId}>
-              Đi tới Kỳ đánh giá để chốt kỳ →
-            </Link>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                disabled={loading || busy || !conditions.canPublish || closed}
+                onClick={() => { setPublishConfirm(''); setShowPublish(true); }}
+                className="rounded-lg bg-[#1D6FC2] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#175A9E] disabled:opacity-40"
+              >
+                Công bố kết quả toàn trường
+              </button>
+              <button
+                type="button"
+                disabled={loading || busy || closed || conditions.correctionOnly}
+                onClick={() => void act(async () => {
+                  const res = await apiClient.syncWorkflowRoster(termId);
+                  return res;
+                }, 'Đã đồng bộ danh sách sinh viên bổ sung cho kỳ.')}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+              >
+                Đồng bộ SV bổ sung
+              </button>
+              <Link className="text-xs font-semibold text-[#1D6FC2] hover:underline px-1" to={'/admin/terms?termId=' + termId}>
+                Chốt kỳ →
+              </Link>
+            </div>
           </div>
-          <p className="text-xs text-[#475569]">
-            {conditions.canPublish ? 'Bộ lọc Khoa và lớp chỉ thay đổi danh sách đang xem.' : null}
-          </p>
-          {!conditions.canPublish && <ul className="list-disc pl-5 text-xs text-amber-800">
-            {conditions.publishBlockers.map((reason, i) => <li key={i}>{reason}</li>)}
-          </ul>}
-          <div className="flex flex-wrap items-center gap-3 pt-1">
-            {conditions.correctionOnly && <strong>Chỉ công bố lại kết quả đã hiệu chỉnh</strong>}
-            <button disabled={loading || busy || !conditions.canPublish || closed} onClick={() => { setPublishConfirm(''); setShowPublish(true); }} className="rounded-[6px] bg-[#1D6FC2] px-4 py-2 text-xs font-semibold text-white hover:bg-[#175A9E] disabled:opacity-40">
-              Công bố kết quả toàn trường
-            </button>
-            <button
-              type="button"
-              disabled={loading || busy || closed || conditions.correctionOnly}
-              onClick={() => void act(async () => {
-                const res = await apiClient.syncWorkflowRoster(termId);
-                return res;
-              }, 'Đã đồng bộ danh sách sinh viên bổ sung cho kỳ.')}
-              className="rounded-[6px] border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
-            >
-              Đồng bộ SV bổ sung
-            </button>
-          </div>
+
+          {showAllBlockers && !conditions.canPublish && conditions.publishBlockers.length > 1 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-1 pt-2 border-t border-blue-200/70 text-[11px] text-amber-800">
+              {conditions.publishBlockers.map((reason, i) => (
+                <div key={i} className="truncate" title={reason}>• {reason}</div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
 
     </>}
     <section aria-label="Danh sách đánh giá" aria-busy={loading} className="min-h-[180px] space-y-3">
-      {admin && !compact && classId && data && (
+      {admin && !compact && (facultyId || classId) && data && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-[12px] border border-[#BFDBFE] bg-[#EFF6FF]/60 px-4 py-2.5 text-xs">
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => setFilter('classId', '')}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#BFDBFE] bg-white px-2.5 py-1.5 font-semibold text-[#1D6FC2] hover:bg-[#EFF6FF] transition-colors"
+              onClick={() => {
+                setParams(current => {
+                  const next = new URLSearchParams(current);
+                  next.delete('facultyId');
+                  next.delete('classId');
+                  next.delete('page');
+                  next.set('termId', termId);
+                  return next;
+                });
+              }}
+              className="inline-flex items-center gap-1 rounded-lg border border-[#BFDBFE] bg-white px-2.5 py-1.5 font-semibold text-[#1D6FC2] hover:bg-[#EFF6FF] transition-colors"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              Quay lại danh sách Lớp
+              Tất cả Khoa
             </button>
+            {classId && (
+              <button
+                type="button"
+                onClick={() => setFilter('classId', '')}
+                className="inline-flex items-center gap-1 rounded-lg border border-[#BFDBFE] bg-white px-2.5 py-1.5 font-semibold text-[#1D6FC2] hover:bg-[#EFF6FF] transition-colors"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                Danh sách Lớp
+              </button>
+            )}
             <span className="font-bold text-[#0F172A] text-sm">
-              Lớp {options.classes.find(c => c.id === classId)?.name || options.classes.find(c => c.id === classId)?.code || 'đang chọn'}
+              {facultyId ? (options.faculties.find(f => f.id === facultyId)?.name || 'Khoa đang chọn') : ''}
+              {facultyId && classId ? ' / ' : ''}
+              {classId ? `Lớp ${options.classes.find(c => c.id === classId)?.name || options.classes.find(c => c.id === classId)?.code || 'đang chọn'}` : ''}
             </span>
-            <span className="text-[#475569]">· {data.total} sinh viên</span>
+            <span className="text-[#475569]">
+              · {!classId ? `${data.classProgress?.length ?? 0} lớp · ` : ''}{data.total} sinh viên
+            </span>
+          </div>
+        </div>
+      )}
+
+      {admin && !compact && data && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/80 px-4 py-2.5 text-xs">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <span className="text-slate-600">
+              Hoàn thành:{' '}
+              <strong className="text-slate-900 tabular-nums">
+                {data.total > 0 ? Math.round((((data.summary.sent || 0) + (data.summary.recordedNotSubmitted || 0)) / data.total) * 100) : 0}%
+              </strong>
+            </span>
+            <span className="text-slate-600">
+              Điểm TB:{' '}
+              <strong className="text-[#1D6FC2] tabular-nums">
+                {reportSummary?.averageScore !== null && reportSummary?.averageScore !== undefined ? reportSummary.averageScore : '—'}
+              </strong>
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+            <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold tabular-nums">
+              Xuất sắc: {reportSummary?.distribution?.XUAT_SAC ?? 0}
+            </span>
+            <span className="px-2 py-0.5 rounded-full bg-blue-50 text-[#1D6FC2] border border-blue-200 font-semibold tabular-nums">
+              Tốt: {reportSummary?.distribution?.TOT ?? 0}
+            </span>
+            <span className="px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 font-semibold tabular-nums">
+              Khá: {reportSummary?.distribution?.KHA ?? 0}
+            </span>
+            <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-semibold tabular-nums">
+              TB: {reportSummary?.distribution?.TRUNG_BINH ?? 0}
+            </span>
+            <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 font-semibold tabular-nums">
+              Yếu: {reportSummary?.distribution?.YEU ?? 0}
+            </span>
           </div>
         </div>
       )}
 
       {loading ? <div role="status" aria-label="Đang tải danh sách đánh giá" className="rounded-[12px] border border-[#E8E8EC] bg-[#FFFFFF] p-4"><p className="text-xs sm:text-sm text-[#6B6B6B] mb-3">Đang tải danh sách đánh giá…</p><TableSkeleton rows={5} cols={5} /></div>
       : loadError ? <div role="alert" className="rounded-[12px] border border-[#FECACA] bg-[#FEF2F2] p-5 text-xs sm:text-sm text-[#991B1B]"><h2 className="font-bold font-heading text-sm sm:text-base">Không tải được danh sách đánh giá</h2><p className="mt-1">{loadError}</p><button type="button" onClick={() => setRefresh(value => value + 1)} className="mt-3 rounded-[6px] border border-[#FCA5A5] bg-[#FFFFFF] px-3.5 py-1.5 font-semibold text-xs text-[#991B1B] hover:bg-[#FEE2E2] transition-colors">Thử lại</button></div>
+      : admin && !compact && !facultyId && !classId && !query.trim() && adminViewMode === 'classes' && data?.facultyProgress && data.facultyProgress.length > 0 ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {data.facultyProgress.map(fac => {
+            const facClasses = (data.classProgress || []).filter(c => c.facultyId === fac.id);
+            const pct = fac.total > 0 ? Math.round((fac.sent / fac.total) * 100) : 0;
+            const notSubmitted = facClasses.reduce((s, c) => s + c.notSubmitted, 0);
+            const reviewing = facClasses.reduce((s, c) => s + c.reviewing + c.ready, 0);
+            return (
+              <button
+                key={fac.id}
+                type="button"
+                onClick={() => setFilter('facultyId', fac.id)}
+                className="text-left rounded-xl border border-[#E2E8F0] bg-white p-4 hover:border-[#1D6FC2] hover:shadow-sm transition-all group space-y-2.5"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="h-8 w-8 rounded-lg bg-blue-50 text-[#1D6FC2] border border-blue-100 flex items-center justify-center shrink-0">
+                      <Building2 className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="font-bold text-sm text-[#0F172A] group-hover:text-[#1D6FC2] truncate">
+                        {fac.name}
+                      </div>
+                      <div className="text-[11px] text-[#64748B]">
+                        {facClasses.length} lớp · {fac.total} sinh viên
+                      </div>
+                    </div>
+                  </div>
+                  <span className="inline-flex items-center gap-1 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1 text-xs font-semibold text-[#1D6FC2] group-hover:border-[#1D6FC2] group-hover:bg-[#EFF6FF] shrink-0">
+                    Xem lớp <ChevronRight className="w-3.5 h-3.5" />
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2.5">
+                  <div className="flex-1 h-2 rounded-full bg-[#E2E8F0] overflow-hidden">
+                    <div
+                      style={{ width: `${pct}%` }}
+                      className={`h-full rounded-full transition-all duration-300 ${pct === 100 ? 'bg-emerald-500' : 'bg-[#1D6FC2]'}`}
+                    />
+                  </div>
+                  <span className="text-xs font-bold text-[#0F172A] tabular-nums shrink-0">
+                    {fac.sent}/{fac.total} ({pct}%)
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5 text-[11px]">
+                  {notSubmitted > 0 && <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-medium">Chưa nộp: {notSubmitted}</span>}
+                  {reviewing > 0 && <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-medium">Khoa xử lý: {reviewing}</span>}
+                  {fac.sent - fac.published > 0 && <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 font-medium">Chờ công bố: {fac.sent - fac.published}</span>}
+                  {fac.published > 0 && <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium">Công bố: {fac.published}</span>}
+                  {fac.pendingAppeals > 0 && <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 font-semibold">{fac.pendingAppeals} phúc khảo</span>}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      )
       : admin && !compact && !classId && !query.trim() && adminViewMode === 'classes' && data?.classProgress && data.classProgress.length > 0 ? (
         <div className="overflow-x-auto rounded-[12px] border border-[#E2E8F0] bg-white shadow-2xs">
           <table className="w-full text-left text-xs sm:text-sm">
             <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[11px] font-bold uppercase tracking-wider text-[#475569]">
               <tr>
                 <th className="p-3.5">Lớp</th>
-                <th className="p-3.5">Khoa</th>
                 <th className="p-3.5 text-center">Sĩ số</th>
                 <th className="p-3.5 min-w-[180px]">Tiến độ xử lý</th>
                 <th className="p-3.5">Phân bố hồ sơ</th>
@@ -425,9 +626,6 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
                       <span className="font-bold text-[#0F172A] group-hover:text-[#1D6FC2] transition-colors">
                         {classLabel}
                       </span>
-                    </td>
-                    <td className="p-3.5 text-[#475569] text-xs">
-                      {cls.facultyName || '—'}
                     </td>
                     <td className="p-3.5 text-center">
                       <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-[#F1F5F9] text-[#0F172A] border border-[#E2E8F0] tabular-nums">
@@ -562,23 +760,63 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
                     )}
                   </p>
                 </td>
-                <td className="space-y-1.5 p-3.5 text-right">
-                  <Link
-                    className="inline-flex items-center gap-1 text-xs font-bold text-[#1D6FC2] hover:text-[#175A9E] hover:underline"
-                    to={(admin ? '/admin/results/' : '/officer/students/') + r.studentId + (admin ? '' : '/assessment') + '?termId=' + termId + '&returnTo=' + encodeURIComponent(base + '?' + params.toString())}
-                  >
-                    Xem phiếu →
-                  </Link>
-                  {!compact && !closed && admin && r.state === 'SENT' && !r.publication && !r.reviewWindow?.reason && (
-                    <button className="block text-xs font-semibold text-[#D97706] hover:underline ml-auto" onClick={() => { setReasonAction({row:r,type:'return'}); setReason(''); }}>
-                      Trả Khoa
-                    </button>
-                  )}
-                  {!compact && !closed && admin && r.state === 'PUBLISHED' && <button className="block text-xs font-semibold text-indigo-700 hover:underline ml-auto" onClick={() => { setReasonAction({ row: r, type: 'correction' }); setReason(''); }}>Yêu cầu điều chỉnh</button>}
-                  {!compact && !closed && admin && !conditions?.correctionOnly && !['PUBLISHED','NOT_SUBMITTED_RECORDED'].includes(r.state) && <button className="block text-xs font-semibold text-rose-700 hover:underline ml-auto" onClick={() => { setReasonAction({ row: r, type: 'exclude' }); setReason(''); }}>Loại trừ khỏi kỳ</button>}
-                  {!compact && !closed && admin && !conditions?.correctionOnly && r.canRestore && <button className="block text-xs font-semibold text-emerald-700 hover:underline ml-auto" onClick={() => void act(() => apiClient.restoreStudentToTerm(termId, r.studentId), 'Đã khôi phục sinh viên vào kỳ.')}>Khôi phục</button>}
+                <td className="p-3.5 text-right whitespace-nowrap">
+                  <div className="inline-flex items-center justify-end gap-1.5">
+                    <Link
+                      title="Xem phiếu"
+                      aria-label="Xem phiếu"
+                      className="p-1.5 rounded-lg border border-blue-200 bg-blue-50 text-[#1D6FC2] hover:bg-blue-100 transition-colors inline-flex items-center justify-center"
+                      to={(admin ? '/admin/results/' : '/officer/students/') + r.studentId + (admin ? '' : '/assessment') + '?termId=' + termId + '&returnTo=' + encodeURIComponent(base + '?' + params.toString())}
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                    </Link>
+                    {!compact && !closed && admin && r.state === 'SENT' && !r.publication && !r.reviewWindow?.reason && (
+                      <button
+                        type="button"
+                        title="Trả Khoa"
+                        aria-label="Trả Khoa"
+                        className="p-1.5 rounded-lg border border-amber-200 bg-amber-50 text-[#D97706] hover:bg-amber-100 transition-colors"
+                        onClick={() => { setReasonAction({row:r,type:'return'}); setReason(''); }}
+                      >
+                        <Undo2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                    {!compact && !closed && admin && r.state === 'PUBLISHED' && (
+                      <button
+                        type="button"
+                        title="Yêu cầu điều chỉnh"
+                        aria-label="Yêu cầu điều chỉnh"
+                        className="p-1.5 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition-colors"
+                        onClick={() => { setReasonAction({ row: r, type: 'correction' }); setReason(''); }}
+                      >
+                        <FileEdit className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                    {!compact && !closed && admin && !conditions?.correctionOnly && !['PUBLISHED','NOT_SUBMITTED_RECORDED'].includes(r.state) && (
+                      <button
+                        type="button"
+                        title="Loại trừ khỏi kỳ"
+                        aria-label="Loại trừ khỏi kỳ"
+                        className="p-1.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 transition-colors"
+                        onClick={() => { setReasonAction({ row: r, type: 'exclude' }); setReason(''); }}
+                      >
+                        <UserMinus className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                    {!compact && !closed && admin && !conditions?.correctionOnly && r.canRestore && (
+                      <button
+                        type="button"
+                        title="Khôi phục"
+                        aria-label="Khôi phục"
+                        className="p-1.5 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition-colors"
+                        onClick={() => void act(() => apiClient.restoreStudentToTerm(termId, r.studentId), 'Đã khôi phục sinh viên vào kỳ.')}
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
                   {!compact && !closed && !admin && classId && r.canRecordNotSubmitted && (
-                    <label className="block text-xs text-red-800"><input type="checkbox" disabled={busy || !!absence} checked={missing.includes(r.studentId)}
+                    <label className="mt-1 block text-xs text-red-800"><input type="checkbox" disabled={busy || !!absence} checked={missing.includes(r.studentId)}
                       onChange={e => setMissing(ids => e.target.checked ? [...ids,r.studentId] : ids.filter(id => id !== r.studentId))}/> Chọn ghi nhận không nộp</label>
                   )}
                   {!compact && !closed && !admin && r.canRecordNotSubmitted && (

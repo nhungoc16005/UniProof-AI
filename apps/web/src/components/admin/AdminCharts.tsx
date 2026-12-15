@@ -331,8 +331,8 @@ export const AdminCharts: React.FC<{
                   : 'Chưa có kết quả công bố trong kỳ này'}
               </p>
             </div>
-            <Link to={`/admin/reports?termId=${termId}`} className="text-xs font-semibold text-[#1D6FC2] hover:underline shrink-0">
-              Báo cáo chi tiết →
+            <Link to={`/admin/results?termId=${termId}`} className="text-xs font-semibold text-[#1D6FC2] hover:underline shrink-0">
+              Xem chi tiết &amp; Xuất Excel →
             </Link>
           </div>
 

@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Link } from 'react-router-dom';
 import { User, Faculty, Class, Role } from '../../types';
 import { apiClient } from '../../lib/apiClient';
 import { 
@@ -622,20 +621,18 @@ export const UserManagement: React.FC = () => {
   return (
     <div className="space-y-6 pb-12">
       
-      {/* 1. Header Banner */}
-      <div className="bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+      {/* 1. Compact Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-[#1d6fc2] mb-1.5 border border-blue-200/50">
-            <School className="w-3.5 h-3.5" />
-            <span>Phòng Công tác Sinh viên</span>
-          </div>
-          <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-            Tài khoản & đơn vị
+          <h1 className="text-xl sm:text-2xl font-bold font-heading text-slate-900 tracking-tight">
+            Tài khoản &amp; đơn vị
           </h1>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Quản lý cơ cấu Khoa, Lớp sinh hoạt và tài khoản Sinh viên, Cán bộ, Quản trị viên
+          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Link to="/admin/users/issues" className="inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800 hover:bg-amber-100"><AlertTriangle className="h-3.5 w-3.5"/>Yêu cầu cập nhật dữ liệu</Link>
           {/* View Mode Toggle Pill */}
           <div className="flex items-center p-1 bg-slate-100 rounded-xl border border-slate-200">
             <button
@@ -691,7 +688,7 @@ export const UserManagement: React.FC = () => {
 
           <button
             onClick={() => handleOpenCreateUserModal()}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#1d6fc2] hover:bg-[#175ea5] text-white font-bold text-xs rounded-xl shadow-md shadow-blue-600/20 transition cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#1d6fc2] hover:bg-[#175ea5] text-white font-bold text-xs rounded-xl shadow-sm transition cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>Thêm tài khoản</span>
@@ -699,14 +696,16 @@ export const UserManagement: React.FC = () => {
         </div>
       </div>
 
-      {/* 2. KPI Summary Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-xs">
-          <div className="flex items-center justify-between text-slate-400 mb-1">
-            <span className="text-[11px] font-bold uppercase tracking-wider">Tổng tài khoản</span>
-            <Users className="w-4 h-4 text-blue-500" />
+      {/* 2. KPI Summary Cards (Compact) */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+        <div className="bg-white border border-slate-200 border-t-[3px] border-t-[#1D6FC2] rounded-xl p-3 shadow-2xs">
+          <div className="flex items-center justify-between mb-1">
+            <span className="text-[11px] font-bold text-slate-600 uppercase tracking-wide">Tổng tài khoản</span>
+            <div className="h-7 w-7 rounded-lg bg-blue-50 text-[#1D6FC2] border border-blue-100 flex items-center justify-center">
+              <Users className="w-4 h-4" />
+            </div>
           </div>
-          <div className="text-2xl font-black text-slate-900">{stats.total}</div>
+          <div className="text-2xl font-extrabold font-heading text-slate-900 tabular-nums">{stats.total}</div>
           <div className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1.5">
             <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500" />
             <span>{stats.active} hoạt động</span>
@@ -715,34 +714,40 @@ export const UserManagement: React.FC = () => {
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-xs">
-          <div className="flex items-center justify-between text-slate-400 mb-1">
-            <span className="text-[11px] font-bold uppercase tracking-wider">Khoa / Đơn vị</span>
-            <Building2 className="w-4 h-4 text-sky-500" />
+        <div className="bg-white border border-slate-200 border-t-[3px] border-t-sky-500 rounded-xl p-3 shadow-2xs">
+          <div className="flex items-center justify-between mb-1">
+            <span className="text-[11px] font-bold text-slate-600 uppercase tracking-wide">Khoa / Đơn vị</span>
+            <div className="h-7 w-7 rounded-lg bg-sky-50 text-sky-600 border border-sky-100 flex items-center justify-center">
+              <Building2 className="w-4 h-4" />
+            </div>
           </div>
-          <div className="text-2xl font-black text-sky-700">{faculties.length}</div>
+          <div className="text-2xl font-extrabold font-heading text-sky-700 tabular-nums">{faculties.length}</div>
           <div className="text-[11px] text-slate-500 mt-0.5">
             Cơ cấu đào tạo cấp Trường
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-xs">
-          <div className="flex items-center justify-between text-slate-400 mb-1">
-            <span className="text-[11px] font-bold uppercase tracking-wider">Lớp sinh hoạt</span>
-            <GraduationCap className="w-4 h-4 text-emerald-500" />
+        <div className="bg-white border border-slate-200 border-t-[3px] border-t-emerald-500 rounded-xl p-3 shadow-2xs">
+          <div className="flex items-center justify-between mb-1">
+            <span className="text-[11px] font-bold text-slate-600 uppercase tracking-wide">Lớp sinh hoạt</span>
+            <div className="h-7 w-7 rounded-lg bg-emerald-50 text-emerald-600 border border-emerald-100 flex items-center justify-center">
+              <GraduationCap className="w-4 h-4" />
+            </div>
           </div>
-          <div className="text-2xl font-black text-emerald-700">{classes.length}</div>
+          <div className="text-2xl font-extrabold font-heading text-emerald-700 tabular-nums">{classes.length}</div>
           <div className="text-[11px] text-slate-500 mt-0.5">
             {stats.students} Sinh viên đang theo học
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-xs">
-          <div className="flex items-center justify-between text-slate-400 mb-1">
-            <span className="text-[11px] font-bold uppercase tracking-wider">Cán bộ & Admin</span>
-            <ShieldCheck className="w-4 h-4 text-purple-500" />
+        <div className="bg-white border border-slate-200 border-t-[3px] border-t-purple-500 rounded-xl p-3 shadow-2xs">
+          <div className="flex items-center justify-between mb-1">
+            <span className="text-[11px] font-bold text-slate-600 uppercase tracking-wide">Cán bộ &amp; Admin</span>
+            <div className="h-7 w-7 rounded-lg bg-purple-50 text-purple-600 border border-purple-100 flex items-center justify-center">
+              <ShieldCheck className="w-4 h-4" />
+            </div>
           </div>
-          <div className="text-2xl font-black text-purple-700">{stats.staff + stats.admins}</div>
+          <div className="text-2xl font-extrabold font-heading text-purple-700 tabular-nums">{stats.staff + stats.admins}</div>
           <div className="text-[11px] text-slate-500 mt-0.5">
             {stats.staff} Cán bộ Khoa · {stats.admins} Quản trị viên
           </div>
