@@ -5,7 +5,7 @@ import { useAuth } from '../../context/AuthContext';
 import { Evidence } from '../../types';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { PageHeader } from '../../components/shared/PageHeader';
-import { Search, RefreshCw, ChevronLeft, ChevronRight, FileCheck, ArrowRight, User } from 'lucide-react';
+import { Search, RefreshCw, ChevronLeft, ChevronRight, FileCheck, User, ShieldCheck, FileText, Clock, AlertCircle, CheckCircle2 } from 'lucide-react';
 import type { EvidenceQueueSummary } from '../../lib/facultyAnalytics';
 
 const emptySummary: EvidenceQueueSummary = { NEEDS_HUMAN_REVIEW: 0, NEEDS_SUPPLEMENT: 0, PROCESSING: 0, APPROVED: 0, REJECTED: 0, decided: 0 };
@@ -139,6 +139,32 @@ export const ReviewQueue: React.FC = () => {
       />
 
       {safeReturnTo && <Link to={safeReturnTo} className="inline-flex items-center gap-1 text-sm font-semibold text-[#1D6FC2] hover:underline"><ChevronLeft className="h-4 w-4" /> Quay lại lớp đang xem</Link>}
+
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        {[
+          { label: 'Chờ xác minh', value: summary.NEEDS_HUMAN_REVIEW, key: 'NEEDS_HUMAN_REVIEW', Icon: ShieldCheck, top: 'border-t-[#1D6FC2]', color: 'text-[#1D6FC2] bg-blue-50' },
+          { label: 'Chờ bổ sung', value: summary.NEEDS_SUPPLEMENT, key: 'NEEDS_SUPPLEMENT', Icon: AlertCircle, top: 'border-t-amber-500', color: 'text-amber-700 bg-amber-50' },
+          { label: 'Đang xử lý AI', value: summary.PROCESSING, key: 'PROCESSING', Icon: Clock, top: 'border-t-indigo-500', color: 'text-indigo-700 bg-indigo-50' },
+          { label: 'Đã quyết định', value: summary.decided, key: 'DECIDED', Icon: CheckCircle2, top: 'border-t-emerald-500', color: 'text-emerald-700 bg-emerald-50' },
+        ].map(({ label, value, key, Icon, top, color }) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => filter('status', key === 'DECIDED' ? 'APPROVED' : key)}
+            className={`text-left rounded-xl border border-slate-200 border-t-[3px] ${top} bg-white px-4 py-3 flex items-center justify-between shadow-2xs hover:bg-slate-50/80 transition`}
+          >
+            <div>
+              <span className="text-[11px] font-bold uppercase text-slate-500 block">{label}</span>
+              <strong className="text-2xl font-extrabold text-slate-900 tabular-nums">
+                {summaryLoading ? '…' : value}
+              </strong>
+            </div>
+            <div className={`h-8 w-8 rounded-lg flex items-center justify-center ${color}`}>
+              <Icon className="h-4 w-4" />
+            </div>
+          </button>
+        ))}
+      </div>
 
       <div className="space-y-3">
         <div className="flex gap-2 overflow-x-auto pb-1" aria-label="Nhóm trạng thái minh chứng">
@@ -305,22 +331,25 @@ export const ReviewQueue: React.FC = () => {
                     <td className="py-3.5 px-4">
                       <StatusBadge status={e.status} isOfficer />
                     </td>
-                    <td className="py-3.5 px-4 text-right">
-                      <div className="inline-flex flex-col items-end gap-1.5">
+                    <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center justify-end gap-1.5">
                         <Link
                           to={`/officer/review/${e.id}?termId=${termId}&returnTo=${encodeURIComponent(
                             '/officer/queue?' + params.toString()
                           )}`}
-                          className="inline-flex items-center gap-1 text-xs font-bold text-[#1D6FC2] hover:text-[#175A9E] hover:underline"
+                          title="Xác minh minh chứng"
+                          aria-label="Xác minh minh chứng"
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#C2DBF2] bg-[#F0F6FC] text-[#1D6FC2] hover:bg-[#E1EDF9] transition"
                         >
-                          Xác minh
-                          <ArrowRight className="h-3 w-3" />
+                          <ShieldCheck className="h-4 w-4" />
                         </Link>
                         <Link
                           to={`/officer/students/${e.studentId}/assessment?termId=${termId}&returnTo=${encodeURIComponent('/officer/queue?' + params.toString())}`}
-                          className="text-xs text-[#64748B] hover:text-[#0F172A] hover:underline"
+                          title="Xem phiếu đánh giá sinh viên"
+                          aria-label="Xem phiếu đánh giá sinh viên"
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition"
                         >
-                          Xem chi tiết đánh giá
+                          <FileText className="h-4 w-4" />
                         </Link>
                       </div>
                     </td>

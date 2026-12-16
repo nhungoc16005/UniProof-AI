@@ -1,11 +1,11 @@
-import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ImportBatchType, Role } from '@prisma/client';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
-import { ConfirmGroundingImportDto, PreviewGroundingImportDto, RevokeBatchDto } from './dto/grounding-import.dto';
+import { ConfirmGroundingImportDto, CreateClubMemberDto, PreviewGroundingImportDto, RevokeBatchDto, UpdateClubMemberDto } from './dto/grounding-import.dto';
 import { GroundingImportService } from './grounding-import.service';
 
 @ApiTags('Grounding Import')
@@ -27,6 +27,43 @@ export class GroundingImportController {
   @ApiOperation({ summary: 'Xác nhận nhập dữ liệu căn cứ từ file Excel vào hệ thống' })
   async confirm(@CurrentUser() actor: any, @Body() dto: ConfirmGroundingImportDto) {
     return this.groundingImportService.confirm(actor, dto);
+  }
+
+  @Get('clubs')
+  @Roles(Role.STAFF, Role.ADMIN)
+  @ApiOperation({ summary: 'Danh sách thành viên CLB / Ban cán sự đang hiệu lực trong kỳ' })
+  async listClubMembers(
+    @CurrentUser() actor: any,
+    @Query('termId') termId: string,
+    @Query('search') search?: string,
+    @Query('organizationName') organizationName?: string,
+  ) {
+    return this.groundingImportService.listClubMembers(actor, termId, { search, organizationName });
+  }
+
+  @Post('clubs')
+  @Roles(Role.STAFF, Role.ADMIN)
+  @ApiOperation({ summary: 'Thêm 1 thành viên CLB thủ công' })
+  async createClubMember(@CurrentUser() actor: any, @Body() dto: CreateClubMemberDto) {
+    return this.groundingImportService.createClubMember(actor, dto);
+  }
+
+  @Patch('clubs/:id')
+  @Roles(Role.STAFF, Role.ADMIN)
+  @ApiOperation({ summary: 'Cập nhật thông tin thành viên CLB' })
+  async updateClubMember(
+    @CurrentUser() actor: any,
+    @Param('id') id: string,
+    @Body() dto: UpdateClubMemberDto,
+  ) {
+    return this.groundingImportService.updateClubMember(actor, id, dto);
+  }
+
+  @Delete('clubs/:id')
+  @Roles(Role.STAFF, Role.ADMIN)
+  @ApiOperation({ summary: 'Xóa (thu hồi) 1 thành viên khỏi danh sách CLB' })
+  async deleteClubMember(@CurrentUser() actor: any, @Param('id') id: string) {
+    return this.groundingImportService.deleteClubMember(actor, id);
   }
 
   @Get('batches')

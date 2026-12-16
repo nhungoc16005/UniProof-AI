@@ -2,6 +2,37 @@ import React, { useState, useRef, useEffect } from 'react';
 import * as XLSX from 'xlsx';
 import { apiClient as api } from '../../lib/apiClient';
 import { Term } from '../../types';
+import { AlertCircle, CheckCircle2, Download, UploadCloud } from 'lucide-react';
+
+function normHeader(key: string): string {
+  return key
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s\-./]+/g, '_');
+}
+
+function readCell(row: Record<string, string>, aliases: string[]): string {
+  for (const a of aliases) {
+    if (row[a] !== undefined && row[a] !== null && String(row[a]).trim() !== '') {
+      return String(row[a]).trim();
+    }
+  }
+  const map = new Map<string, string>();
+  for (const [k, v] of Object.entries(row)) {
+    if (v !== undefined && v !== null && String(v).trim() !== '') {
+      map.set(normHeader(k), String(v).trim());
+    }
+  }
+  for (const a of aliases) {
+    const val = map.get(normHeader(a));
+    if (val) return val;
+  }
+  return '';
+}
 
 export const roles: Record<string, string> = {
   PARTICIPANT: 'Tham gia chính',
@@ -20,7 +51,7 @@ export function download(name: string, rows: object[]) {
   XLSX.utils.book_append_sheet(book, XLSX.utils.json_to_sheet(rows), 'Danh sách');
   XLSX.writeFile(book, name + '.xlsx');
 }
-type Row = { studentCode: string; role: string };
+type Row = { studentCode: string; role: string; fullName?: string; className?: string };
 type Preview = Awaited<ReturnType<typeof api.previewParticipants>>;
 const btn = 'rounded-lg border bg-white px-3 py-2 font-semibold disabled:opacity-40';
 export function AttendanceImport({
@@ -84,10 +115,18 @@ export function AttendanceImport({
       });
       setText('');
       await check(
-        rows.map((r) => ({
-          studentCode: String(r.MSSV || r.studentCode || '').trim(),
-          role: roleCode(r.Vai_tro || r.role || role),
-        })),
+        rows.map((r) => {
+          const studentCode = readCell(r, ['MSSV', 'Ma_SV', 'Ma_sinh_vien', 'studentCode']);
+          const fullName = readCell(r, ['Ho_va_ten', 'Ho_ten', 'Họ và tên', 'Họ tên', 'fullName']);
+          const className = readCell(r, ['Lop', 'Lớp', 'Lop_SH', 'Lớp sinh hoạt', 'Ma_lop', 'className']);
+          const rawRole = readCell(r, ['Vai_tro', 'Vai trò', 'Chuc_vu', 'role']);
+          return {
+            studentCode,
+            role: roleCode(rawRole || role),
+            ...(fullName ? { fullName } : {}),
+            ...(className ? { className } : {}),
+          };
+        }),
         file.name,
       );
     } catch {
@@ -124,13 +163,17 @@ export function AttendanceImport({
   return (
     <fieldset disabled={saving} className="space-y-3 rounded-xl border bg-white p-4">
       <div className="flex items-center justify-between">
-        <strong>Thêm sinh viên</strong>
+        <strong>Thêm sinh viên tham gia</strong>
         <button
-          className="text-blue-700"
+          type="button"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 hover:underline"
           onClick={() =>
-            download('Mau-tham-gia', [{ MSSV: '0012345', Ho_va_ten: '', Vai_tro: 'THAM_GIA_CHINH' }])
+            download('Mau-tham-gia', [
+              { MSSV: '102210001', Ho_va_ten: 'Nguyễn Văn An', Lop: '21TCLC_DT1', Vai_tro: 'THAM_GIA_CHINH' },
+            ])
           }
         >
+          <Download className="h-3.5 w-3.5" />
           Tải mẫu Excel
         </button>
       </div>
@@ -176,7 +219,8 @@ export function AttendanceImport({
         >
           Xem trước
         </button>
-        <label className={btn + ' cursor-pointer text-blue-700'}>
+        <label className={btn + ' cursor-pointer text-blue-700 inline-flex items-center gap-1.5 text-xs'}>
+          <UploadCloud className="h-3.5 w-3.5" />
           Nhập Excel
           <input
             type="file"
@@ -192,40 +236,68 @@ export function AttendanceImport({
       </div>
       {notice && <p role="status">{notice}</p>}
       {!!preview?.previewItems.length && (
-        <section className="space-y-2">
-          <strong>
+        <section className="space-y-3">
+          <strong className="text-xs sm:text-sm block text-slate-800">
             {source} · {preview.validCount} hợp lệ · {rejected.length} lỗi hoặc bỏ qua
           </strong>
-          <div className="max-h-72 overflow-auto">
-            {preview.previewItems.map((r, i) => (
-              <div className="flex flex-wrap items-center gap-3 border-b py-2" key={r.rowIndex}>
-                <span>
-                  {r.rowIndex}. {r.studentCode} {r.fullName}
-                </span>
-                <select
-                  className="border rounded p-1"
-                  aria-label={'Vai trò dòng ' + r.rowIndex}
-                  value={r.role}
-                  onChange={(e) =>
-                    check(
-                      preview.previewItems.map((x, j) => ({
-                        studentCode: x.studentCode,
-                        role: i === j ? e.target.value : x.role,
-                      })),
-                      source,
-                    )
-                  }
-                >
-                  {!roles[r.role] && <option value={r.role}>{r.role}</option>}
-                  {Object.entries(roles).map(([v, label]) => (
-                    <option key={v} value={v}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-                <span className={r.reason ? 'text-red-700' : 'text-emerald-700'}>{r.reason || 'Hợp lệ'}</span>
-              </div>
-            ))}
+          <div className="max-h-72 overflow-auto rounded-lg border border-slate-200">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 text-[11px] font-bold uppercase text-slate-600 border-b border-slate-200 sticky top-0">
+                <tr>
+                  <th className="px-3 py-2 text-center w-12">STT</th>
+                  <th className="px-3 py-2">MSSV</th>
+                  <th className="px-3 py-2">Họ và tên</th>
+                  <th className="px-3 py-2">Lớp</th>
+                  <th className="px-3 py-2">Vai trò</th>
+                  <th className="px-3 py-2">Trạng thái / Cảnh báo</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200">
+                {preview.previewItems.map((r, i) => (
+                  <tr key={r.rowIndex} className="hover:bg-slate-50">
+                    <td className="px-3 py-2 text-center font-mono text-slate-500">{r.rowIndex}</td>
+                    <td className="px-3 py-2 font-mono font-bold text-slate-900">{r.studentCode}</td>
+                    <td className="px-3 py-2 text-slate-800">{r.fullName || '—'}</td>
+                    <td className="px-3 py-2 text-slate-600">{r.className || r.classCode || '—'}</td>
+                    <td className="px-3 py-2">
+                      <select
+                        className="border border-slate-200 rounded px-2 py-1 text-xs bg-white"
+                        aria-label={'Vai trò dòng ' + r.rowIndex}
+                        value={r.role}
+                        onChange={(e) =>
+                          check(
+                            preview.previewItems.map((x, j) => ({
+                              studentCode: x.studentCode,
+                              role: i === j ? e.target.value : x.role,
+                              ...(x.fullName ? { fullName: x.fullName } : {}),
+                              ...(x.className ? { className: x.className } : {}),
+                            })),
+                            source,
+                          )
+                        }
+                      >
+                        {!roles[r.role] && <option value={r.role}>{r.role}</option>}
+                        {Object.entries(roles).map(([v, label]) => (
+                          <option key={v} value={v}>
+                            {label}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                    <td className="px-3 py-2 space-y-1">
+                      <span className={`inline-flex items-center gap-1 font-medium ${r.reason ? 'text-rose-700' : 'text-emerald-700'}`}>
+                        {r.reason ? r.reason : <><CheckCircle2 className="h-3 w-3" /> Hợp lệ</>}
+                      </span>
+                      {r.warning && (
+                        <span className="inline-flex items-center gap-1 rounded bg-amber-50 px-2 py-0.5 text-[11px] text-amber-800 border border-amber-200 ml-2">
+                          <AlertCircle className="h-3 w-3 shrink-0" /> {r.warning}
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
           <div className="flex gap-3 flex-wrap">
             <button className={btn} onClick={invalidate}>
@@ -237,7 +309,13 @@ export function AttendanceImport({
                 onClick={() =>
                   download(
                     'Loi-danh-sach',
-                    rejected.map((r) => ({ MSSV: r.studentCode, Vai_tro: r.role, Loi: r.reason })),
+                    rejected.map((r) => ({
+                      MSSV: r.studentCode,
+                      Ho_va_ten: r.fullName || '',
+                      Lop: r.className || r.classCode || '',
+                      Vai_tro: r.role,
+                      Loi: r.reason,
+                    })),
                   )
                 }
               >
@@ -245,7 +323,7 @@ export function AttendanceImport({
               </button>
             )}
             {!!preview.validCount && (
-              <button className="rounded-lg bg-blue-700 px-4 py-2 text-white" onClick={save}>
+              <button className="rounded-lg bg-blue-700 px-4 py-2 text-white text-xs font-semibold" onClick={save}>
                 Lưu nháp ({preview.validCount})
               </button>
             )}

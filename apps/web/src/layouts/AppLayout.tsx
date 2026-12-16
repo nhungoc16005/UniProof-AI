@@ -36,11 +36,12 @@ const navIconMap: Record<string, React.ComponentType<{ className?: string }>> = 
   '/officer/evaluations': ClipboardCheck,
   '/officer/appeals': MessageSquareWarning,
   '/officer/activities': CalendarDays,
-  '/admin/activities': CalendarDays,
   '/officer/grounding-import': FileSpreadsheet,
   '/officer/criteria': BookOpen,
   '/admin': LayoutDashboard,
   '/admin/results': Award,
+  '/admin/activities': CalendarDays,
+  '/admin/clubs': FileSpreadsheet,
   '/admin/appeals': MessageSquareWarning,
   '/admin/reports': FileSpreadsheet,
   '/admin/terms': Layers,
@@ -162,7 +163,15 @@ export const AppLayout: React.FC = () => {
     const p = location.pathname;
     if (currentSection) {
       const roleLabel = user?.role === 'ADMIN' ? 'Admin/CTSV' : 'Cán bộ Khoa';
-      const tab = currentSection.tabs?.find(t => p === t.path || p.startsWith(t.path + '/')) || (p.startsWith('/officer/review/') ? currentSection.tabs?.find(t => t.path === '/officer/queue') : currentSection.tabs?.[0]);
+      const tab =
+        currentSection.tabs?.find(t => p === t.path || p.startsWith(t.path + '/')) ||
+        (p.startsWith('/officer/review/')
+          ? currentSection.tabs?.find(t => t.path === '/officer/queue')
+          : p.startsWith('/officer/students')
+            ? currentSection.tabs?.find(t => t.path === '/officer/evaluations')
+            : p.startsWith('/admin/evidence/')
+              ? currentSection.tabs?.find(t => t.path === '/admin/results')
+              : currentSection.tabs?.[0]);
       return [{ label: roleLabel, path: user?.role === 'ADMIN' ? '/admin' : '/officer' }, { label: currentSection.label, path: sectionHref(currentSection.path) }, ...(tab ? [{ label: tab.label, path: sectionHref(tab.path) }] : []), ...(/\/(assessment|review\/[^/]+|evidence\/[^/]+)$/.test(p) || /^\/admin\/results\/[^/]+$/.test(p) ? [{ label: 'Chi tiết hồ sơ' }] : [])];
     }
     const crumbs: { label: string; path?: string }[] = [];
@@ -194,7 +203,8 @@ export const AppLayout: React.FC = () => {
       if (p === '/admin/users') crumbs.push({ label: 'Quản lý tài khoản' });
       else if (p === '/admin/terms') crumbs.push({ label: 'Kỳ đánh giá' });
       else if (p === '/admin/criteria' || p === '/admin/rules' || p === '/admin/knowledge-base') crumbs.push({ label: 'Bộ tiêu chí' });
-      else if (p === '/admin/activities') crumbs.push({ label: 'Quản lý hoạt động' });
+      else if (p === '/admin/activities') crumbs.push({ label: 'Hoạt động cấp Trường' });
+      else if (p === '/admin/clubs') crumbs.push({ label: 'Quản lý CLB' });
       else if (p === '/admin/results') crumbs.push({ label: 'Tiếp nhận & công bố' });
       else if (p === '/admin/appeals') crumbs.push({ label: 'Giám sát phúc khảo' });
       else if (p === '/admin/reports' || p === '/admin/historical-results') crumbs.push({ label: 'Báo cáo kết quả' });
@@ -365,6 +375,7 @@ export const AppLayout: React.FC = () => {
                 location.pathname === tab.path ||
                 (location.pathname.startsWith(tab.path + '/') && tab.path !== item.path) ||
                 (tab.path === '/admin/results' && location.pathname.startsWith('/admin/evidence/')) ||
+                (tab.path === '/officer/evaluations' && location.pathname.startsWith('/officer/students')) ||
                 (tab.path === '/officer/queue' && location.pathname.startsWith('/officer/review/'));
               const count =
                 workCounts?.key === countsKey && tab.path === '/officer/queue'

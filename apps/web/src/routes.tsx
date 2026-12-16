@@ -44,6 +44,7 @@ import { EvidenceInspection } from './components/EvidenceInspection';
 import { ResultsReception } from './pages/admin/ResultsReception';
 import { Monitoring } from './pages/admin/Monitoring';
 import { ProfileDataIssues } from './pages/admin/ProfileDataIssues';
+import { AdminClubsPage } from './pages/admin/clubs/AdminClubsPage';
 
 // Redirect root theo vai trò hiện tại
 const RootRedirect: React.FC = () => {
@@ -135,7 +136,7 @@ export const AppRoutes: React.FC = () => {
           <Route path="review/:id" element={<ReviewDetail />} />
           <Route path="activities" element={<InternalActivities />} />
           <Route path="external-activities" element={<Navigate to="/officer/activities" replace />} />
-          <Route path="grounding-import" element={<ImportGroundingData />} />
+          <Route path="grounding-import" element={<ImportGroundingData mode="FACULTY" />} />
           <Route path="appeals" element={<AppealsResolution />} />
           <Route path="criteria" element={<CriteriaRulesView />} />
           <Route path="students" element={<StudentLookup />} />
@@ -158,6 +159,7 @@ export const AppRoutes: React.FC = () => {
           <Route path="users" element={<UserManagement />} />
           <Route path="users/issues" element={<ProfileDataIssues />} />
           <Route path="activities" element={<InternalActivities />} />
+          <Route path="clubs" element={<AdminClubsPage />} />
           <Route path="appeals" element={<AppealMonitor />} />
           <Route path="results" element={<ResultsReception />} />
           <Route path="evidence/:id" element={<EvidenceInspection />} />

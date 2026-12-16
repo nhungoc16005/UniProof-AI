@@ -9,11 +9,13 @@ import {
   ChevronLeft,
   ChevronRight,
   MessageSquare,
-  ArrowRight,
   User,
   X,
   Check,
   Ban,
+  Eye,
+  FileText,
+  Clock,
 } from 'lucide-react';
 
 export const AppealsResolution: React.FC = () => {
@@ -160,6 +162,37 @@ export const AppealsResolution: React.FC = () => {
           Đã chấp thuận · Mở mục cần chấm lại →
         </Link>
       )}
+      <div className="grid grid-cols-3 gap-3">
+        <div className="rounded-xl border border-slate-200 border-t-[3px] border-t-[#1D6FC2] bg-white px-4 py-3 flex items-center justify-between shadow-2xs">
+          <div>
+            <span className="text-[11px] font-bold uppercase text-slate-500 block">Tổng đơn theo lọc</span>
+            <strong className="text-2xl font-extrabold text-slate-900 tabular-nums">{total}</strong>
+          </div>
+          <div className="h-8 w-8 rounded-lg bg-blue-50 text-[#1D6FC2] flex items-center justify-center">
+            <MessageSquare className="h-4 w-4" />
+          </div>
+        </div>
+        <div className="rounded-xl border border-slate-200 border-t-[3px] border-t-amber-500 bg-white px-4 py-3 flex items-center justify-between shadow-2xs">
+          <div>
+            <span className="text-[11px] font-bold uppercase text-slate-500 block">Đang xem trên trang</span>
+            <strong className="text-2xl font-extrabold text-amber-700 tabular-nums">{items.length}</strong>
+          </div>
+          <div className="h-8 w-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
+            <Clock className="h-4 w-4" />
+          </div>
+        </div>
+        <div className="rounded-xl border border-slate-200 border-t-[3px] border-t-emerald-500 bg-white px-4 py-3 flex items-center justify-between shadow-2xs">
+          <div>
+            <span className="text-[11px] font-bold uppercase text-slate-500 block">Trạng thái lọc</span>
+            <strong className="text-sm font-bold text-slate-800 mt-1 block">
+              {status === 'PENDING' ? 'Chờ xử lý' : status === 'ACCEPTED' ? 'Đã chấp thuận' : status === 'REJECTED' ? 'Đã bác' : 'Tất cả'}
+            </strong>
+          </div>
+          <div className="h-8 w-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
+            <Check className="h-4 w-4" />
+          </div>
+        </div>
+      </div>
       {/* Filter bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-white p-3.5 shadow-2xs">
         <div className="flex items-center gap-2.5">
@@ -289,23 +322,27 @@ export const AppealsResolution: React.FC = () => {
                             : 'Chờ xử lý'}
                       </span>
                     </td>
-                    <td className="py-3.5 px-4 text-right">
-                      <div className="inline-flex flex-col items-end gap-1.5">
+                    <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center justify-end gap-1.5">
                         <button
-                          className="text-xs font-bold text-[#1D6FC2] hover:text-[#175A9E] hover:underline"
+                          type="button"
+                          title="Xem giải trình & xử lý"
+                          aria-label="Xem giải trình"
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#C2DBF2] bg-[#F0F6FC] text-[#1D6FC2] hover:bg-[#E1EDF9] transition"
                           onClick={() => {
                             setOpened(a);
                             setReason('');
                           }}
                         >
-                          Xem giải trình
+                          <Eye className="h-4 w-4" />
                         </button>
                         <Link
-                          className="inline-flex items-center gap-0.5 text-xs text-[#64748B] hover:text-[#0F172A] hover:underline"
+                          title="Xem phiếu đánh giá sinh viên"
+                          aria-label="Xem phiếu đánh giá"
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition"
                           to={`/officer/students/${a.studentId}/assessment?termId=${termId}&returnTo=${encodeURIComponent('/officer/appeals?' + params.toString())}`}
                         >
-                          Xem chi tiết đánh giá
-                          <ArrowRight className="h-3 w-3" />
+                          <FileText className="h-4 w-4" />
                         </Link>
                       </div>
                     </td>

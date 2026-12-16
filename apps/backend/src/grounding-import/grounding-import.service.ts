@@ -7,8 +7,32 @@ import { normalizeActivityRole, recomputeAndSaveActivityCriterion } from '../act
 import { validateVerifiedData } from '../assessments/assessments.service';
 import { ActivitiesService } from '../activities/activities.service';
 import { AssessmentsService } from '../assessments/assessments.service';
-import { ConfirmGroundingImportDto, PreviewGroundingImportDto } from './dto/grounding-import.dto';
-import { assertF15Open } from './f15-policy';
+import { ConfirmGroundingImportDto, CreateClubMemberDto, PreviewGroundingImportDto, UpdateClubMemberDto } from './dto/grounding-import.dto';
+import { assertF15Open, assertTermActiveOrReviewing } from './f15-policy';
+
+const normCompare = (v?: string | null) =>
+  String(v || '').normalize('NFC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('vi');
+
+function studentRowWarning(
+  student: { fullName: string; class?: { code?: string | null; name?: string | null } | null },
+  row: Record<string, unknown>,
+): string | undefined {
+  const declaredName = String(row.fullName ?? row.studentName ?? '').trim();
+  const declaredClass = String(row.className ?? row.classCode ?? '').trim();
+  const warnings: string[] = [];
+  if (declaredName && normCompare(declaredName) !== normCompare(student.fullName)) {
+    warnings.push(`Họ tên trên file ("${declaredName}") khác hệ thống ("${student.fullName}")`);
+  }
+  if (declaredClass) {
+    const target = normCompare(declaredClass);
+    const dbName = normCompare(student.class?.name);
+    const dbCode = normCompare(student.class?.code);
+    if (target !== dbName && target !== dbCode) {
+      warnings.push(`Lớp trên file ("${declaredClass}") khác hệ thống ("${student.class?.name || student.class?.code || '—'}")`);
+    }
+  }
+  return warnings.length ? warnings.join('; ') : undefined;
+}
 
 @Injectable()
 export class GroundingImportService {
@@ -53,7 +77,11 @@ export class GroundingImportService {
       where: { id: dto.termId },
     });
     if (!term) throw new NotFoundException('Không tìm thấy kỳ đánh giá');
-    assertF15Open(term);
+    if (dto.type === ImportBatchType.CLUB_LEADERSHIP) {
+      assertTermActiveOrReviewing(term);
+    } else {
+      assertF15Open(term);
+    }
     if(dto.type==='ACTIVITY'){
       if(!dto.activityId) throw new BadRequestException('Cần chọn hoạt động');
       return this.activitiesService.preview(dto.activityId,dto.rows,actor,dto.termId);
@@ -79,7 +107,7 @@ export class GroundingImportService {
         id: true,
         studentCode: true,
         fullName: true,
-        class: { select: { id: true, code: true, facultyId: true } },
+        class: { select: { id: true, code: true, name: true, facultyId: true } },
       },
     });
     const studentByCode = new Map(students.map((s) => [s.studentCode, s]));
@@ -100,9 +128,12 @@ export class GroundingImportService {
       rowIndex: number;
       studentCode: string;
       fullName?: string;
+      className?: string;
+      classCode?: string;
       criterionCode?: string;
       status: 'VALID' | 'ERROR' | 'SKIPPED';
       reason?: string;
+      warning?: string;
       data?: Record<string, unknown>;
     }> = [];
 
@@ -239,8 +270,11 @@ export class GroundingImportService {
           rowIndex,
           studentCode: rawCode,
           fullName: student.fullName,
+          className: student.class?.name || student.class?.code || undefined,
+          classCode: student.class?.code || undefined,
           criterionCode,
           status: 'VALID',
+          warning: studentRowWarning(student, row),
           data: rowData,
         });
         validCount++;
@@ -298,8 +332,11 @@ export class GroundingImportService {
           rowIndex,
           studentCode: rawCode,
           fullName: student.fullName,
+          className: student.class?.name || student.class?.code || undefined,
+          classCode: student.class?.code || undefined,
           criterionCode,
           status: 'VALID',
+          warning: studentRowWarning(student, row),
           data: { organizationName: orgName, roleTitle },
         });
         validCount++;
@@ -342,7 +379,11 @@ export class GroundingImportService {
       async (tx) => {
         const term = await lockTerm(tx, dto.termId);
         if (term.correctionOnly) throw new BadRequestException('Kỳ chỉ mở để hiệu chỉnh kết quả');
-        assertF15Open(term);
+        if (dto.type === ImportBatchType.CLUB_LEADERSHIP) {
+          assertTermActiveOrReviewing(term);
+        } else {
+          assertF15Open(term);
+        }
 
         if(dto.type==='ACTIVITY'){
           if(!dto.activityId || !dto.previewKey || !dto.idempotencyKey) throw new BadRequestException('Cần xem trước danh sách hoạt động');
@@ -611,6 +652,298 @@ export class GroundingImportService {
     );
   }
 
+  async listClubMembers(
+    actor: WorkflowActor,
+    termId: string,
+    query?: { search?: string; organizationName?: string },
+  ) {
+    this.assertStaffFacultyScope(actor);
+    if (!termId) throw new BadRequestException('Thiếu mã kỳ đánh giá');
+
+    const allRows = await this.prisma.clubLeadershipGrounding.findMany({
+      where: {
+        termId,
+        status: GroundingStatus.ACTIVE,
+        ...(actor.role === Role.STAFF ? { student: { class: { facultyId: actor.facultyId! } } } : {}),
+      },
+      include: {
+        student: {
+          select: {
+            id: true,
+            studentCode: true,
+            fullName: true,
+            class: {
+              select: {
+                id: true,
+                code: true,
+                name: true,
+                faculty: { select: { id: true, name: true } },
+              },
+            },
+          },
+        },
+        batch: { select: { id: true, source: true, importedAt: true } },
+      },
+      orderBy: [{ organizationName: 'asc' }, { createdAt: 'desc' }],
+    });
+
+    const orgMap = new Map<string, { name: string; count: number; criteriaSet: Set<string> }>();
+    for (const row of allRows) {
+      const name = row.organizationName.trim();
+      const entry = orgMap.get(name) || { name, count: 0, criteriaSet: new Set<string>() };
+      entry.count++;
+      entry.criteriaSet.add(row.criterionCode);
+      orgMap.set(name, entry);
+    }
+
+    const organizations = [...orgMap.values()]
+      .map((o) => ({
+        name: o.name,
+        count: o.count,
+        criteriaCodes: [...o.criteriaSet].sort(),
+      }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'vi'));
+
+    const orgFilter = query?.organizationName?.trim();
+    const search = query?.search?.trim().toLocaleLowerCase('vi');
+
+    const items = allRows.filter((row) => {
+      if (orgFilter && row.organizationName.trim() !== orgFilter) return false;
+      if (search) {
+        const hay = [
+          row.student.studentCode,
+          row.student.fullName,
+          row.student.class?.name,
+          row.student.class?.code,
+          row.student.class?.faculty?.name,
+          row.organizationName,
+          row.roleTitle,
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLocaleLowerCase('vi');
+        if (!hay.includes(search)) return false;
+      }
+      return true;
+    });
+
+    return {
+      total: items.length,
+      totalAll: allRows.length,
+      totalClubs: organizations.length,
+      tc4Count: allRows.filter((r) => r.criterionCode === '4').length,
+      tc13Count: allRows.filter((r) => r.criterionCode === '13').length,
+      organizations,
+      items,
+    };
+  }
+
+  async createClubMember(actor: WorkflowActor, dto: CreateClubMemberDto) {
+    this.assertStaffFacultyScope(actor);
+    const studentCode = dto.studentCode.trim();
+    const orgName = dto.organizationName.trim();
+    const roleTitle = dto.roleTitle.trim();
+    if (!studentCode || !orgName || !roleTitle) {
+      throw new BadRequestException('MSSV, Tên CLB và Chức vụ không được để trống');
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const term = await lockTerm(tx, dto.termId);
+      if (term.correctionOnly) throw new BadRequestException('Kỳ chỉ mở để hiệu chỉnh kết quả');
+      assertTermActiveOrReviewing(term);
+
+      const student = await tx.user.findFirst({
+        where: { studentCode, role: Role.STUDENT },
+        select: { id: true, studentCode: true, fullName: true, class: { select: { facultyId: true } } },
+      });
+      if (!student) throw new NotFoundException(`Không tìm thấy sinh viên có MSSV ${studentCode}`);
+
+      if (actor.role === Role.STAFF && student.class?.facultyId !== actor.facultyId) {
+        throw new ForbiddenException('Sinh viên không thuộc Khoa bạn phụ trách');
+      }
+
+      const handoff = await tx.assessmentHandoff.findFirst({
+        where: { termId: dto.termId, studentId: student.id },
+        select: { status: true },
+      });
+      const isLocked = await this.clubImportLocks(tx, dto.termId, [student.id]);
+      if (['SENT', 'EXCLUDED'].includes(handoff?.status ?? '') || isLocked(student.id, '4')) {
+        throw new BadRequestException('Phiếu của sinh viên đã khóa, đã chốt điểm hoặc đã công bố');
+      }
+
+      const dup = await tx.clubLeadershipGrounding.findFirst({
+        where: {
+          termId: dto.termId,
+          studentId: student.id,
+          organizationName: orgName,
+          status: GroundingStatus.ACTIVE,
+        },
+        select: { id: true },
+      });
+      if (dup) {
+        throw new ConflictException(`Sinh viên ${studentCode} đã có trong danh sách ${orgName}`);
+      }
+
+      const batch = await tx.importBatch.create({
+        data: {
+          termId: dto.termId,
+          type: ImportBatchType.CLUB_LEADERSHIP,
+          source: 'Nhập thủ công',
+          importedById: actor.id,
+          facultyId: actor.role === Role.STAFF ? actor.facultyId : null,
+          totalRows: 1,
+          validRows: 1,
+          status: ImportBatchStatus.ACTIVE,
+        },
+      });
+
+      const created = await tx.clubLeadershipGrounding.create({
+        data: {
+          batchId: batch.id,
+          termId: dto.termId,
+          studentId: student.id,
+          criterionCode: '4',
+          organizationName: orgName,
+          roleTitle,
+          source: 'Nhập thủ công',
+          note: dto.note?.trim() || null,
+          status: GroundingStatus.ACTIVE,
+        },
+        include: {
+          student: {
+            select: {
+              id: true,
+              studentCode: true,
+              fullName: true,
+              class: { select: { id: true, code: true, name: true, faculty: { select: { id: true, name: true } } } },
+            },
+          },
+        },
+      });
+
+      await this.assessmentsService.syncStudentGrounding(tx, student.id, dto.termId);
+      await tx.auditLog.create({
+        data: {
+          userId: actor.id,
+          action: 'CLUB_MEMBER_CREATED',
+          entityType: 'ClubLeadershipGrounding',
+          entityId: created.id,
+          newValue: { studentCode, organizationName: orgName, roleTitle },
+        },
+      });
+      return created;
+    });
+  }
+
+  async updateClubMember(actor: WorkflowActor, id: string, dto: UpdateClubMemberDto) {
+    this.assertStaffFacultyScope(actor);
+
+    return this.prisma.$transaction(async (tx) => {
+      const existing = await tx.clubLeadershipGrounding.findUnique({
+        where: { id },
+        include: { student: { select: { id: true, studentCode: true, class: { select: { facultyId: true } } } } },
+      });
+      if (!existing || existing.status !== GroundingStatus.ACTIVE) {
+        throw new NotFoundException('Không tìm thấy thành viên CLB đang hiệu lực');
+      }
+      if (actor.role === Role.STAFF && existing.student.class?.facultyId !== actor.facultyId) {
+        throw new ForbiddenException('Không có quyền chỉnh sửa sinh viên thuộc Khoa khác');
+      }
+
+      const term = await lockTerm(tx, existing.termId);
+      if (term.correctionOnly) throw new BadRequestException('Kỳ chỉ mở để hiệu chỉnh kết quả');
+      assertTermActiveOrReviewing(term);
+
+      const handoff = await tx.assessmentHandoff.findFirst({
+        where: { termId: existing.termId, studentId: existing.studentId },
+        select: { status: true },
+      });
+      const isLocked = await this.clubImportLocks(tx, existing.termId, [existing.studentId]);
+      if (['SENT', 'EXCLUDED'].includes(handoff?.status ?? '') || isLocked(existing.studentId, existing.criterionCode)) {
+        throw new BadRequestException('Phiếu của sinh viên đã khóa, đã chốt điểm hoặc đã công bố');
+      }
+
+      const updated = await tx.clubLeadershipGrounding.update({
+        where: { id },
+        data: {
+          organizationName: dto.organizationName !== undefined ? dto.organizationName.trim() : existing.organizationName,
+          roleTitle: dto.roleTitle !== undefined ? dto.roleTitle.trim() : existing.roleTitle,
+          note: dto.note !== undefined ? (dto.note.trim() || null) : existing.note,
+        },
+        include: {
+          student: {
+            select: {
+              id: true,
+              studentCode: true,
+              fullName: true,
+              class: { select: { id: true, code: true, name: true, faculty: { select: { id: true, name: true } } } },
+            },
+          },
+        },
+      });
+
+      await this.assessmentsService.syncStudentGrounding(tx, existing.studentId, existing.termId);
+      await tx.auditLog.create({
+        data: {
+          userId: actor.id,
+          action: 'CLUB_MEMBER_UPDATED',
+          entityType: 'ClubLeadershipGrounding',
+          entityId: id,
+          oldValue: { organizationName: existing.organizationName, roleTitle: existing.roleTitle, note: existing.note },
+          newValue: { organizationName: updated.organizationName, roleTitle: updated.roleTitle, note: updated.note },
+        },
+      });
+      return updated;
+    });
+  }
+
+  async deleteClubMember(actor: WorkflowActor, id: string) {
+    this.assertStaffFacultyScope(actor);
+
+    return this.prisma.$transaction(async (tx) => {
+      const existing = await tx.clubLeadershipGrounding.findUnique({
+        where: { id },
+        include: { student: { select: { id: true, studentCode: true, class: { select: { facultyId: true } } } } },
+      });
+      if (!existing || existing.status !== GroundingStatus.ACTIVE) {
+        throw new NotFoundException('Không tìm thấy thành viên CLB đang hiệu lực');
+      }
+      if (actor.role === Role.STAFF && existing.student.class?.facultyId !== actor.facultyId) {
+        throw new ForbiddenException('Không có quyền xóa sinh viên thuộc Khoa khác');
+      }
+
+      const term = await lockTerm(tx, existing.termId);
+      if (term.correctionOnly) throw new BadRequestException('Kỳ chỉ mở để hiệu chỉnh kết quả');
+      assertTermActiveOrReviewing(term);
+
+      const handoff = await tx.assessmentHandoff.findFirst({
+        where: { termId: existing.termId, studentId: existing.studentId },
+        select: { status: true },
+      });
+      const isLocked = await this.clubImportLocks(tx, existing.termId, [existing.studentId]);
+      if (['SENT', 'EXCLUDED'].includes(handoff?.status ?? '') || isLocked(existing.studentId, existing.criterionCode)) {
+        throw new BadRequestException('Phiếu của sinh viên đã khóa, đã chốt điểm hoặc đã công bố');
+      }
+
+      await tx.clubLeadershipGrounding.update({
+        where: { id },
+        data: { status: GroundingStatus.REVOKED },
+      });
+
+      await this.assessmentsService.syncStudentGrounding(tx, existing.studentId, existing.termId);
+      await tx.auditLog.create({
+        data: {
+          userId: actor.id,
+          action: 'CLUB_MEMBER_REMOVED',
+          entityType: 'ClubLeadershipGrounding',
+          entityId: id,
+          oldValue: { studentCode: existing.student.studentCode, organizationName: existing.organizationName, roleTitle: existing.roleTitle },
+        },
+      });
+      return { success: true, id };
+    });
+  }
+
   /**
    * Danh sách các lô đã nhập của Khoa
    */
@@ -645,15 +978,15 @@ export class GroundingImportService {
         importedBy: { select: { id: true, fullName: true, email: true, role: true } },
         revokedBy: { select: { id: true, fullName: true, email: true } },
         academicGroundings: {
-          include: { student: { select: { id: true, studentCode: true, fullName: true } } },
+          include: { student: { select: { id: true, studentCode: true, fullName: true, class: { select: { id: true, code: true, name: true } } } } },
           take: 200,
         },
         clubLeadershipGroundings: {
-          include: { student: { select: { id: true, studentCode: true, fullName: true } } },
+          include: { student: { select: { id: true, studentCode: true, fullName: true, class: { select: { id: true, code: true, name: true } } } } },
           take: 200,
         },
         activityParticipants: {
-          include: { student: { select: { id: true, studentCode: true, fullName: true } } },
+          include: { student: { select: { id: true, studentCode: true, fullName: true, class: { select: { id: true, code: true, name: true } } } } },
           take: 200,
         },
       },
@@ -696,7 +1029,11 @@ export class GroundingImportService {
       async (tx) => {
         const term = await lockTerm(tx, batch.termId);
         if (term.correctionOnly) throw new BadRequestException('Kỳ chỉ mở để hiệu chỉnh kết quả');
-        assertF15Open(term);
+        if (batch.type === ImportBatchType.CLUB_LEADERSHIP) {
+          assertTermActiveOrReviewing(term);
+        } else {
+          assertF15Open(term);
+        }
 
         const currentBatch = await tx.importBatch.findUniqueOrThrow({ where: { id: batch.id } });
         if (currentBatch.status !== ImportBatchStatus.ACTIVE) throw new BadRequestException('Lô import này đã được thu hồi trước đó');

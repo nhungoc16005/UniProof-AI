@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { apiClient as api, DraftRef } from '../../lib/apiClient';
+import { apiClient as api, AttendanceRow, DraftRef } from '../../lib/apiClient';
 import { roles, roleCode, download } from './AttendanceImport';
+import { CheckCircle2, Download, RotateCcw, Trash2 } from 'lucide-react';
 
 const btn = 'rounded-lg border px-3 py-2 bg-white font-medium disabled:opacity-40';
 const labels: Record<string, string> = { DRAFT: 'Bản nháp', CONFIRMED: 'Đã xác nhận', REVOKED: 'Đã thu hồi' };
@@ -28,6 +29,9 @@ export function AttendanceList({
     [busy, hold] = useState(false);
   const lock = useRef(false);
   const [retry, again] = useState(0);
+  const [deleteTarget, setDeleteTarget] = useState<AttendanceRow | null>(null);
+  const [revokeTarget, setRevokeTarget] = useState<AttendanceRow | null>(null);
+  const [revokeReason, setRevokeReason] = useState('');
   useEffect(() => {
     let live = true;
     load(undefined);
@@ -148,11 +152,12 @@ export function AttendanceList({
             </option>
           ))}
         </select>
-        <button className={btn} onClick={() => again((n) => n + 1)}>
+        <button className={btn + ' inline-flex items-center gap-1.5 text-xs'} onClick={() => again((n) => n + 1)}>
+          <RotateCcw className="h-3.5 w-3.5" />
           Tải lại
         </button>
         <button
-          className={btn}
+          className={btn + ' inline-flex items-center gap-1.5 text-xs'}
           disabled={busy || !data?.total}
           onClick={() =>
             void act(async () => {
@@ -163,6 +168,7 @@ export function AttendanceList({
                   ...result.items.map((r) => ({
                     MSSV: r.student.studentCode,
                     Ho_va_ten: r.student.fullName,
+                    Lop: r.student.class?.name || r.student.class?.code || '',
                     Vai_tro: roles[roleCode(r.formRole || '')],
                     Trang_thai: labels[r.status],
                     Ly_do: r.revokeReason,
@@ -173,6 +179,7 @@ export function AttendanceList({
             })
           }
         >
+          <Download className="h-3.5 w-3.5" />
           Xuất Excel theo bộ lọc
         </button>
       </div>
@@ -181,10 +188,10 @@ export function AttendanceList({
         <>
           <div className="overflow-auto rounded-xl border bg-white">
             <table className="w-full whitespace-nowrap text-left">
-              <thead className="bg-slate-50">
+              <thead className="bg-slate-50 text-xs font-bold uppercase text-slate-600">
                 <tr>
-                  {['Sinh viên', 'Vai trò', 'Trạng thái', 'Thao tác'].map((t) => (
-                    <th className="p-3" key={t}>
+                  {['Sinh viên', 'Lớp', 'Vai trò', 'Trạng thái', 'Thao tác'].map((t) => (
+                    <th className={'p-3' + (t === 'Thao tác' ? ' text-right' : '')} key={t}>
                       {t}
                     </th>
                   ))}
@@ -195,7 +202,7 @@ export function AttendanceList({
                   const draft = r.status === 'DRAFT',
                     edit = writable && !r.blocker;
                   return (
-                    <tr key={r.id} className="border-t">
+                    <tr key={r.id} className="border-t text-xs sm:text-sm hover:bg-slate-50/70">
                       <td className="p-3">
                         {edit && draft && (
                           <input
@@ -209,11 +216,16 @@ export function AttendanceList({
                             }
                           />
                         )}{' '}
-                        {r.student.studentCode} · {r.student.fullName}
+                        <span className="font-mono font-semibold text-slate-900">{r.student.studentCode}</span> ·{' '}
+                        {r.student.fullName}
+                      </td>
+                      <td className="p-3 text-slate-600">
+                        {r.student.class?.name || r.student.class?.code || '—'}
                       </td>
                       <td className="p-3">
                         {edit && draft ? (
                           <select
+                            className="rounded border border-slate-200 px-2 py-1 text-xs bg-white"
                             aria-label={'Vai trò ' + r.student.studentCode}
                             disabled={busy}
                             value={roleCode(r.formRole || '')}
@@ -230,35 +242,61 @@ export function AttendanceList({
                         )}
                       </td>
                       <td className="p-3">
-                        {labels[r.status]}
-                        <p className="text-xs text-slate-500">{r.revokeReason || r.blocker}</p>
+                        <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                          r.status === 'CONFIRMED'
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : r.status === 'REVOKED'
+                              ? 'bg-rose-50 text-rose-700'
+                              : 'bg-amber-50 text-amber-700'
+                        }`}>
+                          {labels[r.status]}
+                        </span>
+                        {(r.revokeReason || r.blocker) && (
+                          <p className="text-xs text-slate-500 mt-0.5">{r.revokeReason || r.blocker}</p>
+                        )}
                       </td>
-                      <td className="p-3">
-                        {edit && draft && (
-                          <button
-                            disabled={busy}
-                            className="text-red-700"
-                            onClick={() => {
-                              if (window.confirm('Xóa bản nháp của ' + r.student.studentCode + '?'))
-                                void act(() => api.deleteActivityParticipant(id, r.id));
-                            }}
-                          >
-                            Xóa nháp
-                          </button>
-                        )}
-                        {edit && r.status === 'CONFIRMED' && (
-                          <button
-                            className="text-red-700"
-                            disabled={busy}
-                            onClick={() => {
-                              const reason = window.prompt('Lý do thu hồi tham gia (ít nhất 5 ký tự)');
-                              if (reason?.trim())
-                                void act(() => api.revokeActivityParticipant(id, r.id, reason.trim()));
-                            }}
-                          >
-                            Thu hồi
-                          </button>
-                        )}
+                      <td className="p-3 text-right">
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          {edit && draft && (
+                            <>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                title="Xác nhận tham gia"
+                                aria-label="Xác nhận tham gia"
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 disabled:opacity-40 transition"
+                                onClick={() => confirm([r])}
+                              >
+                                <CheckCircle2 className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                title="Xóa nháp"
+                                aria-label="Xóa nháp"
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 disabled:opacity-40 transition"
+                                onClick={() => setDeleteTarget(r)}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </>
+                          )}
+                          {edit && r.status === 'CONFIRMED' && (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              title="Thu hồi tham gia"
+                              aria-label="Thu hồi"
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 disabled:opacity-40 transition"
+                              onClick={() => {
+                                setRevokeTarget(r);
+                                setRevokeReason('');
+                              }}
+                            >
+                              <RotateCcw className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -285,6 +323,80 @@ export function AttendanceList({
             </button>
           </div>
         </>
+      )}
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/40 p-3">
+          <div role="dialog" aria-label="Xóa bản nháp" className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-xl space-y-4">
+            <h3 className="text-sm font-bold text-rose-700 flex items-center gap-2">
+              <Trash2 className="h-4 w-4" /> Xóa bản nháp tham gia
+            </h3>
+            <p className="text-xs text-slate-600">
+              Xác nhận xóa bản nháp của <strong className="text-slate-900">{deleteTarget.student.studentCode} · {deleteTarget.student.fullName}</strong>?
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                onClick={() => setDeleteTarget(null)}
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                className="rounded-lg bg-rose-600 hover:bg-rose-700 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40"
+                onClick={() => {
+                  const target = deleteTarget;
+                  setDeleteTarget(null);
+                  void act(() => api.deleteActivityParticipant(id, target.id));
+                }}
+              >
+                Xác nhận xóa
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {revokeTarget && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/40 p-3">
+          <div role="dialog" aria-label="Thu hồi tham gia" className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-xl space-y-4">
+            <h3 className="text-sm font-bold text-rose-700 flex items-center gap-2">
+              <RotateCcw className="h-4 w-4" /> Thu hồi xác nhận tham gia
+            </h3>
+            <p className="text-xs text-slate-600">
+              Thu hồi xác nhận của <strong className="text-slate-900">{revokeTarget.student.studentCode} · {revokeTarget.student.fullName}</strong>. Vui lòng nhập lý do (ít nhất 5 ký tự):
+            </p>
+            <textarea
+              rows={3}
+              value={revokeReason}
+              onChange={(e) => setRevokeReason(e.target.value)}
+              placeholder="Ví dụ: Nhập nhầm MSSV hoặc sinh viên vắng mặt..."
+              className="w-full rounded-lg border border-slate-200 p-2.5 text-xs focus:border-rose-500 focus:outline-none"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                onClick={() => setRevokeTarget(null)}
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                disabled={busy || revokeReason.trim().length < 5}
+                className="rounded-lg bg-rose-600 hover:bg-rose-700 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40"
+                onClick={() => {
+                  const target = revokeTarget;
+                  const reason = revokeReason.trim();
+                  setRevokeTarget(null);
+                  void act(() => api.revokeActivityParticipant(id, target.id, reason));
+                }}
+              >
+                Xác nhận thu hồi
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </section>
   );
@@ -314,6 +426,8 @@ export function ActivityHistory({
   const [info, set] = useState<Awaited<ReturnType<typeof api.activityHistory>>>();
   const [error, fail] = useState(''),
     [busy, hold] = useState(false);
+  const [revokeBatchTarget, setRevokeBatchTarget] = useState<{ id: string; source: string } | null>(null);
+  const [batchRevokeReason, setBatchRevokeReason] = useState('');
   useEffect(() => {
     let live = true;
     api
@@ -347,23 +461,17 @@ export function ActivityHistory({
           ) : (
             writable && (
               <button
-                className="ml-3 text-red-700"
+                type="button"
+                title="Thu hồi lô"
+                aria-label="Thu hồi lô"
+                className="ml-3 inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-40"
                 disabled={busy}
-                onClick={async () => {
-                  const reason = window.prompt('Thu hồi toàn bộ lô ' + b.source + ' · Nhập lý do')?.trim();
-                  if (!reason) return;
-                  hold(true);
-                  fail('');
-                  try {
-                    await api.revokeGroundingBatch(b.id, { reason });
-                    refresh();
-                  } catch (e) {
-                    fail(message(e));
-                  } finally {
-                    hold(false);
-                  }
+                onClick={() => {
+                  setRevokeBatchTarget({ id: b.id, source: b.source });
+                  setBatchRevokeReason('');
                 }}
               >
+                <RotateCcw className="h-3.5 w-3.5" />
                 Thu hồi lô
               </button>
             )
@@ -380,6 +488,54 @@ export function ActivityHistory({
         </div>
       ))}
       {info && !info.events.length && !info.batches.length && <p>Chưa có lịch sử.</p>}
+      {revokeBatchTarget && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/40 p-3">
+          <div role="dialog" aria-label="Thu hồi lô điểm danh" className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-xl space-y-4">
+            <h3 className="text-sm font-bold text-rose-700 flex items-center gap-2">
+              <RotateCcw className="h-4 w-4" /> Thu hồi lô {revokeBatchTarget.source}
+            </h3>
+            <textarea
+              rows={3}
+              value={batchRevokeReason}
+              onChange={(e) => setBatchRevokeReason(e.target.value)}
+              placeholder="Nhập lý do thu hồi toàn bộ lô (ít nhất 5 ký tự)..."
+              className="w-full rounded-lg border border-slate-200 p-2.5 text-xs focus:border-rose-500 focus:outline-none"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={busy}
+                className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                onClick={() => setRevokeBatchTarget(null)}
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                disabled={busy || batchRevokeReason.trim().length < 5}
+                className="rounded-lg bg-rose-600 hover:bg-rose-700 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40"
+                onClick={async () => {
+                  const target = revokeBatchTarget;
+                  const reason = batchRevokeReason.trim();
+                  setRevokeBatchTarget(null);
+                  hold(true);
+                  fail('');
+                  try {
+                    await api.revokeGroundingBatch(target.id, { reason });
+                    refresh();
+                  } catch (e) {
+                    fail(message(e));
+                  } finally {
+                    hold(false);
+                  }
+                }}
+              >
+                Xác nhận thu hồi
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

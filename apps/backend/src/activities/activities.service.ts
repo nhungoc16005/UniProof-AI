@@ -14,6 +14,29 @@ import {
 } from './dto/activity.dto';
 import { recomputeAndSaveActivityCriterion } from './activity-aggregator';
 
+const normText = (v?: string | null) =>
+  String(v || '').normalize('NFC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('vi');
+
+function buildStudentMismatchWarning(
+  student: { fullName: string; class?: { code?: string | null; name?: string | null } | null },
+  declaredName?: string,
+  declaredClass?: string,
+): string | undefined {
+  const warnings: string[] = [];
+  if (declaredName && normText(declaredName) !== normText(student.fullName)) {
+    warnings.push(`Họ tên trên file ("${declaredName}") khác hệ thống ("${student.fullName}")`);
+  }
+  if (declaredClass) {
+    const target = normText(declaredClass);
+    const dbName = normText(student.class?.name);
+    const dbCode = normText(student.class?.code);
+    if (target !== dbName && target !== dbCode) {
+      warnings.push(`Lớp trên file ("${declaredClass}") khác hệ thống ("${student.class?.name || student.class?.code || '—'}")`);
+    }
+  }
+  return warnings.length ? warnings.join('; ') : undefined;
+}
+
 @Injectable()
 export class ActivitiesService {
   constructor(
@@ -329,6 +352,13 @@ export class ActivitiesService {
     await this.checkCriterion(db, activity.termId, activity.criterionId);
     if (!Array.isArray(input) || !input.length || input.length > 2000)
       throw new BadRequestException('Chọn 1–2000 dòng');
+    const declaredMeta = input.map((r) => {
+      if (!r || typeof r !== 'object') throw new BadRequestException('Dòng dữ liệu không hợp lệ');
+      return {
+        declaredName: String((r as any)?.fullName ?? (r as any)?.studentName ?? '').trim(),
+        declaredClass: String((r as any)?.className ?? (r as any)?.classCode ?? '').trim(),
+      };
+    });
     const rows = input.map((r, index) => {
       if (!r || typeof r !== 'object') throw new BadRequestException('Dòng dữ liệu không hợp lệ');
       const raw = r?.role ?? r?.formRole ?? (r?.data as any)?.role;
@@ -347,7 +377,7 @@ export class ActivitiesService {
           : {};
     const students = await db.user.findMany({
       where: { role: 'STUDENT', studentCode: { in: rows.map((r) => r.studentCode) }, ...scope },
-      select: { id: true, studentCode: true, fullName: true },
+      select: { id: true, studentCode: true, fullName: true, class: { select: { id: true, code: true, name: true } } },
     });
     const byCode = new Map(students.map((st) => [st.studentCode, st]));
     const existing = new Set(
@@ -367,7 +397,7 @@ export class ActivitiesService {
       if (roles.has(r.studentCode) && roles.get(r.studentCode) !== r.role) conflicts.add(r.studentCode);
       roles.set(r.studentCode, r.role);
     }
-    const previewItems = rows.map((r) => {
+    const previewItems = rows.map((r, idx) => {
       const st = byCode.get(r.studentCode);
       const error = !st
         ? 'Không tìm thấy hoặc ngoài phạm vi'
@@ -382,9 +412,16 @@ export class ActivitiesService {
           ? 'Đã có trong hoạt động'
           : '';
       seen.add(r.studentCode);
+      const meta = declaredMeta[idx];
+      const warning = st && !error && !skip
+        ? buildStudentMismatchWarning(st, meta?.declaredName, meta?.declaredClass)
+        : undefined;
       return {
         ...r,
         fullName: st?.fullName,
+        className: st?.class?.name || st?.class?.code || undefined,
+        classCode: st?.class?.code || undefined,
+        warning,
         status: error ? 'ERROR' : skip ? 'SKIPPED' : 'VALID',
         reason: error || skip,
         data: { role: r.role },
@@ -488,7 +525,7 @@ export class ActivitiesService {
   async getParticipants(activityId: string, actor: WorkflowActor, query: Record<string, string> = {}) {
     const activity = await this.prisma.activity.findUniqueOrThrow({ where: { id: activityId } });
     const scope = { activityId, ...(await this.participantFilter(activity, actor)) };
-    const select = { id: true, fullName: true, studentCode: true };
+    const select = { id: true, fullName: true, studentCode: true, class: { select: { id: true, code: true, name: true } } };
     if (!query.page)
       return this.prisma.activityParticipant.findMany({
         where: scope,

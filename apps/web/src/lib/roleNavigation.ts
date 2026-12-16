@@ -3,35 +3,35 @@ export const roleNavigation: Record<string, NavigationItem[]> = {
   STAFF: [
     { label: 'Tổng quan Khoa', path: '/officer', matches: ['/officer', '/officer/reports', '/officer/students/legacy'] },
     {
-      label: 'Thẩm định đánh giá',
+      label: 'Thẩm định & Bàn giao',
       path: '/officer/evaluations',
       matches: ['/officer/evaluations', '/officer/students', '/officer/queue', '/officer/review'],
       tabs: [
-        { label: 'Theo lớp', path: '/officer/evaluations' },
-        { label: 'Danh sách phiếu SV', path: '/officer/students' },
+        { label: 'Chấm điểm theo lớp', path: '/officer/evaluations' },
         { label: 'Hàng đợi minh chứng', path: '/officer/queue' },
       ],
     },
     {
-      label: 'Hoạt động & Căn cứ',
+      label: 'Hoạt động & Căn cứ Khoa',
       path: '/officer/activities',
       matches: ['/officer/activities', '/officer/external-activities', '/officer/grounding-import'],
       tabs: [
-        { label: 'Quản lý hoạt động', path: '/officer/activities' },
-        { label: 'Import căn cứ Học vụ / CLB', path: '/officer/grounding-import' },
+        { label: 'Hoạt động cấp Khoa', path: '/officer/activities' },
+        { label: 'Căn cứ Học vụ & Lớp', path: '/officer/grounding-import' },
       ],
     },
-    { label: 'Phúc khảo', path: '/officer/appeals', matches: ['/officer/appeals'] },
+    { label: 'Giải quyết phúc khảo', path: '/officer/appeals', matches: ['/officer/appeals'] },
   ],
   ADMIN: [
     { label: 'Bảng điều hành', path: '/admin' },
     {
       label: 'Quản lý đánh giá',
-      path: '/admin/activities',
-      matches: ['/admin/activities', '/admin/results', '/admin/evidence', '/admin/appeals', '/admin/reports', '/admin/historical-results'],
+      path: '/admin/results',
+      matches: ['/admin/results', '/admin/evidence', '/admin/activities', '/admin/clubs', '/admin/appeals', '/admin/reports', '/admin/historical-results'],
       tabs: [
-        { label: 'Quản lý hoạt động', path: '/admin/activities' },
         { label: 'Tiếp nhận & Công bố', path: '/admin/results' },
+        { label: 'Hoạt động cấp Trường', path: '/admin/activities' },
+        { label: 'Quản lý CLB', path: '/admin/clubs' },
         { label: 'Giám sát phúc khảo', path: '/admin/appeals' },
       ],
     },

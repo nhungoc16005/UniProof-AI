@@ -1,5 +1,27 @@
 # Nhật ký công việc
 
+## 2026-12-17 — Phân tách rõ vai trò Admin/Khoa, bổ sung Danh sách CLB, cột Lớp & đồng bộ StatCard/Action Icons (Pha 1–5)
+
+- **Phạm vi:**
+  - **Backend:** [activities.service.ts](../apps/backend/src/activities/activities.service.ts), [grounding-import.service.ts](../apps/backend/src/grounding-import/grounding-import.service.ts), [grounding-import.controller.ts](../apps/backend/src/grounding-import/grounding-import.controller.ts).
+  - **Frontend Điều hướng & Kiểu:** [types/index.ts](../apps/web/src/types/index.ts), [apiClient.ts](../apps/web/src/lib/apiClient.ts), [roleNavigation.ts](../apps/web/src/lib/roleNavigation.ts), [routes.tsx](../apps/web/src/routes.tsx), [AppLayout.tsx](../apps/web/src/layouts/AppLayout.tsx).
+  - **Frontend CLB / Căn cứ & Hoạt động / Điểm danh:** [ImportGroundingData.tsx](../apps/web/src/pages/officer/ImportGroundingData.tsx), [InternalActivities.tsx](../apps/web/src/pages/officer/InternalActivities.tsx), [AttendanceImport.tsx](../apps/web/src/pages/officer/AttendanceImport.tsx), [AttendanceList.tsx](../apps/web/src/pages/officer/AttendanceList.tsx).
+  - **Frontend StatCard & Quick Action Icons:** [AppealMonitor.tsx](../apps/web/src/pages/admin/AppealMonitor.tsx), [EvaluationsByClass.tsx](../apps/web/src/pages/officer/EvaluationsByClass.tsx), [ReviewQueue.tsx](../apps/web/src/pages/officer/ReviewQueue.tsx), [AppealsResolution.tsx](../apps/web/src/pages/officer/AppealsResolution.tsx).
+  - **Tài liệu:** [API_CONTRACT.md](API_CONTRACT.md).
+- **Thay đổi thực tế:**
+  - **Pha 1 (Backend):** Bổ sung `class { id, code, name }` vào `preview()`, `getParticipants()` (`activities.service.ts`) và `preview()`, `getBatchDetails()` (`grounding-import.service.ts`), trả thêm `className`, `classCode` và cảnh báo không chặn `warning` khi họ tên/lớp trong Excel lệch DB (MSSV vẫn là khóa chính). Bổ sung endpoint `GET /api/grounding-import/clubs` (`listClubMembers`) tổng hợp thành viên CLB/BCS còn hiệu lực theo kỳ, có tìm kiếm và lọc theo tổ chức/CLB.
+  - **Pha 2 (Điều hướng & Phân quyền):** Bổ sung mục **CLB & Căn cứ Trường** (`/admin/clubs`, render `ImportGroundingData mode="ADMIN_SCHOOL"`) cho Admin; rút gọn sidebar Khoa bằng cách bỏ mục trùng `Danh sách phiếu SV` (giữ route `/officer/students` để tương thích link cũ) và đổi nhãn theo phạm vi.
+  - **Pha 3 (`ImportGroundingData.tsx`):** Bổ sung tab **Danh sách CLB** cho `ADMIN_SCHOOL` với 4 StatCard, bộ lọc tổ chức/CLB, tìm kiếm, bảng hiển thị `MSSV`, `Họ tên`, `Lớp`, `Khoa`, `Tên CLB`, `Chức vụ`, `Tiêu chí` và nút **Xuất Excel danh sách**; bổ sung bộ đọc alias cột tiếng Việt (`pickCol`), cột `Lop` trong mẫu Excel, cột `Lớp` + badge `warning` ở bảng Preview/chi tiết lô, và các nút icon hành động nhanh (`Eye`, `Download`, `RotateCcw`) trong lịch sử lô.
+  - **Pha 4 (`InternalActivities.tsx`, `AttendanceImport.tsx`, `AttendanceList.tsx`):** Tách tab phạm vi mặc định theo vai trò (**Cấp Trường** cho Admin / **Cấp Khoa** cho Khoa), bổ sung 4 StatCard ở màn chi tiết hoạt động, thay `window.confirm`/`window.prompt` xóa hoạt động/xóa nháp/thu hồi bằng Modal xác nhận, thêm cột `Ho_va_ten` + `Lop` vào file mẫu `Mau-tham-gia.xlsx`, Preview, bảng tham gia và `Xuất Excel theo bộ lọc`.
+  - **Pha 5:** Đồng bộ cụm StatCard viền `border-t-[3px]` và Quick Action Icons 1 hàng cho `AppealMonitor.tsx`, `EvaluationsByClass.tsx`, `ReviewQueue.tsx` và `AppealsResolution.tsx`.
+  - **Vá lỗi `/admin/clubs` trắng trang:** Sửa `apiClient.listClubMembers` chuẩn hóa đúng envelope `{ data: items, meta: { total, totalAll, totalClubs, tc4Count, tc13Count, organizations } }` do `ResponseInterceptor` tách ra, đồng thời thêm optional chaining phòng thủ mảng trên `ImportGroundingData.tsx`.
+  - **Tách nhỏ module Quản lý CLB (`/admin/clubs`) & tinh gọn bảng CLB bên ngoài:** Tách toàn bộ phần Quản lý CLB ra khỏi `ImportGroundingData.tsx` (rút từ 2.888 dòng về 1.519 dòng) sang thư mục [admin/clubs/](../apps/web/src/pages/admin/clubs/AdminClubsPage.tsx) gồm 5 file nhỏ (`AdminClubsPage.tsx`, `ClubModals.tsx`, `ClubExcelImportModal.tsx`, `ClubHistoryModal.tsx`, `clubUtils.ts`) và cập nhật [routes.tsx](../apps/web/src/routes.tsx). Ở màn Cấp 1 bên ngoài CLB, hiển thị thanh tóm tắt 1 dòng cùng 4 cột gọn gàng (`Tên CLB / Đội / Nhóm`, `Thành viên`, `Ban chủ nhiệm` chỉ ghi tên hoặc `-`, `Thao tác`).
+- **Kiểm chứng:**
+  - `./apps/backend/node_modules/.bin/tsc -p apps/backend/tsconfig.json --noEmit` -> **PASS** (exit 0).
+  - `BROWSERSLIST="defaults" npm --prefix apps/web run build` (`tsc && vite build`) -> **PASS** (`✓ built in 2.79s`, 1709 modules).
+  - `npm --prefix apps/web test -- --run` -> **5/5 PASS** (`AiResultPanel.test.tsx`).
+  - `node --test apps/web/scripts/faculty-analytics.test.cjs apps/web/scripts/evidence-inspection.test.cjs apps/web/scripts/deadline-dialog-and-access.test.cjs apps/web/scripts/score-report-and-evidence-list.test.cjs` -> **34/34 PASS** (7 suites).
+
 ## 2026-12-15 — Nâng cấp giao diện Chi tiết phiếu (/admin/results/:id) & Tra cứu minh chứng 2 cột AI/OCR (/admin/evidence/:id)
 
 - **Phạm vi:** [EvidenceInspection.tsx](../apps/web/src/components/EvidenceInspection.tsx), [StudentAssessment.tsx](../apps/web/src/pages/officer/StudentAssessment.tsx).

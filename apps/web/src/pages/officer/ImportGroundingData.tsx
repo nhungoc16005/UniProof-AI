@@ -8,6 +8,7 @@ import {
   ImportBatchType,
   GroundingImportBatch,
   PreviewImportResult,
+  ClubDirectoryResponse,
   Term,
 } from '../../types';
 import { toast } from '../../components/ui/Toast';
@@ -22,7 +23,41 @@ import {
   Eye,
   History,
   Loader2,
+  Users,
+  Award,
+  Search,
+  Building2,
 } from 'lucide-react';
+
+function normalizeHeaderKey(key: string): string {
+  return key
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s\-./]+/g, '_');
+}
+
+function pickCol(row: Record<string, any>, aliases: string[]): string {
+  for (const alias of aliases) {
+    if (row[alias] !== undefined && row[alias] !== null && String(row[alias]).trim() !== '') {
+      return String(row[alias]).trim();
+    }
+  }
+  const normalizedMap = new Map<string, string>();
+  for (const [k, v] of Object.entries(row)) {
+    if (v !== undefined && v !== null && String(v).trim() !== '') {
+      normalizedMap.set(normalizeHeaderKey(k), String(v).trim());
+    }
+  }
+  for (const alias of aliases) {
+    const val = normalizedMap.get(normalizeHeaderKey(alias));
+    if (val) return val;
+  }
+  return '';
+}
 
 export type GroundingCategory =
   | 'ACADEMIC_1'
@@ -79,13 +114,25 @@ const CATEGORY_CONFIGS: Record<
   },
 };
 
-export const ImportGroundingData: React.FC = () => {
+export const ImportGroundingData: React.FC<{ mode?: 'ADMIN_SCHOOL' | 'FACULTY' }> = (props) => {
+  const mode = props?.mode ?? 'FACULTY';
   const { activeTerm, terms } = useAuth();
   const [params] = useSearchParams();
   const termId = params.get('termId') || activeTerm?.id || '';
   const currentTerm = terms.find((term) => term.id === termId) ?? (activeTerm?.id === termId ? activeTerm : undefined);
-  const canImport = Boolean(currentTerm?.evidenceBasisWorkflowEnabled && ['ACTIVE', 'REVIEWING'].includes(currentTerm.status));
-  return <ImportGroundingWorkspace key={`${termId}:${canImport}`} termId={termId} currentTerm={currentTerm} canImport={canImport} />;
+  const canImport =
+    mode === 'ADMIN_SCHOOL'
+      ? Boolean(currentTerm && ['ACTIVE', 'REVIEWING'].includes(currentTerm.status))
+      : Boolean(currentTerm?.evidenceBasisWorkflowEnabled && ['ACTIVE', 'REVIEWING'].includes(currentTerm.status));
+  return (
+    <ImportGroundingWorkspace
+      key={`${termId}:${canImport}:${mode}`}
+      termId={termId}
+      currentTerm={currentTerm}
+      canImport={canImport}
+      mode={mode}
+    />
+  );
 };
 
 type ImportContext = {
@@ -95,13 +142,34 @@ type ImportContext = {
   idempotencyKey: string;
 };
 
-function ImportGroundingWorkspace({ termId, currentTerm, canImport }: { termId: string; currentTerm?: Term; canImport: boolean }) {
-  // Tab: 'NEW_IMPORT' | 'BATCH_HISTORY'
-  const [activeTab, setActiveTab] = useState<'NEW_IMPORT' | 'BATCH_HISTORY'>('NEW_IMPORT');
+function ImportGroundingWorkspace({
+  termId,
+  currentTerm,
+  canImport,
+  mode,
+}: {
+  termId: string;
+  currentTerm?: Term;
+  canImport: boolean;
+  mode: 'ADMIN_SCHOOL' | 'FACULTY';
+}) {
+  const isAdminSchool = mode === 'ADMIN_SCHOOL';
+  // Tab: 'CLUB_DIRECTORY' (Admin) | 'NEW_IMPORT' | 'BATCH_HISTORY'
+  const [activeTab, setActiveTab] = useState<'CLUB_DIRECTORY' | 'NEW_IMPORT' | 'BATCH_HISTORY'>(
+    isAdminSchool ? 'CLUB_DIRECTORY' : 'NEW_IMPORT',
+  );
 
   // Form State
-  const [selectedCategory, setSelectedCategory] = useState<GroundingCategory>('ACADEMIC_1');
+  const [selectedCategory, setSelectedCategory] = useState<GroundingCategory>(
+    isAdminSchool ? 'CLUB_LEADERSHIP' : 'ACADEMIC_1',
+  );
   const [fileName, setFileName] = useState<string>('');
+
+  // Club Directory State (ADMIN_SCHOOL)
+  const [clubDirectory, setClubDirectory] = useState<ClubDirectoryResponse | null>(null);
+  const [loadingClubs, setLoadingClubs] = useState<boolean>(false);
+  const [clubSearch, setClubSearch] = useState<string>('');
+  const [selectedClub, setSelectedClub] = useState<string>('');
   // Preview & Confirm State
   const currentImport = useRef<ImportContext | null>(null);
   const [previewSession, setPreviewSession] = useState<{
@@ -158,11 +226,67 @@ function ImportGroundingWorkspace({ termId, currentTerm, canImport }: { termId: 
     }
   };
 
+  const loadClubDirectory = async () => {
+    if (!termId || !isAdminSchool) return;
+    setLoadingClubs(true);
+    try {
+      const data = await apiClient.listClubMembers(termId, {
+        search: clubSearch.trim() || undefined,
+        organizationName: selectedClub || undefined,
+      });
+      setClubDirectory(data);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Không tải được danh sách CLB / thành viên.');
+    } finally {
+      setLoadingClubs(false);
+    }
+  };
+
   useEffect(() => {
     if (activeTab === 'BATCH_HISTORY') {
       void loadBatches();
+    } else if (activeTab === 'CLUB_DIRECTORY' && isAdminSchool) {
+      void loadClubDirectory();
     }
-  }, [activeTab, termId]);
+  }, [activeTab, termId, selectedClub]);
+
+  const handleExportClubMembers = () => {
+    const items = clubDirectory?.items || [];
+    if (!items.length) {
+      toast.error('Chưa có thành viên nào để xuất Excel.');
+      return;
+    }
+    const wb = XLSX.utils.book_new();
+    const rows = items.map((m, idx) =>
+      isAdminSchool
+        ? {
+            STT: idx + 1,
+            MSSV: m.student?.studentCode || '',
+            Ho_va_ten: m.student?.fullName || '',
+            Lop: m.student?.class?.name || m.student?.class?.code || '',
+            Khoa: m.student?.class?.faculty?.name || '',
+            Ten_CLB: m.organizationName,
+            Chuc_vu: m.roleTitle,
+            Ghi_chu: m.note || '',
+          }
+        : {
+            STT: idx + 1,
+            MSSV: m.student?.studentCode || '',
+            Ho_va_ten: m.student?.fullName || '',
+            Lop: m.student?.class?.name || m.student?.class?.code || '',
+            Khoa: m.student?.class?.faculty?.name || '',
+            Ten_CLB: m.organizationName,
+            Chuc_vu: m.roleTitle,
+            Tieu_chi: `TC${m.criterionCode}`,
+            Can_cu: m.source || '',
+            Ghi_chu: m.note || '',
+          },
+    );
+    const ws = XLSX.utils.json_to_sheet(rows);
+    XLSX.utils.book_append_sheet(wb, ws, 'Danh_sach_CLB');
+    const slug = selectedClub ? selectedClub.replace(/\s+/g, '_') : 'Tat_ca_CLB';
+    XLSX.writeFile(wb, `Danh_sach_CLB_${slug}.xlsx`);
+  };
 
   // Tạo và tải template Excel mẫu theo danh mục
   const handleDownloadTemplate = () => {
@@ -174,6 +298,7 @@ function ImportGroundingWorkspace({ termId, currentTerm, canImport }: { termId: 
         {
           MSSV: '102210001',
           Ho_va_ten: 'Nguyễn Văn An (Tùy chọn)',
+          Lop: '21TCLC_DT1',
           So_hoc_phan_cam_thi: 0,
           So_lan_nhac_nho: 0,
           Ghi_chu: 'Đi học nghiêm túc đầy đủ',
@@ -181,6 +306,7 @@ function ImportGroundingWorkspace({ termId, currentTerm, canImport }: { termId: 
         {
           MSSV: '102210002',
           Ho_va_ten: 'Trần Thị Bình (Tùy chọn)',
+          Lop: '21TCLC_DT1',
           So_hoc_phan_cam_thi: 1,
           So_lan_nhac_nho: 2,
           Ghi_chu: 'Cấm thi 1 môn Toán rời rạc, nhắc nhở 2 lần',
@@ -194,6 +320,7 @@ function ImportGroundingWorkspace({ termId, currentTerm, canImport }: { termId: 
         {
           MSSV: '102210001',
           Ho_va_ten: 'Nguyễn Văn An (Tùy chọn)',
+          Lop: '21TCLC_DT1',
           Xep_loai_hoc_tap: 'GIOI',
           Tien_bo_so_voi_ky_truoc: 'CO',
           Canh_bao_hoc_tap: 'KHONG',
@@ -202,6 +329,7 @@ function ImportGroundingWorkspace({ termId, currentTerm, canImport }: { termId: 
         {
           MSSV: '102210002',
           Ho_va_ten: 'Trần Thị Bình (Tùy chọn)',
+          Lop: '21TCLC_DT1',
           Xep_loai_hoc_tap: 'TRUNG_BINH',
           Tien_bo_so_voi_ky_truoc: 'KHONG',
           Canh_bao_hoc_tap: 'KHONG',
@@ -216,6 +344,7 @@ function ImportGroundingWorkspace({ termId, currentTerm, canImport }: { termId: 
         {
           MSSV: '102210001',
           Ho_va_ten: 'Nguyễn Văn An (Tùy chọn)',
+          Lop: '21TCLC_DT1',
           Nop_hoc_phi_dung_han: 'CO',
           Tham_gia_tuan_SHCD: 'CO',
           Vi_pham_ky_luat: 'KHONG',
@@ -229,6 +358,7 @@ function ImportGroundingWorkspace({ termId, currentTerm, canImport }: { termId: 
         {
           MSSV: '102210002',
           Ho_va_ten: 'Trần Thị Bình (Tùy chọn)',
+          Lop: '21TCLC_DT1',
           Nop_hoc_phi_dung_han: 'KHONG',
           Tham_gia_tuan_SHCD: 'CO',
           Vi_pham_ky_luat: 'KHONG',
@@ -244,29 +374,50 @@ function ImportGroundingWorkspace({ termId, currentTerm, canImport }: { termId: 
       XLSX.utils.book_append_sheet(wb, ws, config.sheetName);
       XLSX.writeFile(wb, config.templateFileName);
     } else {
-      const data = [
-        {
-          MSSV: '102210001',
-          Ho_va_ten: 'Nguyễn Văn An (Tùy chọn)',
-          Ma_tieu_chi: '4',
-          Ten_to_chuc: 'CLB Tin học DUT',
-          Chuc_vu_vai_tro: 'Thành viên chính thức',
-          Can_cu_minh_chung: 'Quyết định số 12/QĐ-ĐTN',
-          Ghi_chu: 'Tham gia sinh hoạt định kỳ',
-        },
-        {
-          MSSV: '102210002',
-          Ho_va_ten: 'Trần Thị Bình (Tùy chọn)',
-          Ma_tieu_chi: '13',
-          Ten_to_chuc: 'Ban tổ chức Lễ Khai giảng',
-          Chuc_vu_vai_tro: 'Cộng tác viên hậu cần',
-          Can_cu_minh_chung: 'Giấy chứng nhận số 45/GCN-ĐHĐN',
-          Ghi_chu: 'Hỗ trợ tổ chức sự kiện',
-        },
-      ];
+      const data = isAdminSchool
+        ? [
+            {
+              MSSV: '102210001',
+              Ho_va_ten: 'Nguyễn Văn An',
+              Lop: '21TCLC_DT1',
+              Ten_CLB: 'CLB Tin học DUT',
+              Chuc_vu: 'Chủ nhiệm CLB',
+              Ghi_chu: 'CLB cấp Trường',
+            },
+            {
+              MSSV: '102210002',
+              Ho_va_ten: 'Trần Thị Bình',
+              Lop: '21TCLC_DT1',
+              Ten_CLB: 'CLB Tiếng Anh IEC',
+              Chuc_vu: 'Thành viên',
+              Ghi_chu: 'Tham gia sinh hoạt định kỳ',
+            },
+          ]
+        : [
+            {
+              MSSV: '102210001',
+              Ho_va_ten: 'Nguyễn Văn An',
+              Lop: '21TCLC_DT1',
+              Ma_tieu_chi: '4',
+              Ten_to_chuc: 'Lớp 21TCLC_DT1',
+              Chuc_vu_vai_tro: 'Lớp trưởng',
+              Can_cu_minh_chung: 'Quyết định công nhận BCS lớp',
+              Ghi_chu: 'Ban cán sự lớp kỳ 1',
+            },
+            {
+              MSSV: '102210002',
+              Ho_va_ten: 'Trần Thị Bình',
+              Lop: '21TCLC_DT1',
+              Ma_tieu_chi: '13',
+              Ten_to_chuc: 'Liên chi Đoàn Khoa CNTT',
+              Chuc_vu_vai_tro: 'Ủy viên BCH',
+              Can_cu_minh_chung: 'Giấy xác nhận số 45/GXN-LCĐ',
+              Ghi_chu: 'Hỗ trợ công tác Đoàn - Hội',
+            },
+          ];
       const ws = XLSX.utils.json_to_sheet(data);
       XLSX.utils.book_append_sheet(wb, ws, config.sheetName);
-      XLSX.writeFile(wb, config.templateFileName);
+      XLSX.writeFile(wb, isAdminSchool ? 'Template_Danh_sach_CLB_Truong.xlsx' : config.templateFileName);
     }
   };
 
@@ -305,15 +456,16 @@ function ImportGroundingWorkspace({ termId, currentTerm, canImport }: { termId: 
       const config = CATEGORY_CONFIGS[context.category];
 
       for (const row of jsonData) {
-        const studentCode = String(
-          row['MSSV'] ?? row['mssv'] ?? row['StudentCode'] ?? row['studentCode'] ?? ''
-        ).trim();
-
-        const note = String(row['Ghi_chu'] ?? row['ghiChu'] ?? row['note'] ?? '').trim();
+        const studentCode = pickCol(row, ['MSSV', 'Ma_SV', 'Ma_sinh_vien', 'StudentCode', 'studentCode']);
+        const fullName = pickCol(row, ['Ho_va_ten', 'Ho_ten', 'Họ và tên', 'Họ tên', 'fullName', 'studentName']);
+        const className = pickCol(row, ['Lop', 'Lớp', 'Lop_SH', 'Lớp sinh hoạt', 'Ma_lop', 'className', 'classCode']);
+        const note = pickCol(row, ['Ghi_chu', 'Ghi chú', 'ghiChu', 'note']);
 
         if (context.category === 'ACADEMIC_1') {
           mappedRows.push({
             studentCode,
+            ...(fullName ? { fullName } : {}),
+            ...(className ? { className } : {}),
             criterionCode: '1',
             data: {
               examBans: parseNonNegativeInteger(row['So_hoc_phan_cam_thi'] ?? row['examBans']),
@@ -325,6 +477,8 @@ function ImportGroundingWorkspace({ termId, currentTerm, canImport }: { termId: 
         } else if (context.category === 'ACADEMIC_3') {
           mappedRows.push({
             studentCode,
+            ...(fullName ? { fullName } : {}),
+            ...(className ? { className } : {}),
             criterionCode: '3',
             data: {
               academicTier: parseAcademicTier(row['Xep_loai_hoc_tap'] ?? row['academicTier']),
@@ -337,6 +491,8 @@ function ImportGroundingWorkspace({ termId, currentTerm, canImport }: { termId: 
         } else if (context.category === 'ACADEMIC_7') {
           mappedRows.push({
             studentCode,
+            ...(fullName ? { fullName } : {}),
+            ...(className ? { className } : {}),
             criterionCode: '7',
             data: {
               tuitionCompliance: parseBooleanVal(row['Nop_hoc_phi_dung_han'] ?? row['tuitionCompliance']),
@@ -352,13 +508,17 @@ function ImportGroundingWorkspace({ termId, currentTerm, canImport }: { termId: 
             note: note || undefined,
           });
         } else {
-          const criterionCode = String(row['Ma_tieu_chi'] ?? row['criterionCode'] ?? '4').trim();
-          const orgName = String(row['Ten_to_chuc'] ?? row['organizationName'] ?? '').trim();
-          const roleTitle = String(row['Chuc_vu_vai_tro'] ?? row['roleTitle'] ?? '').trim();
-          const sourceText = String(row['Can_cu_minh_chung'] ?? row['source'] ?? file.name).trim();
+          const criterionCode = isAdminSchool
+            ? pickCol(row, ['Ma_tieu_chi', 'Mã tiêu chí', 'Tieu_chi', 'criterionCode']) || '4'
+            : pickCol(row, ['Ma_tieu_chi', 'Mã tiêu chí', 'Tieu_chi', 'criterionCode']) || '4';
+          const orgName = pickCol(row, ['Ten_CLB', 'Tên CLB', 'CLB', 'Ten_to_chuc', 'Tên tổ chức', 'Don_vi', 'organizationName']);
+          const roleTitle = pickCol(row, ['Chuc_vu_vai_tro', 'Chuc_vu', 'Chức vụ', 'Vai_tro', 'Vai trò', 'roleTitle']) || (isAdminSchool ? 'Thành viên' : '');
+          const sourceText = pickCol(row, ['Can_cu_minh_chung', 'Can_cu', 'Căn cứ', 'source']) || file.name;
 
           mappedRows.push({
             studentCode,
+            ...(fullName ? { fullName } : {}),
+            ...(className ? { className } : {}),
             criterionCode,
             organizationName: orgName,
             roleTitle,
@@ -427,6 +587,50 @@ function ImportGroundingWorkspace({ termId, currentTerm, canImport }: { termId: 
     }
   };
 
+  // Xuất Excel danh sách chi tiết từ một lô đã nhập
+  const handleExportBatch = async (batch: GroundingImportBatch) => {
+    try {
+      const details =
+        selectedBatchDetails?.id === batch.id
+          ? selectedBatchDetails
+          : await apiClient.getGroundingBatch(batch.id);
+      const records = details.records || (details as any).groundingRecords || [];
+      if (!records.length) {
+        toast.error('Lô này chưa có bản ghi chi tiết để xuất.');
+        return;
+      }
+      const wb = XLSX.utils.book_new();
+      const rows = records.map((r: any, idx: number) =>
+        isAdminSchool
+          ? {
+              STT: idx + 1,
+              MSSV: r.student?.studentCode || '',
+              Ho_va_ten: r.student?.fullName || '',
+              Lop: r.student?.class?.name || r.student?.class?.code || '',
+              Ten_CLB: r.organizationName || '',
+              Chuc_vu: r.roleTitle || '',
+              Trang_thai: r.status || details.status,
+            }
+          : {
+              STT: idx + 1,
+              MSSV: r.student?.studentCode || '',
+              Ho_va_ten: r.student?.fullName || '',
+              Lop: r.student?.class?.name || r.student?.class?.code || '',
+              Tieu_chi: r.criterionCode ? `TC${r.criterionCode}` : '',
+              Ten_to_chuc_CLB: r.organizationName || '',
+              Chuc_vu_vai_tro: r.roleTitle || '',
+              Can_cu: r.source || details.source || '',
+              Trang_thai: r.status || details.status,
+            },
+      );
+      const ws = XLSX.utils.json_to_sheet(rows);
+      XLSX.utils.book_append_sheet(wb, ws, 'Chi_tiet_lo');
+      XLSX.writeFile(wb, `Lo_can_cu_${batch.id.substring(0, 8)}.xlsx`);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Không thể xuất dữ liệu lô này.');
+    }
+  };
+
   // Xem chi tiết dòng trong lô
   const handleViewBatchDetails = async (batchId: string) => {
     setLoadingBatchDetails(true);
@@ -487,26 +691,44 @@ function ImportGroundingWorkspace({ termId, currentTerm, canImport }: { termId: 
         <div>
           <div className="flex items-center gap-2">
             <h1 className="text-xl sm:text-2xl font-bold font-heading text-[#0A0A0A] tracking-tight">
-              Căn cứ chấm điểm & Nhập dữ liệu
+              {isAdminSchool ? 'Quản lý Câu lạc bộ (CLB)' : 'Căn cứ Học vụ & Ban cán sự lớp'}
             </h1>
-            {workflowEnabled ? (
-              <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 border border-emerald-200">
-                Quy trình căn cứ mới
-              </span>
-            ) : (
-              <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600 border border-slate-200">
-                Quy trình truyền thống
-              </span>
-            )}
+            {!isAdminSchool &&
+              (workflowEnabled ? (
+                <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 border border-emerald-200">
+                  Quy trình căn cứ mới
+                </span>
+              ) : (
+                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600 border border-slate-200">
+                  Quy trình truyền thống
+                </span>
+              ))}
           </div>
           <p className="mt-1 text-xs sm:text-sm text-[#6B6B6B]">
-            Nhập căn cứ học vụ và điểm danh để tính điểm gợi ý. Nhập danh sách CLB/BTC để Khoa đối chiếu khi xác minh.
+            {isAdminSchool
+              ? 'Quản lý danh sách thành viên các CLB / Đội / Nhóm toàn trường — tải lên hoặc xuất danh sách Excel (MSSV, Họ tên, Lớp, Tên CLB, Chức vụ).'
+              : 'Nhập căn cứ học vụ (TC1, TC3, TC7) và Ban cán sự lớp thuộc Khoa để tính điểm gợi ý.'}
           </p>
         </div>
 
         {/* Tab Switcher */}
         <div className="flex rounded-lg border border-[#E8E8EC] bg-[#FAFAFA] p-1">
+          {isAdminSchool && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('CLUB_DIRECTORY')}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold transition ${
+                activeTab === 'CLUB_DIRECTORY'
+                  ? 'bg-white text-[#1D6FC2] shadow-xs'
+                  : 'text-[#6B6B6B] hover:text-[#0A0A0A]'
+              }`}
+            >
+              <Users className="h-4 w-4" />
+              Danh sách CLB
+            </button>
+          )}
           <button
+            type="button"
             onClick={() => setActiveTab('NEW_IMPORT')}
             className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold transition ${
               activeTab === 'NEW_IMPORT'
@@ -515,9 +737,10 @@ function ImportGroundingWorkspace({ termId, currentTerm, canImport }: { termId: 
             }`}
           >
             <UploadCloud className="h-4 w-4" />
-            Nhập căn cứ mới
+            {isAdminSchool ? 'Nhập Excel CLB' : 'Nhập căn cứ mới'}
           </button>
           <button
+            type="button"
             onClick={() => setActiveTab('BATCH_HISTORY')}
             className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold transition ${
               activeTab === 'BATCH_HISTORY'
@@ -526,7 +749,7 @@ function ImportGroundingWorkspace({ termId, currentTerm, canImport }: { termId: 
             }`}
           >
             <History className="h-4 w-4" />
-            Lịch sử các lô đã nhập
+            {isAdminSchool ? 'Lịch sử nhập' : 'Lịch sử các lô đã nhập'}
           </button>
         </div>
       </header>
@@ -545,65 +768,259 @@ function ImportGroundingWorkspace({ termId, currentTerm, canImport }: { termId: 
         </div>
       )}
 
+      {/* TAB 0 (ADMIN): DANH SÁCH CLB & THÀNH VIÊN */}
+      {isAdminSchool && activeTab === 'CLUB_DIRECTORY' && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="rounded-xl border border-[#E8E8EC] border-t-[3px] border-t-[#1D6FC2] bg-white px-4 py-3 flex items-center justify-between shadow-2xs">
+              <div>
+                <span className="text-[11px] font-semibold uppercase text-[#6B6B6B] block">Tổng CLB / Nhóm</span>
+                <span className="text-xl font-bold text-[#0A0A0A] mt-0.5 block">
+                  {clubDirectory?.totalClubs ?? 0}
+                </span>
+              </div>
+              <div className="h-8 w-8 rounded-lg bg-[#EBF3FC] flex items-center justify-center text-[#1D6FC2]">
+                <Building2 className="h-4 w-4" />
+              </div>
+            </div>
+            <div className="rounded-xl border border-[#E8E8EC] border-t-[3px] border-t-emerald-500 bg-white px-4 py-3 flex items-center justify-between shadow-2xs">
+              <div>
+                <span className="text-[11px] font-semibold uppercase text-[#6B6B6B] block">Thành viên đang lọc</span>
+                <span className="text-xl font-bold text-emerald-700 mt-0.5 block">
+                  {clubDirectory?.total ?? 0}
+                </span>
+              </div>
+              <div className="h-8 w-8 rounded-lg bg-emerald-50 flex items-center justify-center text-emerald-600">
+                <Users className="h-4 w-4" />
+              </div>
+            </div>
+            <div className="rounded-xl border border-[#E8E8EC] border-t-[3px] border-t-amber-500 bg-white px-4 py-3 flex items-center justify-between shadow-2xs">
+              <div>
+                <span className="text-[11px] font-semibold uppercase text-[#6B6B6B] block">Sinh viên duy nhất</span>
+                <span className="text-xl font-bold text-amber-700 mt-0.5 block">
+                  {new Set((clubDirectory?.items || []).map((i) => i.student?.studentCode || i.studentId)).size}
+                </span>
+              </div>
+              <div className="h-8 w-8 rounded-lg bg-amber-50 flex items-center justify-center text-amber-600">
+                <Award className="h-4 w-4" />
+              </div>
+            </div>
+            <div className="rounded-xl border border-[#E8E8EC] border-t-[3px] border-t-slate-400 bg-white px-4 py-3 flex items-center justify-between shadow-2xs">
+              <div className="min-w-0 pr-2">
+                <span className="text-[11px] font-semibold uppercase text-[#6B6B6B] block">CLB đang chọn</span>
+                <span className="text-sm font-bold text-[#0A0A0A] mt-1 block truncate">
+                  {selectedClub || 'Tất cả CLB'}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedCategory('CLUB_LEADERSHIP');
+                  setActiveTab('NEW_IMPORT');
+                }}
+                className="shrink-0 inline-flex items-center gap-1 rounded-lg bg-[#1D6FC2] hover:bg-[#175A9E] px-2.5 py-1.5 text-[11px] font-semibold text-white transition"
+              >
+                <UploadCloud className="h-3.5 w-3.5" /> Nhập Excel
+              </button>
+            </div>
+          </div>
+
+          <section className="rounded-xl border border-[#E8E8EC] bg-white p-4 shadow-2xs space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2 flex-1">
+                <div className="relative flex-1 min-w-[210px] max-w-xs">
+                  <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    value={clubSearch}
+                    onChange={(e) => setClubSearch(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') void loadClubDirectory();
+                    }}
+                    placeholder="Tìm MSSV, họ tên, lớp..."
+                    className="w-full rounded-lg border border-[#E8E8EC] pl-8 pr-3 py-1.5 text-xs focus:border-[#1D6FC2] focus:outline-none"
+                  />
+                </div>
+                <select
+                  value={selectedClub}
+                  onChange={(e) => setSelectedClub(e.target.value)}
+                  className="rounded-lg border border-[#E8E8EC] bg-white px-3 py-1.5 text-xs font-medium text-slate-700"
+                >
+                  <option value="">Tất cả CLB / Đội / Nhóm</option>
+                  {(clubDirectory?.organizations || []).map((club) => (
+                    <option key={club.name} value={club.name}>
+                      {club.name} ({club.count})
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => void loadClubDirectory()}
+                  title="Tìm kiếm / làm mới"
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#E8E8EC] bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  <RotateCcw className={`h-3.5 w-3.5 ${loadingClubs ? 'animate-spin' : ''}`} />
+                  Lọc
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={handleExportClubMembers}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#C2DBF2] bg-[#F0F6FC] hover:bg-[#E1EDF9] px-3 py-1.5 text-xs font-semibold text-[#1D6FC2] transition"
+              >
+                <Download className="h-3.5 w-3.5" /> Xuất Excel danh sách
+              </button>
+            </div>
+
+            {(clubDirectory?.organizations?.length ?? 0) > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setSelectedClub('')}
+                  className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+                    !selectedClub ? 'bg-[#1D6FC2] text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  }`}
+                >
+                  Tất cả ({clubDirectory?.totalAll ?? 0})
+                </button>
+                {(clubDirectory?.organizations || []).map((club) => (
+                  <button
+                    key={club.name}
+                    type="button"
+                    onClick={() => setSelectedClub(club.name)}
+                    className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+                      selectedClub === club.name
+                        ? 'bg-[#1D6FC2] text-white'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    }`}
+                  >
+                    {club.name} · {club.count}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div className="overflow-x-auto border border-[#E8E8EC] rounded-lg">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-[#FAFAFA] text-[11px] font-bold text-[#475569] uppercase border-b border-[#E8E8EC]">
+                  <tr>
+                    <th className="px-3 py-2.5">MSSV</th>
+                    <th className="px-3 py-2.5">Họ tên</th>
+                    <th className="px-3 py-2.5">Lớp</th>
+                    <th className="px-3 py-2.5">Khoa</th>
+                    <th className="px-3 py-2.5">Tên CLB / Nhóm</th>
+                    <th className="px-3 py-2.5">Chức vụ / Vai trò</th>
+                    {!isAdminSchool && <th className="px-3 py-2.5">Tiêu chí</th>}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E8E8EC]">
+                  {loadingClubs ? (
+                    <tr>
+                      <td colSpan={isAdminSchool ? 6 : 7} className="px-3 py-8 text-center text-slate-500">
+                        <Loader2 className="h-5 w-5 animate-spin mx-auto mb-1 text-[#1D6FC2]" />
+                        Đang tải danh sách CLB...
+                      </td>
+                    </tr>
+                  ) : !(clubDirectory?.items?.length) ? (
+                    <tr>
+                      <td colSpan={isAdminSchool ? 6 : 7} className="px-3 py-8 text-center text-slate-500">
+                        Chưa có danh sách CLB nào trong kỳ này. Hãy chuyển sang tab Nhập Excel CLB để tải lên.
+                      </td>
+                    </tr>
+                  ) : (
+                    (clubDirectory?.items || []).map((item) => (
+                      <tr key={item.id} className="hover:bg-slate-50">
+                        <td className="px-3 py-2.5 font-mono font-bold text-slate-900">{item.student?.studentCode || '—'}</td>
+                        <td className="px-3 py-2.5 font-medium text-slate-800">{item.student?.fullName || '—'}</td>
+                        <td className="px-3 py-2.5 text-slate-600">{item.student?.class?.name || item.student?.class?.code || '—'}</td>
+                        <td className="px-3 py-2.5 text-slate-600">{item.student?.class?.faculty?.name || '—'}</td>
+                        <td className="px-3 py-2.5 font-semibold text-[#1D6FC2]">{item.organizationName}</td>
+                        <td className="px-3 py-2.5 text-slate-700">{item.roleTitle}</td>
+                        {!isAdminSchool && (
+                          <td className="px-3 py-2.5">
+                            <span className="rounded-md bg-blue-50 px-2 py-0.5 text-[11px] font-bold text-[#1D6FC2]">
+                              TC{item.criterionCode}
+                            </span>
+                          </td>
+                        )}
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      )}
+
       {/* TAB 1: NHẬP CĂN CỨ MỚI */}
       {activeTab === 'NEW_IMPORT' && !canImport && (
         <p role="status" className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-700">
-          {!currentTerm ? 'Chưa xác định được kỳ đánh giá.' : !workflowEnabled ? 'Kỳ này áp dụng quy trình truyền thống. Có thể tra cứu các lô đã nhập trong lịch sử.' : 'Chỉ nhập căn cứ khi kỳ đang mở hoặc đang thẩm định.'}
+          {!currentTerm
+            ? 'Chưa xác định được kỳ đánh giá.'
+            : !isAdminSchool && !workflowEnabled
+              ? 'Kỳ này áp dụng quy trình truyền thống. Có thể tra cứu các lô đã nhập trong lịch sử.'
+              : isAdminSchool
+                ? 'Chỉ nhập danh sách CLB khi kỳ đang mở hoặc đang thẩm định.'
+                : 'Chỉ nhập căn cứ khi kỳ đang mở hoặc đang thẩm định.'}
         </p>
       )}
       {activeTab === 'NEW_IMPORT' && canImport && (
         <div className="space-y-6">
-          {/* Card Bước 1: Chọn nguồn căn cứ */}
-          <section className="rounded-xl border border-[#E8E8EC] bg-white p-5 shadow-2xs space-y-4">
-            <h2 className="text-sm font-bold font-heading text-[#0A0A0A] flex items-center gap-2">
-              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#1D6FC2] text-[11px] font-bold text-white">
-                1
-              </span>
-              Chọn danh mục căn cứ cần nhập dữ liệu
-            </h2>
+          {/* Card Bước 1: Chọn nguồn căn cứ (chỉ hiển thị cho Khoa; Admin CLB nhập trực tiếp) */}
+          {!isAdminSchool && (
+            <section className="rounded-xl border border-[#E8E8EC] bg-white p-5 shadow-2xs space-y-4">
+              <h2 className="text-sm font-bold font-heading text-[#0A0A0A] flex items-center gap-2">
+                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#1D6FC2] text-[11px] font-bold text-white">
+                  1
+                </span>
+                Chọn danh mục căn cứ cần nhập dữ liệu
+              </h2>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 gap-3">
-              {(Object.keys(CATEGORY_CONFIGS) as GroundingCategory[]).map((cat) => {
-                const info = CATEGORY_CONFIGS[cat];
-                const isSelected = selectedCategory === cat;
-                return (
-                  <div
-                    key={cat}
-                    onClick={() => {
-                      if (cat === selectedCategory) return;
-                      resetPreview();
-                      setSelectedCategory(cat);
-                    }}
-                    className={`cursor-pointer rounded-xl border p-4 transition text-left flex flex-col justify-between ${
-                      isSelected
-                        ? 'border-[#1D6FC2] bg-blue-50/40 ring-1 ring-[#1D6FC2]'
-                        : 'border-[#E8E8EC] bg-white hover:border-slate-300'
-                    }`}
-                  >
-                    <div>
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold font-heading text-[#0A0A0A]">{info.title}</span>
-                        {isSelected && <CheckCircle2 className="h-4 w-4 text-[#1D6FC2]" />}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 gap-3">
+                {(Object.keys(CATEGORY_CONFIGS) as GroundingCategory[]).map((cat) => {
+                  const info = CATEGORY_CONFIGS[cat];
+                  const isSelected = selectedCategory === cat;
+                  return (
+                    <div
+                      key={cat}
+                      onClick={() => {
+                        if (cat === selectedCategory) return;
+                        resetPreview();
+                        setSelectedCategory(cat);
+                      }}
+                      className={`cursor-pointer rounded-xl border p-4 transition text-left flex flex-col justify-between ${
+                        isSelected
+                          ? 'border-[#1D6FC2] bg-blue-50/40 ring-1 ring-[#1D6FC2]'
+                          : 'border-[#E8E8EC] bg-white hover:border-slate-300'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-bold font-heading text-[#0A0A0A]">{info.title}</span>
+                          {isSelected && <CheckCircle2 className="h-4 w-4 text-[#1D6FC2]" />}
+                        </div>
+                        <p className="mt-1 text-[11px] text-[#6B6B6B]">{info.desc}</p>
                       </div>
-                      <p className="mt-1 text-[11px] text-[#6B6B6B]">{info.desc}</p>
+                      <div className="mt-3 border-t border-[#E8E8EC] pt-2">
+                        <span className="text-[10px] font-semibold text-[#1D6FC2] block">{info.criteriaTag}</span>
+                      </div>
                     </div>
-                    <div className="mt-3 border-t border-[#E8E8EC] pt-2">
-                      <span className="text-[10px] font-semibold text-[#1D6FC2] block">{info.criteriaTag}</span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </div>
 
-          </section>
+            </section>
+          )}
 
           {/* Card Bước 2: Tải file mẫu và Tải lên */}
           <section className="rounded-xl border border-[#E8E8EC] bg-white p-5 shadow-2xs space-y-4">
             <h2 className="text-sm font-bold font-heading text-[#0A0A0A] flex items-center gap-2">
-              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#1D6FC2] text-[11px] font-bold text-white">
-                2
-              </span>
-              Tải file mẫu Excel chuẩn & Tải lên dữ liệu
+              {!isAdminSchool && (
+                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#1D6FC2] text-[11px] font-bold text-white">
+                  2
+                </span>
+              )}
+              {isAdminSchool ? 'Tải file mẫu Excel CLB & Tải lên danh sách thành viên' : 'Tải file mẫu Excel chuẩn & Tải lên dữ liệu'}
             </h2>
 
             <div className="flex flex-wrap items-center gap-4">
@@ -613,7 +1030,7 @@ function ImportGroundingWorkspace({ termId, currentTerm, canImport }: { termId: 
                 className="inline-flex items-center gap-2 rounded-lg border border-[#C2DBF2] bg-[#F0F6FC] px-4 py-2 text-xs font-semibold text-[#1D6FC2] hover:bg-[#E1EDF9] transition"
               >
                 <Download className="h-4 w-4" />
-                Tải file mẫu Excel ({CATEGORY_CONFIGS[selectedCategory].templateFileName})
+                Tải file mẫu Excel ({isAdminSchool ? 'Template_Danh_sach_CLB_Truong.xlsx' : CATEGORY_CONFIGS[selectedCategory].templateFileName})
               </button>
 
               <label className="inline-flex items-center gap-2 rounded-lg bg-[#1D6FC2] hover:bg-[#175A9E] px-4 py-2 text-xs font-semibold text-white cursor-pointer transition shadow-2xs">
@@ -729,9 +1146,10 @@ function ImportGroundingWorkspace({ termId, currentTerm, canImport }: { termId: 
                       <th className="px-3 py-2 w-12 text-center">STT</th>
                       <th className="px-3 py-2">MSSV</th>
                       <th className="px-3 py-2">Họ tên sinh viên</th>
-                      <th className="px-3 py-2">Tiêu chí</th>
+                      <th className="px-3 py-2">Lớp</th>
+                      <th className="px-3 py-2">{isAdminSchool ? 'Tên CLB & Chức vụ' : 'Tiêu chí'}</th>
                       <th className="px-3 py-2">Trạng thái</th>
-                      <th className="px-3 py-2">Chi tiết lý do / Nội dung</th>
+                      <th className="px-3 py-2">Chi tiết lý do / Cảnh báo</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E8E8EC]">
@@ -740,8 +1158,15 @@ function ImportGroundingWorkspace({ termId, currentTerm, canImport }: { termId: 
                         <td className="px-3 py-2 text-center text-slate-500 font-mono">{row.rowIndex}</td>
                         <td className="px-3 py-2 font-mono font-bold text-slate-900">{row.studentCode}</td>
                         <td className="px-3 py-2 text-slate-700">{row.fullName || (row as any).studentName || '—'}</td>
+                        <td className="px-3 py-2 text-slate-600">{row.className || row.classCode || '—'}</td>
                         <td className="px-3 py-2 font-semibold text-[#1D6FC2]">
-                          {row.criterionCode ? `TC${row.criterionCode}` : 'Hoạt động'}
+                          {isAdminSchool
+                            ? ((row as any).data?.organizationName
+                                ? `${(row as any).data.organizationName}${(row as any).data?.roleTitle ? ` (${(row as any).data.roleTitle})` : ''}`
+                                : 'CLB')
+                            : row.criterionCode
+                              ? `TC${row.criterionCode}`
+                              : 'Hoạt động'}
                         </td>
                         <td className="px-3 py-2">
                           {row.status === 'VALID' && (
@@ -760,13 +1185,18 @@ function ImportGroundingWorkspace({ termId, currentTerm, canImport }: { termId: 
                             </span>
                           )}
                         </td>
-                        <td className="px-3 py-2 text-slate-600">
+                        <td className="px-3 py-2 text-slate-600 space-y-1">
                           {row.reason ? (
-                            <span className={row.status === 'ERROR' ? 'text-rose-700 font-medium' : 'text-slate-600'}>
+                            <span className={row.status === 'ERROR' ? 'text-rose-700 font-medium block' : 'text-slate-600 block'}>
                               {row.reason}
                             </span>
                           ) : (
-                            <span className="text-slate-400">Đầy đủ căn cứ</span>
+                            !row.warning && <span className="text-slate-400">Đầy đủ căn cứ</span>
+                          )}
+                          {row.warning && (
+                            <span className="inline-flex items-center gap-1 rounded bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 border border-amber-200">
+                              <AlertCircle className="h-3 w-3 shrink-0" /> {row.warning}
+                            </span>
                           )}
                         </td>
                       </tr>
@@ -827,7 +1257,7 @@ function ImportGroundingWorkspace({ termId, currentTerm, canImport }: { termId: 
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E8E8EC]">
-                  {batches.map((batch) => {
+                  {(isAdminSchool ? batches.filter((b) => b.type === 'CLUB_LEADERSHIP') : batches).map((batch) => {
                     const isRevoked = batch.status === 'REVOKED';
                     return (
                       <tr key={batch.id} className="hover:bg-slate-50">
@@ -871,25 +1301,38 @@ function ImportGroundingWorkspace({ termId, currentTerm, canImport }: { termId: 
                           )}
                         </td>
                         <td className="px-3 py-3 text-right">
-                          <div className="flex items-center justify-end gap-2">
+                          <div className="flex items-center justify-end gap-1.5">
                             <button
                               type="button"
+                              title="Xem chi tiết lô"
+                              aria-label="Xem chi tiết lô"
                               onClick={() => handleViewBatchDetails(batch.id)}
-                              className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 transition"
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition"
                             >
-                              <Eye className="h-3.5 w-3.5" /> Chi tiết
+                              <Eye className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              title="Xuất Excel lô"
+                              aria-label="Xuất Excel lô"
+                              onClick={() => handleExportBatch(batch)}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#C2DBF2] bg-[#F0F6FC] text-[#1D6FC2] hover:bg-[#E1EDF9] transition"
+                            >
+                              <Download className="h-3.5 w-3.5" />
                             </button>
                             {!isRevoked && canImport && (
                               <button
                                 type="button"
+                                title="Thu hồi lô"
+                                aria-label="Thu hồi lô"
                                 onClick={() => {
                                   setRevokingBatch(batch);
                                   setRevokeReason('');
                                   setRevokeError('');
                                 }}
-                                className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 transition"
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 transition"
                               >
-                                Thu hồi lô
+                                <RotateCcw className="h-3.5 w-3.5" />
                               </button>
                             )}
                           </div>
@@ -959,9 +1402,52 @@ function ImportGroundingWorkspace({ termId, currentTerm, canImport }: { termId: 
                   </div>
                 </div>
               )}
+
+              {(() => {
+                const detailRecords = selectedBatchDetails.records || (selectedBatchDetails as any).groundingRecords || [];
+                return Array.isArray(detailRecords) && detailRecords.length > 0 ? (
+                  <div className="overflow-x-auto border border-slate-200 rounded-lg max-h-60">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-50 text-[11px] font-bold text-slate-600 uppercase border-b border-slate-200 sticky top-0">
+                        <tr>
+                          <th className="px-2.5 py-2">MSSV</th>
+                          <th className="px-2.5 py-2">Họ tên</th>
+                          <th className="px-2.5 py-2">Lớp</th>
+                          {!isAdminSchool && <th className="px-2.5 py-2">Tiêu chí</th>}
+                          <th className="px-2.5 py-2">{isAdminSchool ? 'Tên CLB & Chức vụ' : 'Tổ chức / Nội dung'}</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {detailRecords.slice(0, 100).map((r: any) => (
+                          <tr key={r.id}>
+                            <td className="px-2.5 py-1.5 font-mono font-semibold">{r.student?.studentCode || '—'}</td>
+                            <td className="px-2.5 py-1.5">{r.student?.fullName || '—'}</td>
+                            <td className="px-2.5 py-1.5 text-slate-600">{r.student?.class?.name || r.student?.class?.code || '—'}</td>
+                            {!isAdminSchool && (
+                              <td className="px-2.5 py-1.5 font-semibold text-[#1D6FC2]">
+                                {r.criterionCode ? `TC${r.criterionCode}` : '—'}
+                              </td>
+                            )}
+                            <td className="px-2.5 py-1.5 text-slate-600">
+                              {r.organizationName ? `${r.organizationName} (${r.roleTitle || 'Thành viên'})` : r.source || '—'}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : null;
+              })()}
             </div>
 
-            <div className="flex justify-end pt-2 border-t border-slate-200">
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
+              <button
+                type="button"
+                onClick={() => handleExportBatch(selectedBatchDetails)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#C2DBF2] bg-[#F0F6FC] hover:bg-[#E1EDF9] text-xs font-semibold text-[#1D6FC2]"
+              >
+                <Download className="h-3.5 w-3.5" /> Xuất Excel
+              </button>
               <button
                 type="button"
                 onClick={() => setSelectedBatchDetails(null)}

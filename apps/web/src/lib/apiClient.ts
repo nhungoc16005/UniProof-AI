@@ -430,10 +430,39 @@ export const apiClient = {
     return res.data.data;
   },
 
-  async previewParticipants(id:string,termId:string,rows:{studentCode:string;role:string}[],source:string,f15:boolean) {
-    const res=f15?await http.post('/grounding-import/preview',{termId,type:'ACTIVITY',activityId:id,rows,source}):
-      await http.post('/activities/'+id+'/attendance/preview',{termId,participants:rows.map(r=>({studentCode:r.studentCode,formRole:r.role}))})
-    return res.data.data as {previewKey:string;validCount:number;previewItems:{studentCode:string;role:string;fullName?:string;rowIndex:number;status:string;reason:string}[]}
+  async previewParticipants(
+    id: string,
+    termId: string,
+    rows: { studentCode: string; role: string; fullName?: string; className?: string }[],
+    source: string,
+    f15: boolean,
+  ) {
+    const res = f15
+      ? await http.post('/grounding-import/preview', { termId, type: 'ACTIVITY', activityId: id, rows, source })
+      : await http.post('/activities/' + id + '/attendance/preview', {
+          termId,
+          participants: rows.map((r) => ({
+            studentCode: r.studentCode,
+            formRole: r.role,
+            ...(r.fullName ? { fullName: r.fullName } : {}),
+            ...(r.className ? { className: r.className } : {}),
+          })),
+        });
+    return res.data.data as {
+      previewKey: string;
+      validCount: number;
+      previewItems: {
+        studentCode: string;
+        role: string;
+        fullName?: string;
+        className?: string;
+        classCode?: string;
+        warning?: string;
+        rowIndex: number;
+        status: string;
+        reason: string;
+      }[];
+    };
   },
   async saveParticipants(id:string,termId:string,rows:{studentCode:string;role:string}[],source:string,f15:boolean,previewKey:string,idempotencyKey:string) {
     return f15?http.post('/grounding-import/confirm',{termId,previewTermId:termId,type:'ACTIVITY',activityId:id,rows,source,previewKey,idempotencyKey}):
@@ -921,6 +950,63 @@ export const apiClient = {
     return res.data.data;
   },
 
+  async listClubMembers(
+    termId: string,
+    params?: { search?: string; organizationName?: string },
+  ): Promise<import('../types').ClubDirectoryResponse> {
+    const res = await http.get('/grounding-import/clubs', { params: { termId, ...params } });
+    const rawData = res.data?.data;
+    const meta = res.data?.meta || {};
+    if (Array.isArray(rawData)) {
+      const organizations = Array.isArray(meta.organizations) ? meta.organizations : [];
+      return {
+        total: Number(meta.total ?? rawData.length),
+        totalAll: Number(meta.totalAll ?? meta.total ?? rawData.length),
+        totalClubs: Number(meta.totalClubs ?? organizations.length),
+        tc4Count: Number(meta.tc4Count ?? 0),
+        tc13Count: Number(meta.tc13Count ?? 0),
+        organizations,
+        items: rawData,
+      };
+    }
+    const obj = rawData && typeof rawData === 'object' ? rawData : {};
+    const items = Array.isArray((obj as any).items) ? (obj as any).items : [];
+    const organizations = Array.isArray((obj as any).organizations) ? (obj as any).organizations : [];
+    return {
+      total: Number((obj as any).total ?? items.length),
+      totalAll: Number((obj as any).totalAll ?? items.length),
+      totalClubs: Number((obj as any).totalClubs ?? organizations.length),
+      tc4Count: Number((obj as any).tc4Count ?? 0),
+      tc13Count: Number((obj as any).tc13Count ?? 0),
+      organizations,
+      items,
+    };
+  },
+
+  async createClubMember(data: {
+    termId: string;
+    studentCode: string;
+    organizationName: string;
+    roleTitle: string;
+    note?: string;
+  }): Promise<import('../types').ClubMemberRecord> {
+    const res = await http.post('/grounding-import/clubs', data);
+    return res.data.data;
+  },
+
+  async updateClubMember(
+    id: string,
+    data: { organizationName?: string; roleTitle?: string; note?: string },
+  ): Promise<import('../types').ClubMemberRecord> {
+    const res = await http.patch(`/grounding-import/clubs/${id}`, data);
+    return res.data.data;
+  },
+
+  async deleteClubMember(id: string): Promise<{ success: boolean; id: string }> {
+    const res = await http.delete(`/grounding-import/clubs/${id}`);
+    return res.data.data;
+  },
+
   async listGroundingBatches(termId: string): Promise<GroundingImportBatch[]> {
     const res = await http.get('/grounding-import/batches', { params: { termId } });
     return extractArray<GroundingImportBatch>(res.data.data);
@@ -956,4 +1042,14 @@ export const apiClient = {
 };
 
 export type DraftRef={id:string;revision:number;studentCode?:string;blocker?:string}
-export type AttendanceRow=DraftRef & {student:{studentCode:string;fullName:string};status:string;formRole:string;revokeReason?:string;batchId?:string}
+export type AttendanceRow = DraftRef & {
+  student: {
+    studentCode: string;
+    fullName: string;
+    class?: { id?: string; code?: string; name?: string | null } | null;
+  };
+  status: string;
+  formRole: string;
+  revokeReason?: string;
+  batchId?: string;
+};

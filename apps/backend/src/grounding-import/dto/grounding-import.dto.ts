@@ -155,6 +155,52 @@ export class RevokeBatchDto {
   reason: string;
 }
 
+export class CreateClubMemberDto {
+  @ApiProperty({ example: 'term-uuid' })
+  @IsString()
+  @IsNotEmpty()
+  termId: string;
+
+  @ApiProperty({ example: '102210001' })
+  @IsString()
+  @IsNotEmpty()
+  studentCode: string;
+
+  @ApiProperty({ example: 'CLB Tin học DUT' })
+  @IsString()
+  @IsNotEmpty()
+  organizationName: string;
+
+  @ApiProperty({ example: 'Thành viên' })
+  @IsString()
+  @IsNotEmpty()
+  roleTitle: string;
+
+  @ApiPropertyOptional({ example: 'Tham gia sinh hoạt định kỳ' })
+  @IsOptional()
+  @IsString()
+  note?: string;
+}
+
+export class UpdateClubMemberDto {
+  @ApiPropertyOptional({ example: 'CLB Tin học DUT' })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  organizationName?: string;
+
+  @ApiPropertyOptional({ example: 'Chủ nhiệm CLB' })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  roleTitle?: string;
+
+  @ApiPropertyOptional({ example: 'Cập nhật chức vụ' })
+  @IsOptional()
+  @IsString()
+  note?: string;
+}
+
 export class BatchFinalizeAssessmentsDto {
   @ApiPropertyOptional({ example: 'term-uuid' })
   @IsOptional()

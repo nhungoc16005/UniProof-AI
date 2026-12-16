@@ -144,19 +144,68 @@ export interface PreviewImportResult {
     studentCode: string;
     fullName?: string;
     studentName?: string;
+    className?: string;
+    classCode?: string;
     criterionCode?: string;
     status: 'VALID' | 'ERROR' | 'SKIPPED' | 'IGNORED';
     reason?: string;
+    warning?: string;
     data?: Record<string, any>;
   }>;
   rows?: Array<{
     rowIndex: number;
     studentCode: string;
     studentName?: string;
+    className?: string;
     status: 'VALID' | 'ERROR' | 'IGNORED';
     reason?: string;
+    warning?: string;
     data: Record<string, any>;
   }>;
+}
+
+export interface ClubMemberRecord {
+  id: string;
+  batchId: string;
+  termId: string;
+  studentId: string;
+  criterionCode: string;
+  organizationName: string;
+  roleTitle: string;
+  source?: string | null;
+  note?: string | null;
+  status: string;
+  createdAt: string;
+  student: {
+    id: string;
+    studentCode: string;
+    fullName: string;
+    class?: {
+      id: string;
+      code: string;
+      name?: string | null;
+      faculty?: { id: string; name: string } | null;
+    } | null;
+  };
+  batch?: {
+    id: string;
+    source?: string | null;
+    importedAt?: string;
+  } | null;
+}
+
+export interface ClubDirectoryResponse {
+  total: number;
+  totalAll: number;
+  totalClubs: number;
+  tc4Count: number;
+  tc13Count: number;
+  organizations: Array<{
+    name: string;
+    count: number;
+    criteriaCodes: string[];
+  }>;
+  items: ClubMemberRecord[];
 }
 
 export interface ConfirmImportResult {
@@ -225,6 +274,11 @@ export interface Activity {
   _count?: {
     participants?: number;
     evidences?: number;
+  };
+  counts?: {
+    DRAFT: number;
+    CONFIRMED: number;
+    REVOKED: number;
   };
 }
 
