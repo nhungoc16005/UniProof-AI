@@ -23,9 +23,10 @@ export class CreateActivityDto {
   @IsNotEmpty()
   name: string;
 
-  @ApiProperty({ enum: ActivityType, example: ActivityType.INTERNAL })
+  @ApiPropertyOptional({ enum: ActivityType, example: ActivityType.INTERNAL })
+  @IsOptional()
   @IsEnum(ActivityType)
-  type: ActivityType;
+  type?: ActivityType;
 
   @ApiProperty({ example: 'Đoàn Thanh niên - Hội Sinh viên' })
   @IsString()
@@ -75,6 +76,8 @@ export class BatchAttendanceItemDto {
   @IsOptional()
   @IsIn(['THAM_GIA_CHINH', 'BAN_TO_CHUC', 'CO_VU', 'PARTICIPANT', 'ORGANIZER', 'CHEERLEADER'])
   formRole?: string;
+  @IsOptional() @IsString() fullName?: string;
+  @IsOptional() @IsString() className?: string;
   @IsOptional() @IsString() note?: string;
 }
 

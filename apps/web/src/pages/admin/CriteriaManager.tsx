@@ -3,7 +3,21 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { apiClient } from '../../lib/apiClient';
 import { RubricDefinition, RubricTemplate, RubricTemplateVersionSummary, Term } from '../../types';
 import { PageHeader } from '../../components/shared/PageHeader';
-import { Plus, Trash2, Check, ArrowRight, BookOpen, Layers, Save, AlertCircle } from 'lucide-react';
+import { Plus, Trash2, Save, ChevronDown } from 'lucide-react';
+
+const scoringKindLabels: Record<string, string> = {
+  attendance_penalty: 'Trừ điểm chuyên cần',
+  group_penalty: 'Trừ điểm làm việc nhóm',
+  academic_effort: 'Theo GPA & tiến bộ học tập',
+  verified_boolean: 'Xác nhận điều kiện',
+  award_tier: 'Theo giải NCKH / Olympic',
+  manual_verified: 'Cán bộ đánh giá trực tiếp',
+  conduct_penalty: 'Trừ điểm vi phạm nội quy',
+  activity_threshold: 'Theo số hoạt động tham gia',
+  all_conditions: 'Đạt đủ điều kiện quy chế',
+  community_activity_tier: 'Hoạt động cộng đồng + quy đổi',
+  leadership_duty: 'Chức vụ + bình chọn tập thể',
+};
 
 type TermWithVersions = Term & { rubricVersions?: RubricTemplateVersionSummary[] };
 type TermRubricPayload = { term: Term; rubricVersion: any; definition: RubricDefinition | null };
@@ -156,6 +170,105 @@ const RubricEditor: React.FC<{
   };
 
   const isBalanced = Math.abs(total - 100) < 0.001;
+
+  if (disabled) {
+    return (
+      <div className="space-y-4">
+        <div
+          className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-3 text-xs ${
+            isBalanced
+              ? 'border-emerald-200 bg-emerald-50/70 text-emerald-900'
+              : 'border-amber-200 bg-amber-50 text-amber-900'
+          }`}
+        >
+          <span>
+            Tổng điểm {definition.categories.length} khung:{' '}
+            <strong className="font-heading font-extrabold text-sm">{total} / 100 điểm</strong> ·{' '}
+            {definition.categories.reduce((sum, c) => sum + c.criteria.length, 0)} tiêu chí
+          </span>
+          <span
+            className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+              isBalanced ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+            }`}
+          >
+            {isBalanced ? 'Cân đối 100đ · Chỉ xem' : 'Chưa cân đối · Chỉ xem'}
+          </span>
+        </div>
+
+        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xs">
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-left text-xs sm:text-sm">
+              <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                <tr>
+                  <th className="border-r border-slate-200 py-3 px-3 w-14 text-center">Mã</th>
+                  <th className="border-r border-slate-200 py-3 px-4">Nội dung tiêu chí</th>
+                  <th className="border-r border-slate-200 py-3 px-3 w-52">Cách tính điểm</th>
+                  <th className="py-3 px-3 w-24 text-center">Tối đa</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {definition.categories.map((category, ci) => {
+                  const roman = ['I', 'II', 'III', 'IV', 'V'][ci] || String(ci + 1);
+                  const categorySum = category.criteria.reduce((s, c) => s + Number(c.maxScore || 0), 0);
+                  return (
+                    <React.Fragment key={`${ci}-${category.code}`}>
+                      <tr className="bg-blue-50/70 font-bold text-slate-900 border-y border-blue-100">
+                        <td className="border-r border-blue-100/80 py-2.5 px-3 text-center text-[#1D6FC2]">{roman}</td>
+                        <td colSpan={2} className="border-r border-blue-100/80 py-2.5 px-4 uppercase tracking-wide text-xs">
+                          {category.name}
+                        </td>
+                        <td className="py-2.5 px-3 text-center text-[#1D6FC2] tabular-nums">
+                          {categorySum === category.maxScore ? `${category.maxScore} đ` : `${categorySum}/${category.maxScore} đ`}
+                        </td>
+                      </tr>
+                      {category.criteria.map((criterion, ki) => {
+                        const kind = String((criterion.scoringConfig as any)?.kind || '');
+                        const kindLabel = scoringKindLabels[kind] || kind || 'Theo quy chế';
+                        return (
+                          <tr key={`${ci}-${ki}-${criterion.code}`} className="align-top hover:bg-slate-50/70 transition-colors">
+                            <td className="border-r border-slate-100 py-3 px-3 text-center font-mono font-bold text-slate-700">
+                              {criterion.code}
+                            </td>
+                            <td className="border-r border-slate-100 py-3 px-4">
+                              <div className="font-semibold text-slate-900">{criterion.name}</div>
+                              {criterion.description && (
+                                <p className="mt-1 text-xs leading-relaxed text-slate-500">{criterion.description}</p>
+                              )}
+                              {criterion.rolesScore && typeof criterion.rolesScore === 'object' && (
+                                <div className="mt-2 flex flex-wrap gap-1.5 text-[11px]">
+                                  <span className="rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 font-medium text-blue-800">
+                                    Tham gia: {criterion.rolesScore.PARTICIPANT ?? '—'}đ
+                                  </span>
+                                  <span className="rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 font-medium text-blue-800">
+                                    Ban tổ chức: {criterion.rolesScore.ORGANIZER ?? '—'}đ
+                                  </span>
+                                  <span className="rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 font-medium text-blue-800">
+                                    Cổ vũ: {criterion.rolesScore.CHEERLEADER ?? '—'}đ
+                                  </span>
+                                </div>
+                              )}
+                            </td>
+                            <td className="border-r border-slate-100 py-3 px-3">
+                              <span className="inline-block rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                                {kindLabel}
+                              </span>
+                            </td>
+                            <td className="py-3 px-3 text-center font-bold text-slate-900 tabular-nums">
+                              {criterion.maxScore} đ
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </React.Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">
@@ -573,23 +686,23 @@ export const CriteriaManager: React.FC = () => {
       />
 
       {/* Tabs */}
-      <div className="flex border-b border-[#E8E8EC]">
+      <div className="flex border-b border-slate-200">
         <button
           onClick={() => setTab('DEFAULT')}
-          className={`px-4 py-3 text-xs font-semibold transition-colors border-b-2 -mb-[1px] ${
+          className={`px-4 py-2.5 text-xs font-semibold transition-colors border-b-2 -mb-[1px] ${
             tab === 'DEFAULT'
               ? 'border-[#1D6FC2] text-[#1D6FC2]'
-              : 'border-transparent text-[#6B6B6B] hover:text-[#0A0A0A]'
+              : 'border-transparent text-slate-500 hover:text-slate-900'
           }`}
         >
           Bộ chuẩn toàn trường
         </button>
         <button
           onClick={() => setTab('TERM')}
-          className={`px-4 py-3 text-xs font-semibold transition-colors border-b-2 -mb-[1px] ${
+          className={`px-4 py-2.5 text-xs font-semibold transition-colors border-b-2 -mb-[1px] ${
             tab === 'TERM'
               ? 'border-[#1D6FC2] text-[#1D6FC2]'
-              : 'border-transparent text-[#6B6B6B] hover:text-[#0A0A0A]'
+              : 'border-transparent text-slate-500 hover:text-slate-900'
           }`}
         >
           Bộ tiêu chí theo kỳ
@@ -597,69 +710,70 @@ export const CriteriaManager: React.FC = () => {
       </div>
 
       {error && (
-        <div role="alert" className="rounded-[12px] border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs text-red-800">
           {error}
         </div>
       )}
       {notice && (
-        <div role="status" className="rounded-[12px] border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
+        <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs text-emerald-800">
           {notice}
         </div>
       )}
 
       {loading ? (
-        <div className="rounded-[12px] border border-[#E8E8EC] bg-white p-12 text-center text-sm text-[#6B6B6B]">
+        <div className="rounded-xl border border-slate-200 bg-white p-12 text-center text-xs text-slate-500">
           Đang tải cấu hình bộ tiêu chí…
         </div>
       ) : tab === 'DEFAULT' ? (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-[#E8E8EC] bg-white p-4 shadow-xs">
-            <label className="text-xs font-semibold uppercase tracking-wider text-[#6B6B6B]">
-              Phiên bản bộ chuẩn
-              <select
-                value={selectedTemplateVersionId}
-                onChange={(event) => setSelectedTemplateVersionId(event.target.value)}
-                className="mt-1 block min-w-64 rounded-[6px] border border-[#E8E8EC] bg-[#FAFAFA] px-3 py-2 text-sm font-medium text-[#0A0A0A] focus:bg-white focus:border-[#1D6FC2] focus:outline-none transition-colors"
-              >
-                {templates.flatMap((template) =>
-                  template.versions.map((version) => (
-                    <option key={version.id} value={version.id}>
-                      {template.name} · v{version.version} · {statusLabel[version.status]}
-                    </option>
-                  ))
-                )}
-              </select>
-            </label>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3.5 shadow-2xs">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="text-xs font-semibold text-slate-600">Phiên bản bộ chuẩn:</span>
+              <div className="relative">
+                <select
+                  aria-label="Phiên bản bộ chuẩn"
+                  value={selectedTemplateVersionId}
+                  onChange={(event) => setSelectedTemplateVersionId(event.target.value)}
+                  className="h-9 appearance-none min-w-64 rounded-lg border border-slate-200 bg-slate-50/70 pl-3 pr-8 text-xs font-semibold text-slate-900 focus:bg-white focus:border-[#1D6FC2] focus:outline-none cursor-pointer transition-colors"
+                >
+                  {templates.flatMap((template) =>
+                    template.versions.map((version) => (
+                      <option key={version.id} value={version.id}>
+                        {template.name} · v{version.version} · {statusLabel[version.status]}
+                      </option>
+                    ))
+                  )}
+                </select>
+                <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              </div>
+              {selectedTemplateVersion && (
+                <span className="text-xs text-slate-500">
+                  {selectedTemplateVersion.sourceDescription}
+                  {selectedTemplateVersion.changeNote ? ` · ${selectedTemplateVersion.changeNote}` : ''}
+                </span>
+              )}
+            </div>
             <div className="flex gap-2">
               {selectedTemplateVersion?.status === 'PUBLISHED' && (
                 <button
                   disabled={busy || templates[0]?.versions.some((version) => version.status === 'DRAFT')}
                   onClick={createTemplateDraft}
-                  className="rounded-[6px] border border-[#1D6FC2] bg-white px-3.5 py-2 text-xs font-semibold text-[#1D6FC2] hover:bg-[#EBF3FC] disabled:opacity-40 transition-colors"
+                  className="h-9 rounded-lg border border-[#1D6FC2] bg-white px-3.5 text-xs font-semibold text-[#1D6FC2] hover:bg-[#EBF3FC] disabled:opacity-40 transition-colors"
                 >
-                  Tạo bản nháp từ bản chuẩn
+                  Tạo bản nháp mới để chỉnh sửa
                 </button>
               )}
               {selectedTemplateVersion?.status === 'DRAFT' && (
                 <button
                   disabled={busy}
                   onClick={publishTemplate}
-                  className="rounded-[6px] bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-40 transition-colors"
+                  className="h-9 rounded-lg bg-emerald-600 px-4 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-40 transition-colors"
                 >
                   Ban hành bộ chuẩn
                 </button>
               )}
             </div>
           </div>
-
-          {selectedTemplateVersion && (
-            <div className="rounded-[8px] border border-[#E8E8EC] bg-white px-4 py-3 text-xs text-[#6B6B6B]">
-              Trạng thái:{' '}
-              <strong className="text-[#0A0A0A]">{statusLabel[selectedTemplateVersion.status]}</strong>
-              {selectedTemplateVersion.sourceDescription && <> · {selectedTemplateVersion.sourceDescription}</>}
-              {selectedTemplateVersion.changeNote && <> · Ghi chú: {selectedTemplateVersion.changeNote}</>}
-            </div>
-          )}
 
           {templateDefinition && selectedTemplateVersion && (
             <RubricEditor
@@ -675,38 +789,59 @@ export const CriteriaManager: React.FC = () => {
         </>
       ) : (
         <>
-          <div className="rounded-[12px] border border-[#E8E8EC] bg-white p-4 shadow-xs">
-            <label className="block max-w-xl text-xs font-semibold uppercase tracking-wider text-[#6B6B6B]">
-              Kỳ đánh giá
-              <select
-                value={selectedTermId}
-                onChange={(event) => setSelectedTermId(event.target.value)}
-                className="mt-1 block w-full rounded-[6px] border border-[#E8E8EC] bg-[#FAFAFA] px-3 py-2 text-sm font-medium text-[#0A0A0A] focus:bg-white focus:border-[#1D6FC2] focus:outline-none transition-colors"
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3.5 shadow-2xs">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="text-xs font-semibold text-slate-600">Kỳ đánh giá:</span>
+              <div className="relative">
+                <select
+                  aria-label="Kỳ đánh giá"
+                  value={selectedTermId}
+                  onChange={(event) => setSelectedTermId(event.target.value)}
+                  className="h-9 appearance-none min-w-72 rounded-lg border border-slate-200 bg-slate-50/70 pl-3 pr-8 text-xs font-semibold text-slate-900 focus:bg-white focus:border-[#1D6FC2] focus:outline-none cursor-pointer transition-colors"
+                >
+                  {terms.map((term) => (
+                    <option key={term.id} value={term.id}>
+                      {term.name} · {termStatusLabel[term.status] || term.status}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              </div>
+              {termRubric?.rubricVersion && (
+                <span className="text-xs text-slate-500">
+                  Phiên bản <strong className="text-slate-800">{termRubric.rubricVersion.version}</strong> ·{' '}
+                  {formatRubricSource(termRubric.rubricVersion.source)}
+                </span>
+              )}
+            </div>
+            {termRubric?.rubricVersion && (
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                  termRubric.rubricVersion.status === 'PUBLISHED'
+                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                    : 'bg-amber-50 text-amber-700 border border-amber-200'
+                }`}
               >
-                {terms.map((term) => (
-                  <option key={term.id} value={term.id}>
-                    {term.name} · {termStatusLabel[term.status] || term.status}
-                  </option>
-                ))}
-              </select>
-            </label>
+                {statusLabel[termRubric.rubricVersion.status]}
+              </span>
+            )}
           </div>
 
           {!terms.length ? (
-            <div className="rounded-[12px] border border-[#E8E8EC] bg-white p-8 text-center text-sm text-[#6B6B6B]">
+            <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-xs text-slate-500">
               Chưa có kỳ đánh giá. Tạo kỳ mới để sao chép bộ chuẩn.
             </div>
           ) : !termRubric?.rubricVersion ? (
-            <div className="space-y-3 rounded-[12px] border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">
-              <p className="font-medium">Kỳ {selectedTerm?.name} chưa có phiên bản bộ tiêu chí.</p>
+            <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-5 text-xs text-amber-900">
+              <p className="font-semibold text-sm">Kỳ {selectedTerm?.name} chưa có phiên bản bộ tiêu chí.</p>
               {selectedTerm?.status !== 'CLOSED' && (
-                <div className="flex flex-wrap items-end gap-3 pt-2">
+                <div className="flex flex-wrap items-end gap-3 pt-1">
                   <label className="text-xs font-semibold">
                     Nguồn khởi tạo
                     <select
                       value={termDraftSourceType}
                       onChange={(event) => setTermDraftSourceType(event.target.value as 'DEFAULT' | 'TERM')}
-                      className="mt-1 block rounded-[6px] border border-amber-300 bg-white px-3 py-2 text-xs"
+                      className="mt-1 h-9 appearance-none block rounded-lg border border-amber-300 bg-white px-3 pr-8 text-xs"
                     >
                       <option value="DEFAULT">Bộ chuẩn hiện tại</option>
                       <option value="TERM">Kỳ đã ban hành</option>
@@ -718,7 +853,7 @@ export const CriteriaManager: React.FC = () => {
                       <select
                         value={termDraftSourceId}
                         onChange={(event) => setTermDraftSourceId(event.target.value)}
-                        className="mt-1 block min-w-56 rounded-[6px] border border-amber-300 bg-white px-3 py-2 text-xs"
+                        className="mt-1 h-9 appearance-none block min-w-56 rounded-lg border border-amber-300 bg-white px-3 pr-8 text-xs"
                       >
                         <option value="">Chọn kỳ nguồn</option>
                         {terms
@@ -738,7 +873,7 @@ export const CriteriaManager: React.FC = () => {
                   <button
                     disabled={busy || (termDraftSourceType === 'TERM' && !termDraftSourceId)}
                     onClick={createTermDraft}
-                    className="rounded-[6px] bg-amber-800 px-4 py-2 text-xs font-semibold text-white hover:bg-amber-900 disabled:opacity-40 transition-colors"
+                    className="h-9 rounded-lg bg-amber-800 px-4 text-xs font-semibold text-white hover:bg-amber-900 disabled:opacity-40 transition-colors"
                   >
                     Tạo bản nháp
                   </button>
@@ -747,25 +882,6 @@ export const CriteriaManager: React.FC = () => {
             </div>
           ) : (
             <>
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-[#E8E8EC] bg-white p-4 shadow-xs text-xs">
-                <div>
-                  <strong className="text-sm font-semibold text-[#0A0A0A]">
-                    Phiên bản {termRubric.rubricVersion.version}
-                  </strong>{' '}
-                  · {formatRubricSource(termRubric.rubricVersion.source)} ·{' '}
-                  {termRubric.rubricVersion.categories?.flatMap((category: any) => category.criteria).length || 0} tiêu chí
-                </div>
-                <span
-                  className={`rounded-full px-3 py-1 font-semibold ${
-                    termRubric.rubricVersion.status === 'PUBLISHED'
-                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                      : 'bg-amber-50 text-amber-700 border border-amber-200'
-                  }`}
-                >
-                  {statusLabel[termRubric.rubricVersion.status]}
-                </span>
-              </div>
-
               {termRubric.definition && (
                 <RubricEditor
                   key={termRubric.rubricVersion.id}

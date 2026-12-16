@@ -43,7 +43,6 @@ import { CriteriaManager } from './pages/admin/CriteriaManager';
 import { EvidenceInspection } from './components/EvidenceInspection';
 import { ResultsReception } from './pages/admin/ResultsReception';
 import { Monitoring } from './pages/admin/Monitoring';
-import { ProfileDataIssues } from './pages/admin/ProfileDataIssues';
 import { AdminClubsPage } from './pages/admin/clubs/AdminClubsPage';
 
 // Redirect root theo vai trò hiện tại
@@ -157,7 +156,6 @@ export const AppRoutes: React.FC = () => {
         >
           <Route index element={<AdminDashboard />} />
           <Route path="users" element={<UserManagement />} />
-          <Route path="users/issues" element={<ProfileDataIssues />} />
           <Route path="activities" element={<InternalActivities />} />
           <Route path="clubs" element={<AdminClubsPage />} />
           <Route path="appeals" element={<AppealMonitor />} />

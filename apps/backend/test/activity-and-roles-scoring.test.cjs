@@ -932,3 +932,110 @@ describe('BL-014: Lưu và sử dụng rolesScore xuyên suốt Rubric & Round-t
     assert(res.evaluation.reason.includes('mâu thuẫn cho vai trò CHEERLEADER'));
   });
 });
+
+describe('Hỗ trợ Mục 5 (award_tier) và Mục 13 (verified_boolean / CTV-BTC) qua Hoạt động & Điểm danh', () => {
+  const { aggregateStudentActivitySources } = require('../src/activities/activity-aggregator');
+
+  const criterion5 = {
+    id: 'crit-5',
+    code: '5',
+    maxScore: 3,
+    scoringConfig: {
+      kind: 'award_tier',
+      requiredData: ['awardTier'],
+      scores: { PARTICIPATED: 2, CONSOLATION_OR_HIGHER: 3 },
+    },
+    rolesScore: null,
+  };
+
+  const criterion13 = {
+    id: 'crit-13',
+    code: '13',
+    maxScore: 5,
+    scoringConfig: {
+      kind: 'verified_boolean',
+      requiredData: ['organizerConfirmation'],
+      passScore: 5,
+    },
+    rolesScore: null,
+  };
+
+  test('Mục 5: PARTICIPATED cho 2 điểm, có CONSOLATION_OR_HIGHER nâng lên 3 điểm, thu hồi hết về NEEDS_VERIFICATION', async () => {
+    let currentAttendances = [
+      { id: 'att-1', activityId: 'act-1', studentId: 'sv-1', formRole: 'PARTICIPATED', status: 'CONFIRMED' },
+    ];
+    const tx = {
+      criterion: { findUniqueOrThrow: async () => criterion5 },
+      activityParticipant: { findMany: async () => currentAttendances },
+      criterionAssessment: { findUnique: async () => null },
+      evidence: { findMany: async () => [] },
+    };
+
+    const res2 = await aggregateStudentActivitySources(tx, { studentId: 'sv-1', termId: 'term-1', criterionId: 'crit-5' });
+    assert.equal(res2.verifiedDataUpdates.awardTier, 'PARTICIPATED');
+    assert.equal(res2.evaluation.status, 'READY_FOR_REVIEW');
+    assert.equal(res2.evaluation.suggestedScore, 2);
+
+    currentAttendances.push({
+      id: 'att-2',
+      activityId: 'act-2',
+      studentId: 'sv-1',
+      formRole: 'CONSOLATION_OR_HIGHER',
+      status: 'CONFIRMED',
+    });
+    const res3 = await aggregateStudentActivitySources(tx, { studentId: 'sv-1', termId: 'term-1', criterionId: 'crit-5' });
+    assert.equal(res3.verifiedDataUpdates.awardTier, 'CONSOLATION_OR_HIGHER');
+    assert.equal(res3.evaluation.suggestedScore, 3);
+
+    currentAttendances = [];
+    const resRevoked = await aggregateStudentActivitySources(tx, {
+      studentId: 'sv-1',
+      termId: 'term-1',
+      criterionId: 'crit-5',
+    });
+    assert.equal(resRevoked.verifiedDataUpdates.awardTier, null);
+    assert.equal(resRevoked.evaluation.status, 'NEEDS_VERIFICATION');
+    assert.equal(resRevoked.evaluation.suggestedScore, null);
+  });
+
+  test('Mục 13: xác nhận CTV/BTC tính 5 điểm, thu hồi hết về 0 điểm trừ khi còn căn cứ CLB', async () => {
+    let currentAttendances = [
+      { id: 'att-1', activityId: 'act-13', studentId: 'sv-1', formRole: 'ORGANIZER', status: 'CONFIRMED' },
+    ];
+    let activeClubCount = 0;
+    const tx = {
+      criterion: { findUniqueOrThrow: async () => criterion13 },
+      activityParticipant: { findMany: async () => currentAttendances },
+      criterionAssessment: { findUnique: async () => null },
+      evidence: { findMany: async () => [] },
+      clubLeadershipGrounding: { count: async () => activeClubCount },
+    };
+
+    const confirmed = await aggregateStudentActivitySources(tx, {
+      studentId: 'sv-1',
+      termId: 'term-1',
+      criterionId: 'crit-13',
+    });
+    assert.equal(confirmed.verifiedDataUpdates.organizerConfirmation, true);
+    assert.equal(confirmed.evaluation.status, 'READY_FOR_REVIEW');
+    assert.equal(confirmed.evaluation.suggestedScore, 5);
+
+    currentAttendances = [];
+    const revokedWithoutClub = await aggregateStudentActivitySources(tx, {
+      studentId: 'sv-1',
+      termId: 'term-1',
+      criterionId: 'crit-13',
+    });
+    assert.equal(revokedWithoutClub.verifiedDataUpdates.organizerConfirmation, false);
+    assert.equal(revokedWithoutClub.evaluation.suggestedScore, 0);
+
+    activeClubCount = 1;
+    const revokedWithClub = await aggregateStudentActivitySources(tx, {
+      studentId: 'sv-1',
+      termId: 'term-1',
+      criterionId: 'crit-13',
+    });
+    assert.equal(revokedWithClub.verifiedDataUpdates.organizerConfirmation, true);
+    assert.equal(revokedWithClub.evaluation.suggestedScore, 5);
+  });
+});

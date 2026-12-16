@@ -47,10 +47,9 @@ export const roleNavigation: Record<string, NavigationItem[]> = {
     {
       label: 'Người dùng & Hệ thống',
       path: '/admin/users',
-      matches: ['/admin/users', '/admin/users/issues', '/admin/monitoring', '/admin/audit-logs', '/admin/health', '/ai-test'],
+      matches: ['/admin/users', '/admin/monitoring', '/admin/audit-logs', '/admin/health', '/ai-test'],
       tabs: [
         { label: 'Tài khoản & Đơn vị', path: '/admin/users' },
-        { label: 'Yêu cầu sửa thông tin', path: '/admin/users/issues' },
         { label: 'Giám sát & AI', path: '/admin/monitoring' },
       ],
     },

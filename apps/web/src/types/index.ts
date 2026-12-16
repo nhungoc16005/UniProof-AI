@@ -770,6 +770,7 @@ export interface SupplementRequest {
 export interface Appeal {
   stage?: 'PENDING'|'REGRADING'|'GRADED'|'SENT'|'REPUBLISHED'|'REJECTED';
   classCode?:string;
+  className?:string;
   facultyName?:string;
   publicationRevision?:number;
   publishedScore?:number;

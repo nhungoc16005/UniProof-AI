@@ -1,23 +1,26 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { Term } from '../../types';
 import { apiClient } from '../../lib/apiClient';
 import { DeadlineExtensionsDialog } from '../../components/admin/DeadlineExtensionsDialog';
+import {
+  CreateTermModal,
+  CreateTermPayload,
+  EditTermDeadlinesModal,
+  UpdateTermDeadlinesPayload,
+} from '../../components/admin/TermFormModals';
 import { toast } from '../../components/ui/Toast';
 import {
   Plus,
   Lock,
   Unlock,
-  Building,
-  GraduationCap,
-  X,
-  Calendar,
   Edit2,
   ShieldAlert,
   Clock,
   ExternalLink,
   RotateCcw,
+  ChevronDown,
 } from 'lucide-react';
 
 export const TermsMasterData: React.FC = () => {
@@ -127,71 +130,15 @@ export const TermsMasterData: React.FC = () => {
 
   // Modal Tạo kỳ mới
   const [showCreateModal, setShowCreateModal] = useState(false);
-  const [formName, setFormName] = useState('');
-  const [formCode, setFormCode] = useState('');
-  const [formStartDate, setFormStartDate] = useState('');
-  const [formSubmissionDeadline, setFormSubmissionDeadline] = useState('');
-  const [formReviewDeadline, setFormReviewDeadline] = useState('');
-  const [formAppealDeadline, setFormAppealDeadline] = useState('');
-  const [rubricSourceType, setRubricSourceType] = useState<'DEFAULT' | 'TERM'>('DEFAULT');
-  const [sourceTermId, setSourceTermId] = useState('');
-  const [formEvidenceBasisWorkflowEnabled, setFormEvidenceBasisWorkflowEnabled] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const initDefaultDates = () => {
-    const today = new Date();
-    const pad = (n: number) => n.toString().padStart(2, '0');
-    const toYMD = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-
-    const start = new Date(today);
-    const sub = new Date(today);
-    sub.setDate(sub.getDate() + 30);
-    const rev = new Date(sub);
-    rev.setDate(rev.getDate() + 15);
-    const app = new Date(rev);
-    app.setDate(app.getDate() + 10);
-
-    setFormStartDate(toYMD(start));
-    setFormSubmissionDeadline(toYMD(sub));
-    setFormReviewDeadline(toYMD(rev));
-    setFormAppealDeadline(toYMD(app));
-  };
-
-  const handleOpenCreateModal = () => {
-    setFormName('');
-    setFormCode('');
-    setRubricSourceType('DEFAULT');
-    setSourceTermId('');
-    setFormEvidenceBasisWorkflowEnabled(true);
-    initDefaultDates();
-    setShowCreateModal(true);
-  };
-
-  const handleCreateTerm = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!formName.trim() || !formCode.trim()) {
-      toast.error('Vui lòng nhập tên và mã kỳ');
-      return;
-    }
+  const handleCreateTerm = async (payload: CreateTermPayload) => {
     try {
       setIsSubmitting(true);
-      await apiClient.createTerm({
-        name: formName.trim(),
-        code: formCode.trim().toUpperCase(),
-        startDate: new Date(formStartDate).toISOString(),
-        endDate: new Date(formAppealDeadline).toISOString(),
-        submissionDeadline: new Date(formSubmissionDeadline).toISOString(),
-        reviewDeadline: new Date(formReviewDeadline).toISOString(),
-        appealDeadline: new Date(formAppealDeadline).toISOString(),
-        status: 'UPCOMING',
-        rubricSourceType,
-        sourceTermId: rubricSourceType === 'TERM' ? sourceTermId : undefined,
-        evidenceBasisWorkflowEnabled: formEvidenceBasisWorkflowEnabled,
-      });
+      await apiClient.createTerm(payload);
       setShowCreateModal(false);
       await loadTerms();
-      toast.success('Đã tạo kỳ ở trạng thái Sắp diễn ra với bộ tiêu chí đã ban hành. Có thể mở kỳ khi sẵn sàng.');
-      navigate('/admin/criteria');
+      toast.success(`Đã tạo ${payload.name} ở trạng thái Sắp diễn ra. Có thể mở kỳ khi sẵn sàng.`);
     } catch (err: any) {
       console.error('Lỗi tạo kỳ', err);
       toast.error(err.response?.data?.message || 'Không thể tạo kỳ đánh giá.');
@@ -202,39 +149,16 @@ export const TermsMasterData: React.FC = () => {
 
   // Modal Sửa hạn
   const [editingTerm, setEditingTerm] = useState<Term | null>(null);
-  const [editSubmissionDeadline, setEditSubmissionDeadline] = useState('');
-  const [editReviewDeadline, setEditReviewDeadline] = useState('');
-  const [editAppealDeadline, setEditAppealDeadline] = useState('');
-  const [editEvidenceBasisWorkflowEnabled, setEditEvidenceBasisWorkflowEnabled] = useState(false);
   const [isUpdatingDeadline, setIsUpdatingDeadline] = useState(false);
 
-  const handleOpenEditModal = (t: Term) => {
-    setEditingTerm(t);
-    const toYMD = (iso?: string) => {
-      if (!iso) return '';
-      const d = new Date(iso);
-      const pad = (n: number) => n.toString().padStart(2, '0');
-      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-    };
-    setEditSubmissionDeadline(toYMD(t.submissionDeadline));
-    setEditReviewDeadline(toYMD(t.reviewDeadline));
-    setEditAppealDeadline(toYMD(t.appealDeadline));
-    setEditEvidenceBasisWorkflowEnabled(t.evidenceBasisWorkflowEnabled ?? false);
-  };
-
-  const handleSaveDeadlines = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSaveDeadlines = async (payload: UpdateTermDeadlinesPayload) => {
     if (!editingTerm) return;
     try {
       setIsUpdatingDeadline(true);
-      await apiClient.updateTerm(editingTerm.id, {
-        submissionDeadline: editSubmissionDeadline ? new Date(editSubmissionDeadline).toISOString() : undefined,
-        reviewDeadline: editReviewDeadline ? new Date(editReviewDeadline).toISOString() : undefined,
-        appealDeadline: editAppealDeadline ? new Date(editAppealDeadline).toISOString() : undefined,
-        evidenceBasisWorkflowEnabled: editEvidenceBasisWorkflowEnabled,
-      });
+      await apiClient.updateTerm(editingTerm.id, payload);
       setEditingTerm(null);
       await loadTerms();
+      toast.success('Đã cập nhật mốc thời gian kỳ đánh giá.');
     } catch (err: any) {
       console.error('Lỗi gia hạn kỳ', err);
       toast.error(err.response?.data?.message || 'Không thể cập nhật mốc thời gian.');
@@ -300,6 +224,58 @@ export const TermsMasterData: React.FC = () => {
   const [reopenReason, setReopenReason] = useState('');
   const [isReopening, setIsReopening] = useState(false);
 
+  // Menu thao tác gọn theo từng dòng
+  const [openActionMenu, setOpenActionMenu] = useState<{
+    term: Term & { rubricVersions?: Array<{ id: string; version: number; status: string }> };
+    top: number;
+    right: number;
+    openUp: boolean;
+  } | null>(null);
+  const actionMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!openActionMenu) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (actionMenuRef.current?.contains(target)) return;
+      if (target?.closest('[data-term-action-trigger="true"]')) return;
+      setOpenActionMenu(null);
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenActionMenu(null);
+    };
+    const handleScrollOrResize = () => setOpenActionMenu(null);
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKey);
+    window.addEventListener('scroll', handleScrollOrResize, true);
+    window.addEventListener('resize', handleScrollOrResize);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKey);
+      window.removeEventListener('scroll', handleScrollOrResize, true);
+      window.removeEventListener('resize', handleScrollOrResize);
+    };
+  }, [openActionMenu]);
+
+  const toggleRowActionMenu = (
+    event: React.MouseEvent<HTMLButtonElement>,
+    term: Term & { rubricVersions?: Array<{ id: string; version: number; status: string }> }
+  ) => {
+    if (openActionMenu?.term.id === term.id) {
+      setOpenActionMenu(null);
+      return;
+    }
+    const rect = event.currentTarget.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const openUp = spaceBelow < 240 && rect.top > 240;
+    setOpenActionMenu({
+      term,
+      top: openUp ? rect.top - 6 : rect.bottom + 6,
+      right: Math.max(12, window.innerWidth - rect.right),
+      openUp,
+    });
+  };
+
   const handleConfirmReopen = async () => {
     if (!reopeningTerm || !reopenReason.trim()) return;
     try {
@@ -325,7 +301,7 @@ export const TermsMasterData: React.FC = () => {
         </div>
 
         <button
-          onClick={handleOpenCreateModal}
+          onClick={() => setShowCreateModal(true)}
           className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium text-xs rounded-lg transition shadow-xs"
         >
           <Plus className="w-3.5 h-3.5" />
@@ -397,91 +373,35 @@ export const TermsMasterData: React.FC = () => {
                           </button>
                         </td>
 
-                        {/* Thao tác (Icon gọn 1 hàng) */}
+                        {/* Thao tác gọn bằng menu */}
                         <td className="py-3 px-4 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center justify-end gap-1.5">
-                            <button
-                              type="button"
-                              disabled={isClosed || t.correctionOnly}
-                              onClick={() => handleOpenEditModal(t)}
-                              title="Sửa hạn"
-                              aria-label="Sửa hạn"
-                              className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-[#1D6FC2] hover:border-blue-300 hover:bg-blue-50 disabled:opacity-35 disabled:cursor-not-allowed transition"
-                            >
-                              <Edit2 className="w-3.5 h-3.5" />
-                            </button>
-
-                            {!isClosed && !t.correctionOnly && (
+                          {(() => {
+                            const hasAnyAction =
+                              (!isClosed && !t.correctionOnly) ||
+                              t.status === 'UPCOMING' ||
+                              (!isClosed && t.status === 'REVIEWING') ||
+                              t.workflowEnabled;
+                            if (!hasAnyAction) {
+                              return <span className="text-[11px] font-medium text-slate-400">Chỉ xem</span>;
+                            }
+                            const isOpen = openActionMenu?.term.id === t.id;
+                            return (
                               <button
                                 type="button"
-                                onClick={() => setExtensionTerm(t)}
-                                title="Ngoại lệ / Gia hạn riêng"
-                                aria-label="Ngoại lệ"
-                                className="p-1.5 rounded-lg border border-indigo-200 bg-indigo-50/70 text-indigo-700 hover:bg-indigo-100 transition"
+                                data-term-action-trigger="true"
+                                onClick={(e) => toggleRowActionMenu(e, t)}
+                                aria-expanded={isOpen}
+                                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
+                                  isOpen
+                                    ? 'border-blue-300 bg-blue-50 text-[#1D6FC2]'
+                                    : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50'
+                                }`}
                               >
-                                <Clock className="w-3.5 h-3.5" />
+                                <span>Thao tác</span>
+                                <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
                               </button>
-                            )}
-
-                            {t.status === 'UPCOMING' && (
-                              <button
-                                type="button"
-                                onClick={() => handleActivateTerm(t)}
-                                title="Mở kỳ"
-                                aria-label="Mở kỳ"
-                                className="p-1.5 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition"
-                              >
-                                <Unlock className="w-3.5 h-3.5" />
-                              </button>
-                            )}
-
-                            {!isClosed && t.status === 'REVIEWING' && (
-                              <button
-                                type="button"
-                                onClick={() => setClosingTerm(t)}
-                                title="Chốt chính thức"
-                                aria-label="Chốt chính thức"
-                                className="p-1.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 transition"
-                              >
-                                <Lock className="w-3.5 h-3.5" />
-                              </button>
-                            )}
-
-                            {t.workflowEnabled && t.status !== 'UPCOMING' && (
-                              <button
-                                type="button"
-                                onClick={() => navigate('/admin/results?termId=' + t.id)}
-                                title="Tiếp nhận & công bố"
-                                aria-label="Tiếp nhận & công bố"
-                                className="p-1.5 rounded-lg border border-blue-200 bg-blue-50 text-[#1D6FC2] hover:bg-blue-100 transition"
-                              >
-                                <ExternalLink className="w-3.5 h-3.5" />
-                              </button>
-                            )}
-
-                            {isClosed && t.workflowEnabled && (
-                              <button
-                                type="button"
-                                onClick={() => { setReopenReason(''); setReopeningTerm(t); }}
-                                title="Mở lại để đính chính"
-                                aria-label="Mở lại để đính chính"
-                                className="p-1.5 rounded-lg border border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100 transition"
-                              >
-                                <RotateCcw className="w-3.5 h-3.5" />
-                              </button>
-                            )}
-
-                            {t.correctionOnly && (
-                              <span title="Chỉ hiệu chỉnh" className="px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-[10px] font-semibold text-amber-800">
-                                Hiệu chỉnh
-                              </span>
-                            )}
-                            {isClosed && !t.workflowEnabled && (
-                              <span title="Chỉ xem" className="px-2 py-0.5 rounded-full bg-slate-100 text-[10px] font-medium text-slate-500">
-                                Chỉ xem
-                              </span>
-                            )}
-                          </div>
+                            );
+                          })()}
                         </td>
                       </tr>
                     );
@@ -493,233 +413,127 @@ export const TermsMasterData: React.FC = () => {
         </div>
       )}
 
-      {/* Modal Tạo kỳ mới */}
+      {/* Dropdown Menu Thao tác */}
+      {openActionMenu && (() => {
+        const t = openActionMenu.term;
+        const isClosed = t.status === 'CLOSED';
+        return (
+          <div
+            ref={actionMenuRef}
+            style={{
+              top: openActionMenu.top,
+              right: openActionMenu.right,
+              transform: openActionMenu.openUp ? 'translateY(-100%)' : undefined,
+            }}
+            className="fixed z-50 w-60 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl ring-1 ring-black/5"
+          >
+            <div className="px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400 border-b border-slate-100 mb-1 truncate">
+              {t.name}
+            </div>
+
+            {!isClosed && !t.correctionOnly && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => { setOpenActionMenu(null); setEditingTerm(t); }}
+                  className="w-full flex items-start gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-slate-50 transition"
+                >
+                  <Edit2 className="w-3.5 h-3.5 text-slate-600 mt-0.5 shrink-0" />
+                  <div>
+                    <div className="text-xs font-semibold text-slate-800">Sửa hạn chung</div>
+                    <div className="text-[11px] text-slate-500">Điều chỉnh hạn nộp, duyệt, phúc khảo</div>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setOpenActionMenu(null); setExtensionTerm(t); }}
+                  className="w-full flex items-start gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-indigo-50/70 transition"
+                >
+                  <Clock className="w-3.5 h-3.5 text-indigo-600 mt-0.5 shrink-0" />
+                  <div>
+                    <div className="text-xs font-semibold text-indigo-700">Gia hạn riêng</div>
+                    <div className="text-[11px] text-slate-500">Gia hạn cho SV, lớp hoặc Khoa</div>
+                  </div>
+                </button>
+              </>
+            )}
+
+            {t.status === 'UPCOMING' && (
+              <button
+                type="button"
+                onClick={() => { setOpenActionMenu(null); handleActivateTerm(t); }}
+                className="w-full flex items-start gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-emerald-50/80 transition"
+              >
+                <Unlock className="w-3.5 h-3.5 text-emerald-600 mt-0.5 shrink-0" />
+                <div>
+                  <div className="text-xs font-semibold text-emerald-700">Mở kỳ đánh giá</div>
+                  <div className="text-[11px] text-slate-500">Cho phép sinh viên bắt đầu nộp phiếu</div>
+                </div>
+              </button>
+            )}
+
+            {!isClosed && t.status === 'REVIEWING' && (
+              <button
+                type="button"
+                onClick={() => { setOpenActionMenu(null); setClosingTerm(t); }}
+                className="w-full flex items-start gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-rose-50/80 transition"
+              >
+                <Lock className="w-3.5 h-3.5 text-rose-600 mt-0.5 shrink-0" />
+                <div>
+                  <div className="text-xs font-semibold text-rose-700">Chốt sổ toàn kỳ</div>
+                  <div className="text-[11px] text-slate-500">Khóa chính thức kết quả của kỳ</div>
+                </div>
+              </button>
+            )}
+
+            {t.workflowEnabled && t.status !== 'UPCOMING' && (
+              <button
+                type="button"
+                onClick={() => { setOpenActionMenu(null); navigate('/admin/results?termId=' + t.id); }}
+                className="w-full flex items-start gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-blue-50/80 transition"
+              >
+                <ExternalLink className="w-3.5 h-3.5 text-[#1D6FC2] mt-0.5 shrink-0" />
+                <div>
+                  <div className="text-xs font-semibold text-[#1D6FC2]">Tiếp nhận & Công bố</div>
+                  <div className="text-[11px] text-slate-500">Đi tới bảng tiếp nhận kết quả</div>
+                </div>
+              </button>
+            )}
+
+            {isClosed && t.workflowEnabled && (
+              <button
+                type="button"
+                onClick={() => { setOpenActionMenu(null); setReopenReason(''); setReopeningTerm(t); }}
+                className="w-full flex items-start gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-amber-50/80 transition"
+              >
+                <RotateCcw className="w-3.5 h-3.5 text-amber-600 mt-0.5 shrink-0" />
+                <div>
+                  <div className="text-xs font-semibold text-amber-800">Mở lại đính chính</div>
+                  <div className="text-[11px] text-slate-500">Mở lại kỳ đã chốt để chỉnh sửa</div>
+                </div>
+              </button>
+            )}
+          </div>
+        );
+      })()}
+
+      {/* Modal Tạo kỳ mới & Điều chỉnh hạn */}
       {extensionTerm && <DeadlineExtensionsDialog term={extensionTerm} onClose={() => setExtensionTerm(null)} />}
       {showCreateModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs">
-          <div className="bg-white rounded-xl max-w-md w-full p-5 shadow-xl border border-slate-100">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h3 className="font-semibold text-slate-900 text-sm">Tạo Kỳ Đánh Giá Mới</h3>
-              <button
-                onClick={() => setShowCreateModal(false)}
-                className="text-slate-400 hover:text-slate-600 p-1 rounded transition"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleCreateTerm} className="py-3.5 space-y-3 text-xs">
-              <div>
-                <label className="block font-medium text-slate-700 mb-1">Tên kỳ học *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="VD: Học kỳ 2 (2026-2027)"
-                  value={formName}
-                  onChange={(e) => setFormName(e.target.value)}
-                  className="w-full px-3 py-1.5 border border-slate-200 rounded-lg focus:outline-none focus:border-blue-500"
-                />
-              </div>
-
-              <div>
-                <label className="block font-medium text-slate-700 mb-1">Mã kỳ (Code) *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="VD: 2026_2"
-                  value={formCode}
-                  onChange={(e) => setFormCode(e.target.value)}
-                  className="w-full px-3 py-1.5 font-mono border border-slate-200 rounded-lg focus:outline-none focus:border-blue-500"
-                />
-              </div>
-
-              <div>
-                <label className="block font-medium text-slate-700 mb-1">Nguồn bộ tiêu chí *</label>
-                <select value={rubricSourceType} onChange={(event) => setRubricSourceType(event.target.value as 'DEFAULT' | 'TERM')} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs">
-                  <option value="DEFAULT">Bộ chuẩn hiện tại (khuyến nghị)</option>
-                  <option value="TERM">Sao chép từ một kỳ đã ban hành</option>
-                </select>
-                {rubricSourceType === 'TERM' && (
-                  <select required value={sourceTermId} onChange={(event) => setSourceTermId(event.target.value)} className="mt-2 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs">
-                    <option value="">Chọn kỳ nguồn</option>
-                    {(terms as Array<Term & { rubricVersions?: Array<{ status: string }> }>).filter((term) => term.rubricVersions?.some((version) => version.status === 'PUBLISHED')).map((term) => <option key={term.id} value={term.id}>{term.name} · {term.code}</option>)}
-                  </select>
-                )}
-                <p className="mt-1 text-[11px] text-slate-500">Kỳ mới kế thừa bộ tiêu chí đã ban hành và ở trạng thái Sắp diễn ra.</p>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2.5 pt-1">
-                <div>
-                  <label className="block font-medium text-slate-700 mb-1">Ngày bắt đầu</label>
-                  <input
-                    type="date"
-                    required
-                    value={formStartDate}
-                    onChange={(e) => setFormStartDate(e.target.value)}
-                    className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg focus:outline-none focus:border-blue-500 text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block font-medium text-slate-700 mb-1">Hạn nộp (SV)</label>
-                  <input
-                    type="date"
-                    required
-                    value={formSubmissionDeadline}
-                    onChange={(e) => setFormSubmissionDeadline(e.target.value)}
-                    className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg focus:outline-none focus:border-blue-500 text-xs"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label className="block font-medium text-slate-700 mb-1">Hạn duyệt (CB)</label>
-                  <input
-                    type="date"
-                    required
-                    value={formReviewDeadline}
-                    onChange={(e) => setFormReviewDeadline(e.target.value)}
-                    className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg focus:outline-none focus:border-blue-500 text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block font-medium text-slate-700 mb-1">Hạn phúc khảo</label>
-                  <input
-                    type="date"
-                    required
-                    value={formAppealDeadline}
-                    onChange={(e) => setFormAppealDeadline(e.target.value)}
-                    className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg focus:outline-none focus:border-blue-500 text-xs"
-                  />
-                </div>
-              </div>
-
-              <div className="rounded-lg bg-blue-50/60 border border-blue-100 p-3">
-                <label className="flex items-start gap-2.5 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={formEvidenceBasisWorkflowEnabled}
-                    onChange={(e) => setFormEvidenceBasisWorkflowEnabled(e.target.checked)}
-                    className="mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-                  />
-                  <div>
-                    <span className="text-xs font-semibold text-slate-900 block">
-                      Bật quy trình căn cứ mới
-                    </span>
-                    <span className="text-[11px] text-slate-600 block mt-0.5 leading-relaxed">
-                      Cho phép import dữ liệu học vụ / hoạt động / CLB, sinh viên nộp minh chứng 0 file có mô tả chi tiết, và cán bộ chốt phiếu hàng loạt.
-                    </span>
-                  </div>
-                </label>
-              </div>
-
-              <div className="pt-3 flex justify-end gap-2 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => setShowCreateModal(false)}
-                  className="px-3 py-1.5 border border-slate-200 text-slate-600 font-medium rounded-lg hover:bg-slate-50 transition"
-                >
-                  Hủy
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg transition"
-                >
-                  {isSubmitting ? 'Đang tạo...' : 'Tạo kỳ học'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <CreateTermModal
+          terms={terms}
+          isSubmitting={isSubmitting}
+          onClose={() => setShowCreateModal(false)}
+          onSubmit={handleCreateTerm}
+        />
       )}
-
-      {/* Modal Sửa hạn */}
       {editingTerm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs">
-          <div className="bg-white rounded-xl max-w-sm w-full p-5 shadow-xl border border-slate-100">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <div>
-                <h3 className="font-semibold text-slate-900 text-sm">Điều Chỉnh Hạn Chót</h3>
-                <span className="text-[11px] text-slate-500">{editingTerm.name}</span>
-              </div>
-              <button
-                onClick={() => setEditingTerm(null)}
-                className="text-slate-400 hover:text-slate-600 p-1 rounded transition"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveDeadlines} className="py-3.5 space-y-3 text-xs">
-              <div>
-                <label className="block font-medium text-slate-700 mb-1">Hạn nộp của SV</label>
-                <input
-                  type="date"
-                  value={editSubmissionDeadline}
-                  onChange={(e) => setEditSubmissionDeadline(e.target.value)}
-                  className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg focus:outline-none focus:border-blue-500"
-                />
-              </div>
-
-              <div>
-                <label className="block font-medium text-slate-700 mb-1">Hạn duyệt Cán bộ</label>
-                <input
-                  type="date"
-                  value={editReviewDeadline}
-                  onChange={(e) => setEditReviewDeadline(e.target.value)}
-                  className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg focus:outline-none focus:border-blue-500"
-                />
-              </div>
-
-              <div>
-                <label className="block font-medium text-slate-700 mb-1">Hạn phúc khảo</label>
-                <input
-                  type="date"
-                  value={editAppealDeadline}
-                  onChange={(e) => setEditAppealDeadline(e.target.value)}
-                  className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg focus:outline-none focus:border-blue-500"
-                />
-              </div>
-
-              <div className="rounded-lg bg-blue-50/60 border border-blue-100 p-2.5">
-                <label className="flex items-start gap-2.5 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={editEvidenceBasisWorkflowEnabled}
-                    onChange={(e) => setEditEvidenceBasisWorkflowEnabled(e.target.checked)}
-                    className="mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-                  />
-                  <div>
-                    <span className="text-xs font-semibold text-slate-900 block">
-                      Quy trình căn cứ mới
-                    </span>
-                    <span className="text-[11px] text-slate-600 block mt-0.5 leading-relaxed">
-                      Bật/tắt tính năng import căn cứ, minh chứng 0 file và chốt phiếu hàng loạt cho kỳ này.
-                    </span>
-                  </div>
-                </label>
-              </div>
-
-              <div className="pt-3 flex justify-end gap-2 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => setEditingTerm(null)}
-                  className="px-3 py-1.5 border border-slate-200 text-slate-600 font-medium rounded-lg hover:bg-slate-50 transition"
-                >
-                  Hủy
-                </button>
-                <button
-                  type="submit"
-                  disabled={isUpdatingDeadline}
-                  className="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg transition"
-                >
-                  {isUpdatingDeadline ? 'Đang lưu...' : 'Lưu thay đổi'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <EditTermDeadlinesModal
+          term={editingTerm}
+          isUpdating={isUpdatingDeadline}
+          onClose={() => setEditingTerm(null)}
+          onSubmit={handleSaveDeadlines}
+        />
       )}
 
       {/* Modal Chốt sổ */}

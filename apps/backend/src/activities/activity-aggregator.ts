@@ -5,10 +5,38 @@ import { evaluateRubricCriterion } from '../criteria/rubric-scoring';
 export function normalizeActivityRole(role?: string | null): string {
   if (!role) return 'PARTICIPANT';
   const upper = String(role).trim().toUpperCase();
-  if (upper === 'CO_VU' || upper === 'CHEERLEADER') return 'CHEERLEADER';
-  if (upper === 'BAN_TO_CHUC' || upper === 'BTC' || upper === 'ORGANIZER') return 'ORGANIZER';
-  if (upper === 'THAM_GIA' || upper === 'THAM_GIA_CHINH' || upper === 'PARTICIPANT' || !upper) return 'PARTICIPANT';
+  if (['CO_VU', 'CHEERLEADER', 'CỔ VŨ'].includes(upper)) return 'CHEERLEADER';
+  if (['BAN_TO_CHUC', 'BTC', 'ORGANIZER', 'BAN TỔ CHỨC', 'CTV', 'CONG_TAC_VIEN', 'CỘNG TÁC VIÊN'].includes(upper))
+    return 'ORGANIZER';
+  if (['PARTICIPATED', 'THAM_DU', 'THAM DỰ'].includes(upper)) return 'PARTICIPATED';
+  if (
+    [
+      'CONSOLATION_OR_HIGHER',
+      'DAT_GIAI',
+      'ĐẠT GIẢI',
+      'KHUYEN_KHICH',
+      'GIAI_KHUYEN_KHICH',
+      'GIẢI KHUYẾN KHÍCH',
+      'DAT_GIAI_KK_TRO_LEN',
+      'ĐẠT GIẢI TỪ KK TRỞ LÊN',
+    ].includes(upper)
+  )
+    return 'CONSOLATION_OR_HIGHER';
+  if (['THAM_GIA', 'THAM_GIA_CHINH', 'PARTICIPANT', ''].includes(upper)) return 'PARTICIPANT';
   return upper;
+}
+
+export function isActivitySupportedCriterion(
+  criterion?: { code?: string | null; scoringConfig?: unknown } | null,
+): boolean {
+  const config = criterion?.scoringConfig as { kind?: unknown; requiredData?: unknown } | null | undefined;
+  const kind = String(config?.kind || '');
+  if (['activity_threshold', 'community_activity_tier', 'award_tier'].includes(kind)) return true;
+  if (kind === 'verified_boolean') {
+    const req = Array.isArray(config?.requiredData) ? config.requiredData.map(String) : [];
+    return req.includes('organizerConfirmation') || String(criterion?.code || '').trim() === '13';
+  }
+  return false;
 }
 
 export interface AggregateActivityCriterionParams {
@@ -23,6 +51,8 @@ export interface UnifiedActivityAggregation {
     cheerleaderActivityCount: number;
     convertedCommunityPoints: number;
     activitySource: string;
+    organizerConfirmation?: boolean;
+    awardTier?: string | null;
   };
   evaluation: {
     status: 'READY_FOR_REVIEW' | 'NEEDS_VERIFICATION';
@@ -49,12 +79,12 @@ export async function aggregateStudentActivitySources(
   // 1. Đọc Criterion
   const criterion = await tx.criterion.findUniqueOrThrow({
     where: { id: criterionId },
-    select: { id: true, maxScore: true, scoringConfig: true, rolesScore: true },
+    select: { id: true, code: true, maxScore: true, scoringConfig: true, rolesScore: true },
   });
 
   const config = criterion.scoringConfig as Record<string, any> | null;
-  if (!config || !['activity_threshold', 'community_activity_tier'].includes(String(config.kind))) {
-    throw new BadRequestException('Tiêu chí không thuộc nhóm tính điểm theo hoạt động hoặc cộng đồng');
+  if (!config || !isActivitySupportedCriterion(criterion)) {
+    throw new BadRequestException('Tiêu chí không thuộc nhóm tính điểm từ danh sách hoạt động');
   }
 
   // 2. Đọc Attendance CONFIRMED của sinh viên
@@ -213,12 +243,35 @@ export async function aggregateStudentActivitySources(
     }
   }
 
-  const verifiedDataUpdates = {
+  const verifiedDataUpdates: UnifiedActivityAggregation['verifiedDataUpdates'] = {
     verifiedActivityCount,
     cheerleaderActivityCount,
     convertedCommunityPoints,
     activitySource: 'UNIFIED_ACTIVITY_AGGREGATOR',
   };
+
+  if (config.kind === 'verified_boolean') {
+    const activeClubCount = await tx.clubLeadershipGrounding.count({
+      where: { termId, studentId, criterionCode: criterion.code, status: 'ACTIVE' },
+    });
+    verifiedDataUpdates.organizerConfirmation = sourceMap.size > 0 || activeClubCount > 0;
+  } else if (config.kind === 'award_tier') {
+    const previousAwardTier =
+      existingAssessment?.verifiedData &&
+      typeof existingAssessment.verifiedData === 'object' &&
+      !Array.isArray(existingAssessment.verifiedData)
+        ? (existingAssessment.verifiedData as Record<string, unknown>).awardTier
+        : undefined;
+    const hasConsolation = [...sourceMap.values()].some(
+      (item) => normalizeActivityRole(item.role) === 'CONSOLATION_OR_HIGHER',
+    );
+    verifiedDataUpdates.awardTier =
+      sourceMap.size > 0
+        ? hasConsolation || (approvedEvidences.length > 0 && previousAwardTier === 'CONSOLATION_OR_HIGHER')
+          ? 'CONSOLATION_OR_HIGHER'
+          : 'PARTICIPATED'
+        : null;
+  }
 
   // 6. Tính evaluation
   let evaluation: {

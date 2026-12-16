@@ -1,6 +1,28 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { apiClient as api, AttendanceRow, DraftRef } from '../../lib/apiClient';
 import { roles, roleCode, download } from './AttendanceImport';
+import { Criterion } from '../../types';
+
+function roleOptionsFor(criterion?: Criterion): Record<string, string> {
+  const kind = String(criterion?.scoringConfig?.kind || '');
+  if (kind === 'award_tier') {
+    return {
+      PARTICIPATED: roles.PARTICIPATED || 'Tham gia (2đ)',
+      CONSOLATION_OR_HIGHER: roles.CONSOLATION_OR_HIGHER || 'Đạt giải từ KK trở lên (3đ)',
+    };
+  }
+  if (kind === 'verified_boolean') {
+    return {
+      ORGANIZER: roles.ORGANIZER || 'Ban tổ chức / CTV',
+      PARTICIPANT: 'Thành viên hỗ trợ',
+    };
+  }
+  return {
+    PARTICIPANT: roles.PARTICIPANT || 'Tham gia chính',
+    ORGANIZER: roles.ORGANIZER || 'Ban tổ chức / CTV',
+    CHEERLEADER: roles.CHEERLEADER || 'Cổ vũ',
+  };
+}
 import { CheckCircle2, Download, RotateCcw, Trash2 } from 'lucide-react';
 
 const btn = 'rounded-lg border px-3 py-2 bg-white font-medium disabled:opacity-40';
@@ -10,6 +32,7 @@ function message(e: any) {
 }
 export function AttendanceList({
   id,
+  criterion,
   writable,
   version,
   refresh,
@@ -17,10 +40,12 @@ export function AttendanceList({
 }: {
   children?: React.ReactNode;
   id: string;
+  criterion?: Criterion;
   writable: boolean;
   version: number;
   refresh: () => void;
 }) {
+  const availableRoles = roleOptionsFor(criterion);
   const [filters, set] = useState({ page: 1, status: '', search: '' });
   const [data, load] = useState<Awaited<ReturnType<typeof api.attendancePage>>>();
   const [notice, show] = useState(''),
@@ -134,8 +159,8 @@ export function AttendanceList({
       ))}
       <div className="flex gap-2 flex-wrap">
         <input
-          className={btn}
-          placeholder="Tìm tên hoặc MSSV"
+          className={btn + ' text-xs min-w-[200px]'}
+          placeholder="Tìm MSSV, họ tên hoặc lớp..."
           value={filters.search}
           onChange={(e) => set({ ...filters, search: e.target.value, page: 1 })}
         />
@@ -169,7 +194,7 @@ export function AttendanceList({
                     MSSV: r.student.studentCode,
                     Ho_va_ten: r.student.fullName,
                     Lop: r.student.class?.name || r.student.class?.code || '',
-                    Vai_tro: roles[roleCode(r.formRole || '')],
+                    Vai_tro: availableRoles[roleCode(r.formRole || '')] || roles[roleCode(r.formRole || '')] || r.formRole || '',
                     Trang_thai: labels[r.status],
                     Ly_do: r.revokeReason,
                   })),
@@ -231,14 +256,17 @@ export function AttendanceList({
                             value={roleCode(r.formRole || '')}
                             onChange={(e) => void act(() => api.changeRole(id, r, e.target.value))}
                           >
-                            {Object.entries(roles).map(([v, l]) => (
+                            {!availableRoles[roleCode(r.formRole || '')] && r.formRole && (
+                              <option value={roleCode(r.formRole)}>{roles[roleCode(r.formRole)] || r.formRole}</option>
+                            )}
+                            {Object.entries(availableRoles).map(([v, l]) => (
                               <option key={v} value={v}>
                                 {l}
                               </option>
                             ))}
                           </select>
                         ) : (
-                          roles[roleCode(r.formRole || '')]
+                          availableRoles[roleCode(r.formRole || '')] || roles[roleCode(r.formRole || '')] || r.formRole
                         )}
                       </td>
                       <td className="p-3">

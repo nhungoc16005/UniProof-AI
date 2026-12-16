@@ -19,6 +19,8 @@ import {
   Layers,
   PanelLeftClose,
   PanelLeftOpen,
+  UserCircle2,
+  LogOut,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { apiClient } from '../lib/apiClient';
@@ -64,7 +66,6 @@ export const AppLayout: React.FC = () => {
   const notificationFeed = useNotificationFeed(user?.id, location.pathname === '/notifications' ? location.key : undefined);
   const { items: notifications, unreadCount, loading: notificationsLoading, error: notificationLoadError } = notificationFeed;
   const [showNotifMenu, setShowNotifMenu] = useState(false);
-  const [showUserDropdown, setShowUserDropdown] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try {
@@ -101,7 +102,6 @@ export const AppLayout: React.FC = () => {
     }
   };
   const [workCounts, setWorkCounts] = useState<{ key: string; evidence: number; appeals: number } | null>(null);
-  const [adminOpenIssues, setAdminOpenIssues] = useState<number>(0);
   const countsKey = user?.id + ':' + selectedTermId + ':' + location.pathname;
   useEffect(() => {
     let cancelled = false;
@@ -109,10 +109,6 @@ export const AppLayout: React.FC = () => {
       apiClient.getKpiSummary(selectedTermId).then(data => {
         if (!cancelled) setWorkCounts({ key: countsKey, evidence: data.pendingEvidences, appeals: data.pendingAppeals });
       }).catch(() => { if (!cancelled) setWorkCounts(null); });
-    } else if (user?.role === 'ADMIN') {
-      apiClient.getProfileDataIssues({ status: 'OPEN', page: 1 }).then(res => {
-        if (!cancelled) setAdminOpenIssues(Number(res?.total ?? 0));
-      }).catch(() => { /* ignore */ });
     }
     return () => { cancelled = true; };
   }, [countsKey, user?.role]);
@@ -126,7 +122,6 @@ export const AppLayout: React.FC = () => {
   };
 
   const handleLogout = () => {
-    setShowUserDropdown(false);
     logout();
     navigate('/login');
   };
@@ -309,11 +304,6 @@ export const AppLayout: React.FC = () => {
               {workCounts?.appeals}
             </span>
           )}
-          {item.path === '/admin/users' && adminOpenIssues > 0 && (
-            <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${darkSidebar ? 'bg-amber-400 text-slate-900' : 'bg-amber-100 text-amber-800'}`}>
-              {adminOpenIssues}
-            </span>
-          )}
         </Link>
       );
     }
@@ -380,9 +370,7 @@ export const AppLayout: React.FC = () => {
               const count =
                 workCounts?.key === countsKey && tab.path === '/officer/queue'
                   ? workCounts.evidence
-                  : tab.path === '/admin/users/issues'
-                    ? adminOpenIssues
-                    : undefined;
+                  : undefined;
 
               return (
                 <Link
@@ -484,7 +472,6 @@ export const AppLayout: React.FC = () => {
               <button
                 onClick={() => {
                   setShowNotifMenu(!showNotifMenu);
-                  setShowUserDropdown(false);
                 }}
                 className="relative p-2 text-[#6B6B6B] hover:text-[#1D6FC2] hover:bg-[#F0F6FC] rounded-[6px] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D6FC2] flex items-center justify-center border border-transparent hover:border-[#E8E8EC]"
                 title="Thông báo"
@@ -544,49 +531,6 @@ export const AppLayout: React.FC = () => {
               )}
             </div>
 
-            {/* User Profile & Menu */}
-            <div className="relative border-l border-[#E8E8EC] pl-2">
-              <button
-                onClick={() => {
-                  setShowUserDropdown(!showUserDropdown);
-                  setShowNotifMenu(false);
-                }}
-                className="flex items-center gap-2 px-2 py-1 rounded-[6px] hover:bg-[#FAFAFA] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D6FC2]"
-              >
-                <div className="w-7 h-7 rounded-full bg-[#1D6FC2] text-white flex items-center justify-center font-bold text-xs">
-                  {user?.fullName ? user.fullName.split(' ').pop()?.[0] : 'U'}
-                </div>
-                <span className="text-xs font-semibold text-[#0A0A0A] hidden sm:inline">
-                  {user?.fullName}
-                </span>
-              </button>
-
-              {/* Dropdown Menu */}
-              {showUserDropdown && (
-                <div className="absolute right-0 mt-2 w-52 bg-[#FFFFFF] border border-[#E8E8EC] rounded-[8px] shadow-lg z-50 p-1.5 space-y-1 text-xs">
-                  <div className="p-2.5 border-b border-[#E8E8EC]">
-                    <div className="font-bold text-[#0A0A0A] truncate">{user?.fullName}</div>
-                    <div className="text-[11px] text-[#6B6B6B] truncate">{user?.email}</div>
-                  </div>
-
-                  <Link
-                    to="/account"
-                    onClick={() => setShowUserDropdown(false)}
-                    className="block px-3 py-2 text-[#0A0A0A] hover:bg-[#F0F6FC] hover:text-[#1D6FC2] rounded-[6px] transition font-medium"
-                  >
-                    Hồ sơ & Tài khoản
-                  </Link>
-
-                  <button
-                    onClick={handleLogout}
-                    className="w-full text-left px-3 py-2 text-[#EF4444] hover:bg-[#FEF2F2] rounded-[6px] transition font-semibold"
-                  >
-                    Đăng xuất
-                  </button>
-                </div>
-              )}
-            </div>
-
           </div>
         </div>
       </header>
@@ -600,38 +544,106 @@ export const AppLayout: React.FC = () => {
             sidebarCollapsed ? 'w-[68px]' : 'w-60'
           }`}
         >
-          <div className="sticky top-14 h-[calc(100vh-3.5rem)] overflow-y-auto p-3 space-y-4">
-            <div className={`flex items-center ${sidebarCollapsed ? 'justify-center' : 'justify-between px-1'}`}>
-              {!sidebarCollapsed && (
-                <span className="text-[11px] font-bold uppercase tracking-wider text-blue-100/90">
-                  Điều hướng
-                </span>
-              )}
-              <button
-                type="button"
-                onClick={toggleSidebarCollapsed}
-                title={sidebarCollapsed ? 'Mở rộng thanh điều hướng' : 'Thu gọn thanh điều hướng'}
-                aria-label={sidebarCollapsed ? 'Mở rộng thanh điều hướng' : 'Thu gọn thanh điều hướng'}
-                className="rounded-lg p-1.5 text-blue-100 hover:bg-white/15 hover:text-white transition"
-              >
-                {sidebarCollapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
-              </button>
+          <div className="sticky top-14 h-[calc(100vh-3.5rem)] flex flex-col p-3 gap-3">
+            <div className="flex-1 overflow-y-auto space-y-4 pr-0.5">
+              <div className={`flex items-center ${sidebarCollapsed ? 'justify-center' : 'justify-between px-1'}`}>
+                {!sidebarCollapsed && (
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-blue-100/90">
+                    Điều hướng
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={toggleSidebarCollapsed}
+                  title={sidebarCollapsed ? 'Mở rộng thanh điều hướng' : 'Thu gọn thanh điều hướng'}
+                  aria-label={sidebarCollapsed ? 'Mở rộng thanh điều hướng' : 'Thu gọn thanh điều hướng'}
+                  className="rounded-lg p-1.5 text-blue-100 hover:bg-white/15 hover:text-white transition"
+                >
+                  {sidebarCollapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
+                </button>
+              </div>
+
+              <nav className="space-y-4">
+                {navGroups.map((group, gIdx) => (
+                  <div key={gIdx} className="space-y-1">
+                    {!sidebarCollapsed && (
+                      <div className="px-2.5 py-0.5 text-[10px] font-bold font-heading text-blue-200/80 uppercase tracking-wider">
+                        {group.title}
+                      </div>
+                    )}
+                    <div className="space-y-1">
+                      {group.items.map((item) => renderNavItem(item, undefined, sidebarCollapsed, true))}
+                    </div>
+                  </div>
+                ))}
+              </nav>
             </div>
 
-            <nav className="space-y-4">
-              {navGroups.map((group, gIdx) => (
-                <div key={gIdx} className="space-y-1">
-                  {!sidebarCollapsed && (
-                    <div className="px-2.5 py-0.5 text-[10px] font-bold font-heading text-blue-200/80 uppercase tracking-wider">
-                      {group.title}
-                    </div>
-                  )}
-                  <div className="space-y-1">
-                    {group.items.map((item) => renderNavItem(item, undefined, sidebarCollapsed, true))}
+            {/* Khối Hồ sơ & Đăng xuất hài hòa với panel trái */}
+            <div className="shrink-0 pt-3 border-t border-white/15">
+              {sidebarCollapsed ? (
+                <div className="flex flex-col items-center gap-1.5">
+                  <div
+                    title={user?.fullName || 'Tài khoản'}
+                    className="w-8 h-8 rounded-full bg-white/20 text-white ring-1 ring-white/25 flex items-center justify-center font-semibold text-xs"
+                  >
+                    {user?.fullName ? user.fullName.split(' ').pop()?.[0] : 'U'}
                   </div>
+                  <Link
+                    to="/account"
+                    title="Hồ sơ & Tài khoản"
+                    className={`p-2 rounded-xl transition ${
+                      location.pathname === '/account'
+                        ? 'bg-white text-[#1D6FC2] shadow-xs'
+                        : 'text-blue-100/90 hover:bg-white/12 hover:text-white'
+                    }`}
+                  >
+                    <UserCircle2 className="w-4 h-4" />
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    title="Đăng xuất"
+                    className="p-2 rounded-xl text-blue-100/80 hover:bg-white/12 hover:text-white transition cursor-pointer"
+                  >
+                    <LogOut className="w-4 h-4" />
+                  </button>
                 </div>
-              ))}
-            </nav>
+              ) : (
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2.5 px-2.5 pb-2 min-w-0">
+                    <div className="w-8 h-8 rounded-full bg-white/20 text-white ring-1 ring-white/25 flex items-center justify-center font-semibold text-xs shrink-0">
+                      {user?.fullName ? user.fullName.split(' ').pop()?.[0] : 'U'}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-white truncate">{user?.fullName}</div>
+                      <div className="text-[11px] text-blue-100/75 truncate">{user?.email}</div>
+                    </div>
+                  </div>
+
+                  <Link
+                    to="/account"
+                    className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] transition-all ${
+                      location.pathname === '/account'
+                        ? 'bg-white text-[#1D6FC2] font-semibold shadow-xs'
+                        : 'text-blue-50/90 hover:bg-white/12 hover:text-white font-medium'
+                    }`}
+                  >
+                    <UserCircle2 className={`w-4 h-4 shrink-0 ${location.pathname === '/account' ? 'text-[#1D6FC2]' : 'text-blue-200'}`} />
+                    <span>Hồ sơ &amp; Tài khoản</span>
+                  </Link>
+
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-medium text-blue-100/85 hover:bg-white/12 hover:text-white transition-all cursor-pointer"
+                  >
+                    <LogOut className="w-4 h-4 shrink-0 text-blue-200/90" />
+                    <span>Đăng xuất</span>
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </aside>
 
@@ -688,15 +700,28 @@ export const AppLayout: React.FC = () => {
                   </div>
                 ))}
               </nav>
-              <div className="pt-3 border-t border-[#E8E8EC]">
+              <div className="pt-3 border-t border-[#E8E8EC] space-y-1.5">
+                <div className="px-2 pb-1">
+                  <div className="text-xs font-bold text-[#0A0A0A] truncate">{user?.fullName}</div>
+                  <div className="text-[11px] text-[#6B6B6B] truncate">{user?.email}</div>
+                </div>
+                <Link
+                  to="/account"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex items-center gap-2 py-2 px-3 text-xs font-medium text-[#0A0A0A] hover:bg-[#F0F6FC] hover:text-[#1D6FC2] rounded-[6px]"
+                >
+                  <UserCircle2 className="w-3.5 h-3.5" />
+                  <span>Hồ sơ &amp; Tài khoản</span>
+                </Link>
                 <button
                   onClick={() => {
                     setMobileMenuOpen(false);
                     handleLogout();
                   }}
-                  className="w-full py-2 text-xs font-semibold text-[#EF4444] hover:bg-[#FEF2F2] rounded-[6px] text-left px-3"
+                  className="w-full flex items-center gap-2 py-2 text-xs font-semibold text-[#EF4444] hover:bg-[#FEF2F2] rounded-[6px] text-left px-3"
                 >
-                  Đăng xuất
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>Đăng xuất</span>
                 </button>
               </div>
             </div>

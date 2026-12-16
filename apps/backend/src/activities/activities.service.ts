@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { ConflictException } from '@nestjs/common';
-import { normalizeActivityRole } from './activity-aggregator';
+import { isActivitySupportedCriterion, normalizeActivityRole, recomputeAndSaveActivityCriterion } from './activity-aggregator';
 import { validateRolesScoreConfig } from '../criteria/criteria.service';
 import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { Activity, ActivityParticipantStatus, ActivityType, Prisma, Role } from '@prisma/client';
@@ -12,7 +12,6 @@ import {
   UpdateActivityDto,
   BatchAttendanceDto,
 } from './dto/activity.dto';
-import { recomputeAndSaveActivityCriterion } from './activity-aggregator';
 
 const normText = (v?: string | null) =>
   String(v || '').normalize('NFC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('vi');
@@ -221,11 +220,12 @@ export class ActivitiesService {
     const criterion = await db.criterion.findFirst({
       where: { id, rubricVersion: { termId, status: 'PUBLISHED' } },
     });
-    const kind = (criterion?.scoringConfig as { kind?: string } | null)?.kind;
-    if (!criterion || !['activity_threshold', 'community_activity_tier'].includes(kind || ''))
+    if (!criterion || !isActivitySupportedCriterion(criterion))
       throw new BadRequestException('Chọn mục hỗ trợ điểm danh trong rubric đã ban hành của kỳ');
+    const kind = (criterion.scoringConfig as { kind?: string } | null)?.kind;
     if (kind === 'community_activity_tier')
       validateRolesScoreConfig(criterion.code, criterion.rolesScore, true);
+    return criterion;
   }
 
   async findOne(id: string, actor: WorkflowActor) {
@@ -260,7 +260,7 @@ export class ActivitiesService {
           createdById: actor.id,
           name: dto.name.trim(),
           organizer: dto.organizer.trim(),
-          type: dto.type,
+          type: dto.type ?? ActivityType.INTERNAL,
           startDate: dto.startDate ? new Date(dto.startDate) : undefined,
           endDate: dto.endDate ? new Date(dto.endDate) : undefined,
           location: dto.location,
@@ -349,7 +349,14 @@ export class ActivitiesService {
     this.assertOwner(activity, actor);
     if (!activity.termId || !activity.criterionId || (termId && termId !== activity.termId))
       throw new BadRequestException('Sai kỳ hoặc thiếu mục hoạt động');
-    await this.checkCriterion(db, activity.termId, activity.criterionId);
+    const criterion = await this.checkCriterion(db, activity.termId, activity.criterionId);
+    const criterionKind = String((criterion.scoringConfig as { kind?: string } | null)?.kind || '');
+    const allowedRoles =
+      criterionKind === 'award_tier'
+        ? ['PARTICIPATED', 'CONSOLATION_OR_HIGHER']
+        : criterionKind === 'verified_boolean'
+          ? ['ORGANIZER', 'PARTICIPANT']
+          : ['PARTICIPANT', 'ORGANIZER', 'CHEERLEADER'];
     if (!Array.isArray(input) || !input.length || input.length > 2000)
       throw new BadRequestException('Chọn 1–2000 dòng');
     const declaredMeta = input.map((r) => {
@@ -362,10 +369,14 @@ export class ActivitiesService {
     const rows = input.map((r, index) => {
       if (!r || typeof r !== 'object') throw new BadRequestException('Dòng dữ liệu không hợp lệ');
       const raw = r?.role ?? r?.formRole ?? (r?.data as any)?.role;
+      let normalized = normalizeActivityRole(
+        String(raw || (criterionKind === 'award_tier' ? 'PARTICIPATED' : criterionKind === 'verified_boolean' ? 'ORGANIZER' : 'THAM_GIA_CHINH')),
+      );
+      if (criterionKind === 'award_tier' && normalized === 'PARTICIPANT') normalized = 'PARTICIPATED';
       return {
         rowIndex: index + 1,
         studentCode: String(r?.studentCode ?? '').trim(),
-        role: normalizeActivityRole(String(raw || 'THAM_GIA_CHINH')),
+        role: normalized,
       };
     });
     const filter = await this.participantFilter(activity, actor, db);
@@ -403,7 +414,7 @@ export class ActivitiesService {
         ? 'Không tìm thấy hoặc ngoài phạm vi'
         : conflicts.has(r.studentCode)
           ? 'Trùng mã khác vai trò'
-          : !['PARTICIPANT', 'ORGANIZER', 'CHEERLEADER'].includes(r.role)
+          : !allowedRoles.includes(r.role)
             ? 'Sai vai trò'
             : blocked.get(st.id);
       const skip = seen.has(r.studentCode)
@@ -546,7 +557,18 @@ export class ActivitiesService {
       AND: [
         scope,
         query.status ? { status: query.status as ActivityParticipantStatus } : {},
-        query.search ? { student: { OR: [{ studentCode: studentSearch }, { fullName: studentSearch }] } } : {},
+        query.search
+          ? {
+              student: {
+                OR: [
+                  { studentCode: studentSearch },
+                  { fullName: studentSearch },
+                  { class: { is: { name: studentSearch } } },
+                  { class: { is: { code: studentSearch } } },
+                ],
+              },
+            }
+          : {},
       ],
     };
     const [items, total, drafts] = await Promise.all([
@@ -585,7 +607,8 @@ export class ActivitiesService {
       await this.ensureParticipantWritable(tx, a, row.studentId);
       if (row.status !== 'DRAFT' || row.revision !== revision)
         throw new ConflictException('Bản nháp đã thay đổi, hãy tải lại');
-      return tx.activityParticipant.update({ where: { id }, data: { formRole, revision: { increment: 1 } } });
+      const normalizedRole = normalizeActivityRole(formRole);
+      return tx.activityParticipant.update({ where: { id }, data: { formRole: normalizedRole, revision: { increment: 1 } } });
     });
   }
 
@@ -653,9 +676,9 @@ export class ActivitiesService {
       const notFoundCodes = codes.filter((c) => !byCode.has(c));
 
       const roleMap = new Map<string, string | undefined>();
-      for (const item of participantItems) {
-        if (!roleMap.has(item.studentCode.trim())) {
-          roleMap.set(item.studentCode.trim(), item.formRole);
+      for (const item of preview.previewItems) {
+        if (item.status === 'VALID' && !roleMap.has(item.studentCode)) {
+          roleMap.set(item.studentCode, item.role);
         }
       }
 

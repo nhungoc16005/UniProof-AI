@@ -14,7 +14,7 @@ GET `/api/reports/results` và `/api/reports/results/export` dùng bản công b
 | Route tương đối với /api | Quyền và hợp đồng |
 |---|---|
 | POST /appeals | STUDENT gửi publicationRevision, content và một trong criterionAssessmentId hoặc evidenceId liên kết mục. attachments tùy chọn là mảng {name, mime, base64} không có tiền tố Data URL. Một lần/mục/bản công bố. |
-| GET /appeals | Phạm vi cá nhân, Khoa snapshot hoặc toàn trường. Lọc termId, status, appealId, q, classId và classCode cho Khoa. pageSize từ 1 đến 100. Trả data, meta phân trang, stage, publishedScore, comparison và metadata tệp. |
+| GET /appeals | Phạm vi cá nhân, Khoa snapshot hoặc toàn trường. Lọc termId, status, appealId, q, classId và classCode cho Khoa. pageSize từ 1 đến 100. Trả data (kèm `classCode` và `className`), meta phân trang, stage, publishedScore, comparison và metadata tệp. |
 | GET /appeals/:id/attachments/:fileId | Chủ đơn, STAFF đúng Khoa hoặc ADMIN. Trả dữ liệu nhị phân tải xuống, private no-store. Không trả bytes trong danh sách. |
 | POST /appeals/:id/resolve | Chỉ STAFF. status ACCEPTED hoặc REJECTED và resolutionNote bắt buộc. Không nhận điểm điều chỉnh. |
 | POST /appeals/:id/remind | Chỉ ADMIN với đơn PENDING. Trả count thông báo mới, chống gửi lặp cho cùng cán bộ. |
@@ -29,11 +29,11 @@ Các đường dẫn dưới đây tương đối với `/api`. Quyền ghi thu�
 
 | Route | Dữ liệu và kết quả |
 |---|---|
-| GET /activities | Có page trả data và meta phân trang, lọc theo kỳ, scope SCHOOL/FACULTY, facultyId cho Admin, type, criterionId và search. Bỏ page giữ dạng danh sách. |
+| GET /activities | Có page trả data và meta phân trang, lọc theo kỳ, scope SCHOOL/FACULTY, facultyId cho Admin, type (tùy chọn), criterionId và search. Bỏ page giữ dạng danh sách. POST /activities hỗ trợ tiêu chí `activity_threshold`, `community_activity_tier`, `award_tier` (Mục 5) và `verified_boolean` có `organizerConfirmation` (Mục 13); `type` tùy chọn, mặc định INTERNAL. |
 | POST /grounding-import/preview và /grounding-import/confirm | ACTIVITY gửi termId, activityId và rows gồm studentCode, role (tùy chọn fullName, className để đối chiếu). Preview trả previewItems (kèm className, classCode và warning nếu lệch họ tên/lớp so với DB), validCount, previewKey. Confirm gửi các dòng hợp lệ kèm previewTermId, previewKey, idempotencyKey để lưu DRAFT. Đổi ngữ cảnh hoặc nội dung cần xem trước lại. |
 | POST /activities/:id/attendance/preview và /activities/:id/attendance/batch | Kỳ không bật F15 dùng termId, participants gồm studentCode và formRole (tùy chọn fullName, className). Preview trả className, classCode và warning nếu lệch họ tên/lớp. Gửi previewKey khi lưu nháp. |
 | GET /grounding-import/clubs | Trả về envelope `{ data: items, meta: { total, totalAll, totalClubs, tc4Count, tc13Count, organizations } }` qua `ResponseInterceptor` (do object có `items` và `total`). Client chuẩn hóa `res.data.data` + `res.data.meta` thành `ClubDirectoryResponse`. |
-| GET /activities/:id/attendance | page, status, search. meta.drafts chứa tham chiếu nháp trên mọi trang, có revision và lý do khóa nếu có. |
+| GET /activities/:id/attendance | page, status, search (tìm theo MSSV, họ tên, mã lớp hoặc tên lớp). meta.drafts chứa tham chiếu nháp trên mọi trang, có revision và lý do khóa nếu có. |
 | PATCH /activities/:id/attendance/:participantId | formRole và revision cho bản nháp. |
 | POST /activities/:id/attendance/confirm | participantIds và revisions cùng thứ tự, bắt buộc khác rỗng. Trả confirmedCount và failures theo id, reason. |
 | GET /activities/:id/history | Tối đa 200 sự kiện gần nhất theo quyền. |

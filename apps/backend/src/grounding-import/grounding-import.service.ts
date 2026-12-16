@@ -529,7 +529,7 @@ export class GroundingImportService {
 
             const rawRole = (row.data as any)?.role || row.role;
             const role = rawRole ? normalizeActivityRole(String(rawRole)) : 'THAM_GIA_CHINH';
-            if (!['PARTICIPANT', 'ORGANIZER', 'CHEERLEADER', 'THAM_GIA_CHINH'].includes(role)) continue;
+            if (!['PARTICIPANT', 'ORGANIZER', 'CHEERLEADER', 'PARTICIPATED', 'CONSOLATION_OR_HIGHER', 'THAM_GIA_CHINH'].includes(role)) continue;
             validActivityParticipants.push({
               studentCode: rawCode,
               formRole: role,

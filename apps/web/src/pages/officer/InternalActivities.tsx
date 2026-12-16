@@ -24,27 +24,30 @@ import {
 const input = 'rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm min-w-0';
 const primary = 'rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40';
 const message = (e: any) => String(e.response?.data?.error?.message || e.response?.data?.message || e.message);
-const source = (a: Activity) => (a.type === 'INTERNAL' ? 'Trong trường' : 'Ngoài trường');
 const scope = (a: Activity) => (a.facultyId ? a.facultyName || 'Cấp Khoa' : 'Toàn trường');
 const date = (d?: string) =>
   d ? new Date(d).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : '—';
+const isActivityCriterion = (c: Criterion) => {
+  const kind = String(c.scoringConfig?.kind || '');
+  if (['activity_threshold', 'community_activity_tier', 'award_tier'].includes(kind)) return true;
+  if (kind === 'verified_boolean') {
+    const req = Array.isArray(c.scoringConfig?.requiredData)
+      ? c.scoringConfig.requiredData.map(String)
+      : [];
+    return req.includes('organizerConfirmation') || String(c.code || '').trim() === '13';
+  }
+  return false;
+};
+
 export function InternalActivities() {
   const { user, activeTerm, terms } = useAuth();
   const [params] = useSearchParams();
   const term = terms.find((t) => t.id === params.get('termId')) || activeTerm;
-  return (
-    <Workspace
-      key={term.id + user?.id}
-      term={term}
-      admin={user?.role === 'ADMIN'}
-      initial={params.get('type') || ''}
-    />
-  );
+  return <Workspace key={term.id + user?.id} term={term} admin={user?.role === 'ADMIN'} />;
 }
-function Workspace({ term, admin, initial }: { term: Term; admin: boolean; initial: string }) {
+function Workspace({ term, admin }: { term: Term; admin: boolean }) {
   const [filters, setFilters] = useState({
     search: '',
-    type: initial,
     scope: admin ? 'SCHOOL' : 'FACULTY',
     facultyId: '',
     criterionId: '',
@@ -59,6 +62,7 @@ function Workspace({ term, admin, initial }: { term: Term; admin: boolean; initi
   const [version, reload] = useState(0);
   const [error, fail] = useState('');
   const [busy, setBusy] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const closed = term.correctionOnly || !['ACTIVE', 'REVIEWING'].includes(term.status);
   const writable =
     !!selected && !!selected.termId && !closed && (admin ? !selected.facultyId : !!selected.facultyId);
@@ -70,12 +74,12 @@ function Workspace({ term, admin, initial }: { term: Term; admin: boolean; initi
       .then(([result, r]) => {
         if (!live) return;
         setData(result);
+        select((cur) => (cur ? result.items.find((x) => x.id === cur.id) ?? cur : undefined));
         setCriteria(
           r.categories
             .flatMap((c) => c.criteria)
-            .filter((c) =>
-              ['activity_threshold', 'community_activity_tier'].includes(String(c.scoringConfig?.kind)),
-            ),
+            .filter(isActivityCriterion)
+            .sort((a, b) => Number(a.code) - Number(b.code)),
         );
       })
       .catch((e) => live && fail(message(e)));
@@ -106,21 +110,34 @@ function Workspace({ term, admin, initial }: { term: Term; admin: boolean; initi
       </option>
     ));
   }
-  const exportActivitiesExcel = () => {
-    if (!data?.items?.length) return;
-    const rows = data.items.map((a) => ({
-      'Tên hoạt động': a.name,
-      'Đơn vị tổ chức': a.organizer || '',
-      'Ngày tổ chức': date(a.startDate),
-      'Phạm vi': scope(a),
-      'Nguồn': source(a),
-      'Mục đánh giá': criteria.find((c) => c.id === a.criterionId)?.code || '',
-      'Đã xác nhận': a.counts.CONFIRMED,
-      'Chờ xác nhận': a.counts.DRAFT,
-      'Đã thu hồi': a.counts.REVOKED,
-      'Tổng tham gia': a._count?.participants ?? 0,
-    }));
-    download(`Hoat-dong-${term.code || term.id}`, rows);
+  const exportActivitiesExcel = async () => {
+    if (!data?.total || exporting) return;
+    setExporting(true);
+    try {
+      const allItems = [...data.items];
+      const totalPages = Math.ceil(data.total / data.pageSize);
+      for (let page = 1; page <= totalPages; page++) {
+        if (page === filters.page) continue;
+        const res = await api.activityPage({ ...filters, termId: term.id, page });
+        allItems.push(...res.items);
+      }
+      const rows = allItems.map((a) => ({
+        'Tên hoạt động': a.name,
+        'Đơn vị tổ chức': a.organizer || '',
+        'Ngày tổ chức': date(a.startDate),
+        'Phạm vi': scope(a),
+        'Mục đánh giá': criteria.find((c) => c.id === a.criterionId)?.code || '',
+        'Đã xác nhận': a.counts.CONFIRMED,
+        'Chờ xác nhận': a.counts.DRAFT,
+        'Đã thu hồi': a.counts.REVOKED,
+        'Tổng tham gia': a._count?.participants ?? 0,
+      }));
+      download(`Hoat-dong-${term.code || term.id}`, rows);
+    } catch (e) {
+      fail(message(e));
+    } finally {
+      setExporting(false);
+    }
   };
 
   return (
@@ -139,12 +156,12 @@ function Workspace({ term, admin, initial }: { term: Term; admin: boolean; initi
             <>
               <button
                 type="button"
-                disabled={!data?.items?.length}
-                onClick={exportActivitiesExcel}
+                disabled={!data?.total || exporting}
+                onClick={() => void exportActivitiesExcel()}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 transition shadow-2xs"
               >
                 <Download className="h-3.5 w-3.5" />
-                Xuất Excel
+                {exporting ? 'Đang xuất...' : 'Xuất Excel'}
               </button>
               <button className="inline-flex items-center gap-1.5 rounded-lg bg-[#1D6FC2] hover:bg-[#175A9E] px-3.5 py-2 text-xs font-semibold text-white disabled:opacity-40 transition shadow-2xs" disabled={closed || !criteria.length} onClick={() => edit(null)}>
                 <Plus className="h-4 w-4" />
@@ -169,14 +186,17 @@ function Workspace({ term, admin, initial }: { term: Term; admin: boolean; initi
           {data && (
             <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
               {[
-                { label: 'Tổng hoạt động', value: data.total, Icon: ActivityIcon, color: 'text-[#1D6FC2] bg-blue-50 border-blue-100', top: 'border-t-[#1D6FC2]' },
-                { label: 'Lượt đã xác nhận', value: data.totals.CONFIRMED, Icon: CheckCircle2, color: 'text-emerald-700 bg-emerald-50 border-emerald-100', top: 'border-t-emerald-500' },
-                { label: 'Chờ xác nhận', value: data.totals.DRAFT, Icon: Clock, color: 'text-amber-700 bg-amber-50 border-amber-100', top: 'border-t-amber-500' },
-                { label: 'Đã thu hồi', value: data.totals.REVOKED, Icon: RotateCcw, color: 'text-rose-700 bg-rose-50 border-rose-100', top: 'border-t-rose-500' },
-              ].map(({ label, value, Icon, color, top }) => (
+                { label: 'Tổng hoạt động', sub: 'Trong phạm vi đang lọc', value: data.total, Icon: ActivityIcon, color: 'text-[#1D6FC2] bg-blue-50 border-blue-100', top: 'border-t-[#1D6FC2]' },
+                { label: 'Lượt chờ xác nhận', sub: 'Bản nháp chưa cộng điểm', value: data.totals.DRAFT, Icon: Clock, color: 'text-amber-700 bg-amber-50 border-amber-100', top: 'border-t-amber-500' },
+                { label: 'Lượt đã xác nhận', sub: 'Đã cộng vào điểm SV', value: data.totals.CONFIRMED, Icon: CheckCircle2, color: 'text-emerald-700 bg-emerald-50 border-emerald-100', top: 'border-t-emerald-500' },
+                { label: 'Lượt đã thu hồi', sub: 'Đã hủy công nhận', value: data.totals.REVOKED, Icon: RotateCcw, color: 'text-rose-700 bg-rose-50 border-rose-100', top: 'border-t-rose-500' },
+              ].map(({ label, sub, value, Icon, color, top }) => (
                 <div key={label} className={`rounded-xl border border-slate-200 border-t-[3px] ${top} bg-white p-3 shadow-2xs`}>
                   <div className="flex items-start justify-between gap-2">
-                    <span className="text-[11px] font-bold uppercase tracking-wide text-slate-600">{label}</span>
+                    <div>
+                      <span className="text-[11px] font-bold uppercase tracking-wide text-slate-600 block">{label}</span>
+                      <span className="text-[11px] text-slate-400">{sub}</span>
+                    </div>
                     <div className={`h-7 w-7 rounded-lg border flex items-center justify-center shrink-0 ${color}`}>
                       <Icon className="w-4 h-4" />
                     </div>
@@ -252,16 +272,6 @@ function Workspace({ term, admin, initial }: { term: Term; admin: boolean; initi
               </select>
             )}
             <select
-              aria-label="Nguồn"
-              className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs sm:text-sm font-medium focus:bg-white focus:outline-none focus:border-[#1D6FC2]"
-              value={filters.type}
-              onChange={(e) => filter('type', e.target.value)}
-            >
-              <option value="">Mọi nguồn</option>
-              <option value="INTERNAL">Trong trường</option>
-              <option value="EXTERNAL">Ngoài trường</option>
-            </select>
-            <select
               aria-label="Mục đánh giá"
               className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs sm:text-sm font-medium max-w-56 focus:bg-white focus:outline-none focus:border-[#1D6FC2]"
               value={filters.criterionId}
@@ -278,7 +288,7 @@ function Workspace({ term, admin, initial }: { term: Term; admin: boolean; initi
               <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-600">
                 <tr>
                   <th className="p-3.5">Hoạt động</th>
-                  <th className="p-3.5">Phạm vi · Nguồn</th>
+                  <th className="p-3.5">Phạm vi</th>
                   <th className="p-3.5 text-center">Mục</th>
                   <th className="p-3.5 min-w-[160px]">Đã xác nhận / Tổng</th>
                   <th className="p-3.5 text-right">Thao tác</th>
@@ -307,14 +317,9 @@ function Workspace({ term, admin, initial }: { term: Term; admin: boolean; initi
                         </p>
                       </td>
                       <td className="p-3.5 whitespace-nowrap">
-                        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                          <span className={`px-2 py-0.5 rounded-full font-semibold border ${a.facultyId ? 'bg-indigo-50 text-indigo-700 border-indigo-200' : 'bg-blue-50 text-[#1D6FC2] border-blue-200'}`}>
-                            {scope(a)}
-                          </span>
-                          <span className={`px-2 py-0.5 rounded-full font-medium border ${a.type === 'INTERNAL' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-700 border-slate-200'}`}>
-                            {source(a)}
-                          </span>
-                        </div>
+                        <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border ${a.facultyId ? 'bg-indigo-50 text-indigo-700 border-indigo-200' : 'bg-blue-50 text-[#1D6FC2] border-blue-200'}`}>
+                          {scope(a)}
+                        </span>
                       </td>
                       <td className="p-3.5 text-center">
                         <span className="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-xs font-mono font-bold text-slate-700">
@@ -362,9 +367,14 @@ function Workspace({ term, admin, initial }: { term: Term; admin: boolean; initi
                               </button>
                               <button
                                 type="button"
-                                title="Xóa hoạt động"
+                                disabled={(a._count?.participants ?? 0) > 0 || (a._count?.evidences ?? 0) > 0 || (a.counts?.REVOKED ?? 0) > 0}
+                                title={
+                                  (a._count?.participants ?? 0) > 0 || (a._count?.evidences ?? 0) > 0 || (a.counts?.REVOKED ?? 0) > 0
+                                    ? 'Không thể xóa hoạt động đã có dữ liệu tham gia hoặc minh chứng'
+                                    : 'Xóa hoạt động'
+                                }
                                 aria-label="Xóa hoạt động"
-                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 transition"
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 disabled:opacity-35 disabled:cursor-not-allowed transition"
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   setConfirmDelete(a);
@@ -410,9 +420,6 @@ function Workspace({ term, admin, initial }: { term: Term; admin: boolean; initi
               <span className={`px-2.5 py-1 rounded-full font-semibold border ${selected.facultyId ? 'bg-indigo-50 text-indigo-700 border-indigo-200' : 'bg-blue-50 text-[#1D6FC2] border-blue-200'}`}>
                 {scope(selected)}
               </span>
-              <span className={`px-2.5 py-1 rounded-full font-medium border ${selected.type === 'INTERNAL' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-700 border-slate-200'}`}>
-                {source(selected)}
-              </span>
               <span className={`px-2.5 py-1 rounded-full font-medium border ${writable ? 'bg-blue-50 text-[#1D6FC2] border-blue-200' : 'bg-slate-100 text-slate-600 border-slate-200'}`}>
                 {writable ? 'Được quản lý' : 'Chỉ xem'}
               </span>
@@ -435,17 +442,18 @@ function Workspace({ term, admin, initial }: { term: Term; admin: boolean; initi
 
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             {[
-              { label: 'Đã xác nhận', value: selected.counts?.CONFIRMED ?? 0, Icon: CheckCircle2, top: 'border-t-emerald-500', color: 'text-emerald-700 bg-emerald-50 border-emerald-100' },
-              { label: 'Bản nháp', value: selected.counts?.DRAFT ?? 0, Icon: Clock, top: 'border-t-amber-500', color: 'text-amber-700 bg-amber-50 border-amber-100' },
-              { label: 'Đã thu hồi', value: selected.counts?.REVOKED ?? 0, Icon: RotateCcw, top: 'border-t-rose-500', color: 'text-rose-700 bg-rose-50 border-rose-100' },
-              { label: 'Tổng tham gia', value: selected._count?.participants ?? 0, Icon: ActivityIcon, top: 'border-t-[#1D6FC2]', color: 'text-[#1D6FC2] bg-blue-50 border-blue-100' },
-            ].map(({ label, value, Icon, top, color }) => (
-              <div key={label} className={`rounded-xl border border-slate-200 border-t-[3px] ${top} bg-white px-4 py-3 flex items-center justify-between shadow-2xs`}>
+              { label: 'Tổng tham gia', sub: 'Nháp + Đã xác nhận', value: selected._count?.participants ?? 0, Icon: ActivityIcon, top: 'border-t-[#1D6FC2]', color: 'text-[#1D6FC2] bg-blue-50 border-blue-100' },
+              { label: 'Bản nháp', sub: 'Chờ xác nhận (chưa tính điểm)', value: selected.counts?.DRAFT ?? 0, Icon: Clock, top: 'border-t-amber-500', color: 'text-amber-700 bg-amber-50 border-amber-100' },
+              { label: 'Đã xác nhận', sub: 'Đã cộng điểm SV', value: selected.counts?.CONFIRMED ?? 0, Icon: CheckCircle2, top: 'border-t-emerald-500', color: 'text-emerald-700 bg-emerald-50 border-emerald-100' },
+              { label: 'Đã thu hồi', sub: 'Đã hủy công nhận', value: selected.counts?.REVOKED ?? 0, Icon: RotateCcw, top: 'border-t-rose-500', color: 'text-rose-700 bg-rose-50 border-rose-100' },
+            ].map(({ label, sub, value, Icon, top, color }) => (
+              <div key={label} className={`rounded-xl border border-slate-200 border-t-[3px] ${top} bg-white px-4 py-3 flex items-center justify-between gap-2 shadow-2xs`}>
                 <div>
                   <span className="text-[11px] font-bold uppercase text-slate-500 block">{label}</span>
                   <span className="text-xl font-extrabold text-slate-900 tabular-nums mt-0.5 block">{value}</span>
+                  <span className="text-[11px] text-slate-400">{sub}</span>
                 </div>
-                <div className={`h-8 w-8 rounded-lg border flex items-center justify-center ${color}`}>
+                <div className={`h-8 w-8 rounded-lg border flex items-center justify-center shrink-0 ${color}`}>
                   <Icon className="w-4 h-4" />
                 </div>
               </div>
@@ -462,7 +470,11 @@ function Workspace({ term, admin, initial }: { term: Term; admin: boolean; initi
                   <p className="text-xs text-slate-500 mt-0.5">
                     {criterion?.scoringConfig?.kind === 'community_activity_tier'
                       ? 'Theo số hoạt động và điểm quy đổi vai trò'
-                      : 'Theo số hoạt động đã xác minh'}{' '}
+                      : criterion?.scoringConfig?.kind === 'award_tier'
+                        ? 'Tham gia: 2 điểm · Đạt giải từ khuyến khích trở lên: 3 điểm'
+                        : criterion?.scoringConfig?.kind === 'verified_boolean'
+                          ? 'Xác nhận Ban tổ chức / Cộng tác viên sự kiện'
+                          : 'Theo số hoạt động đã xác minh'}{' '}
                     · Tối đa {criterion?.maxScore} điểm
                   </p>
                 </div>
@@ -477,9 +489,21 @@ function Workspace({ term, admin, initial }: { term: Term; admin: boolean; initi
                     </button>
                     <button
                       type="button"
-                      disabled={busy}
+                      disabled={
+                        busy ||
+                        (selected._count?.participants ?? 0) > 0 ||
+                        (selected._count?.evidences ?? 0) > 0 ||
+                        (selected.counts?.REVOKED ?? 0) > 0
+                      }
+                      title={
+                        (selected._count?.participants ?? 0) > 0 ||
+                        (selected._count?.evidences ?? 0) > 0 ||
+                        (selected.counts?.REVOKED ?? 0) > 0
+                          ? 'Không thể xóa hoạt động đã có dữ liệu tham gia hoặc minh chứng'
+                          : 'Xóa hoạt động'
+                      }
                       onClick={() => setConfirmDelete(selected)}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-40 transition"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-40 disabled:cursor-not-allowed transition"
                     >
                       <Trash2 className="w-3.5 h-3.5" /> Xóa hoạt động
                     </button>
@@ -523,12 +547,18 @@ function Workspace({ term, admin, initial }: { term: Term; admin: boolean; initi
             <AttendanceList
               key={selected.id}
               id={selected.id}
+              criterion={criterion}
               writable={writable}
               version={version}
               refresh={() => reload((x) => x + 1)}
             >
               {writable && (
-                <AttendanceImport activityId={selected.id} term={term} saved={() => reload((x) => x + 1)} />
+                <AttendanceImport
+                  activityId={selected.id}
+                  criterion={criterion}
+                  term={term}
+                  saved={() => reload((x) => x + 1)}
+                />
               )}
             </AttendanceList>
           )}
@@ -605,54 +635,107 @@ function Workspace({ term, admin, initial }: { term: Term; admin: boolean; initi
               });
             }}
           >
-            <h2 className="text-lg font-bold">
-              {form ? 'Sửa' : 'Tạo'} hoạt động · {admin ? 'Toàn trường' : 'Cấp Khoa'}
-            </h2>
-            <p>{term.name}</p>
+            <div>
+              <h2 className="text-lg font-bold text-slate-900">
+                {form ? 'Sửa' : 'Tạo'} hoạt động · {admin ? 'Toàn trường' : 'Cấp Khoa'}
+              </h2>
+              <p className="text-xs font-medium text-[#1D6FC2]">{term.name}</p>
+            </div>
             {error && (
-              <p role="alert" className="text-red-700">
+              <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
                 {error}
               </p>
             )}
-            {!form && (
-              <>
-                <label>
-                  Nguồn
-                  <select name="type" className={input + ' w-full'}>
-                    <option value="INTERNAL">Trong trường</option>
-                    <option value="EXTERNAL">Ngoài trường</option>
-                  </select>
-                </label>
-                <label>
-                  Mục đánh giá
-                  <select className={input + ' w-full'} required name="criterionId">
-                    <option value="">Chọn mục</option>
-                    {options()}
-                  </select>
-                </label>
-              </>
+            <label className="block space-y-1 text-xs font-semibold text-slate-700">
+              <span>Tên hoạt động *</span>
+              <input
+                className={input + ' w-full'}
+                name="name"
+                required
+                placeholder="VD: Ngày hội Hiến máu Nhân đạo 2026"
+                defaultValue={form?.name || ''}
+              />
+            </label>
+            {!form ? (
+              <label className="block space-y-1 text-xs font-semibold text-slate-700">
+                <span>Mục đánh giá *</span>
+                <select className={input + ' w-full font-normal'} required name="criterionId">
+                  <option value="">Chọn mục rèn luyện</option>
+                  {options()}
+                </select>
+              </label>
+            ) : (
+              <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                Mục đánh giá:{' '}
+                <strong className="text-slate-800">
+                  Mục {criteria.find((c) => c.id === form.criterionId)?.code || '—'} ·{' '}
+                  {criteria.find((c) => c.id === form.criterionId)?.name || ''}
+                </strong>
+              </div>
             )}
-            {(['name', 'organizer', 'startDate', 'endDate', 'location', 'description'] as const).map((k, i) => (
-              <label key={k}>
-                {['Tên hoạt động', 'Đơn vị tổ chức', 'Ngày bắt đầu', 'Ngày kết thúc', 'Địa điểm', 'Mô tả'][i]}
-                {i < 3 ? ' *' : ''}
+            <label className="block space-y-1 text-xs font-semibold text-slate-700">
+              <span>Đơn vị tổ chức *</span>
+              <input
+                className={input + ' w-full'}
+                name="organizer"
+                required
+                placeholder="VD: Đoàn Thanh niên - Hội Sinh viên"
+                defaultValue={form?.organizer || ''}
+              />
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className="block space-y-1 text-xs font-semibold text-slate-700">
+                <span>Ngày bắt đầu *</span>
                 <input
                   className={input + ' w-full'}
-                  name={k}
-                  required={i < 3}
-                  type={k.endsWith('Date') ? 'date' : 'text'}
+                  name="startDate"
+                  required
+                  type="date"
                   defaultValue={
-                    k.endsWith('Date') && form?.[k]
-                      ? new Date(form[k]!).toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' })
-                      : form?.[k] || ''
+                    form?.startDate
+                      ? new Date(form.startDate).toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' })
+                      : ''
                   }
                 />
               </label>
-            ))}
-            <div className="flex justify-end gap-3">
+              <label className="block space-y-1 text-xs font-semibold text-slate-700">
+                <span>Ngày kết thúc</span>
+                <input
+                  className={input + ' w-full'}
+                  name="endDate"
+                  type="date"
+                  defaultValue={
+                    form?.endDate
+                      ? new Date(form.endDate).toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' })
+                      : ''
+                  }
+                />
+              </label>
+            </div>
+            <label className="block space-y-1 text-xs font-semibold text-slate-700">
+              <span>Địa điểm</span>
+              <input
+                className={input + ' w-full'}
+                name="location"
+                placeholder="VD: Hội trường khu F"
+                defaultValue={form?.location || ''}
+              />
+            </label>
+            <label className="block space-y-1 text-xs font-semibold text-slate-700">
+              <span>Mô tả</span>
+              <textarea
+                rows={2}
+                className={input + ' w-full resize-none'}
+                name="description"
+                placeholder="Ghi chú thêm về hoạt động (nếu có)..."
+                defaultValue={form?.description || ''}
+              />
+            </label>
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
               <button
                 type="button"
                 disabled={busy}
+                className="rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                 onClick={() => {
                   edit(undefined);
                   fail('');

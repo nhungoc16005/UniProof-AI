@@ -8,7 +8,6 @@ import { toast } from '../../components/ui/Toast';
 import {
   ArrowLeft,
   CheckCircle2,
-  Clock,
   AlertCircle,
   FileText,
   History,
@@ -19,13 +18,13 @@ import {
   ChevronRight,
   ShieldCheck,
   User as UserIcon,
-  Award,
-  Sparkles,
   Check,
   Info,
-  ChevronDown,
   Building,
   GraduationCap,
+  Eye,
+  Sparkles,
+  ChevronDown,
 } from 'lucide-react';
 
 const booleanFields = new Set([
@@ -788,7 +787,7 @@ export const StudentAssessment: React.FC = () => {
     requestedReturn.startsWith(path)
   );
   const returnUrl = isAdmin
-    ? requestedReturn.startsWith('/admin/results?')
+    ? requestedReturn.startsWith('/admin/results?') || requestedReturn.startsWith('/admin/appeals?')
       ? requestedReturn
       : `/admin/results?termId=${termId}`
     : safeStaffReturn
@@ -829,13 +828,13 @@ export const StudentAssessment: React.FC = () => {
       <div className="rounded-xl border border-slate-200 border-t-[3px] border-t-[#1D6FC2] bg-white p-4 shadow-2xs">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           {/* Left: Student Identity Details */}
-          <div className="flex items-start gap-3.5">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-[#1D6FC2] border border-blue-100 font-heading text-lg font-bold shadow-2xs">
+          <div className="flex items-start gap-3">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-[#1D6FC2] border border-blue-100 font-heading text-base font-bold">
               {student?.fullName ? student.fullName.split(' ').slice(-1)[0][0] : <UserIcon className="h-5 w-5" />}
             </div>
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="font-heading text-lg sm:text-xl font-bold text-slate-900 tracking-tight">
+                <h1 className="font-heading text-lg font-bold text-slate-900 tracking-tight">
                   {student?.fullName || 'Đang tải thông tin sinh viên...'}
                 </h1>
                 {student?.studentCode && (
@@ -843,109 +842,80 @@ export const StudentAssessment: React.FC = () => {
                     {student.studentCode}
                   </span>
                 )}
-              </div>
-              <div className="flex flex-wrap items-center gap-y-1 gap-x-3 text-xs text-slate-600">
-                <div className="flex items-center gap-1">
-                  <GraduationCap className="h-3.5 w-3.5 text-slate-400" />
-                  <span>Lớp: <strong className="font-semibold text-slate-800">{student?.class?.name || student?.class?.code || '—'}</strong></span>
-                </div>
-                <span className="text-slate-300">·</span>
-                <div className="flex items-center gap-1">
-                  <Building className="h-3.5 w-3.5 text-slate-400" />
-                  <span>{student?.faculty?.name || student?.class?.faculty?.name || 'Khoa CNTT'}</span>
-                </div>
-                <span className="text-slate-300">·</span>
-                <div className="flex items-center gap-1 text-slate-500">
-                  <span>{payload?.term?.name || activeTerm.name}</span>
-                </div>
-              </div>
-              <div className="pt-0.5 flex flex-wrap items-center gap-2">
-                <span className="text-[11px] text-slate-500">
-                  {payload?.rubricVersion ? `Bộ tiêu chí v${payload.rubricVersion.version}` : 'Chưa có bộ tiêu chí'}
-                </span>
                 {payload?.handoff?.status === 'SENT' && (
-                  <span className="inline-flex items-center rounded-full bg-blue-50 px-2.5 py-0.5 text-[10px] font-semibold text-[#1D6FC2] border border-blue-200">
-                    Đã bàn giao CTSV
-                  </span>
-                )}
-                {payload?.resultSource === 'HANDOFF_SNAPSHOT' && (
-                  <span className="inline-flex items-center rounded-full bg-blue-50 px-2.5 py-0.5 text-[10px] font-semibold text-[#1D6FC2] border border-blue-200">
-                    Bản lưu v{payload.handoffRevision}
+                  <span className="inline-flex items-center rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-[#1D6FC2] border border-blue-200">
+                    Đã gửi CTSV
                   </span>
                 )}
                 {payload?.submission?.status === 'RETURNED' && (
-                  <span className="inline-flex items-center rounded-full bg-amber-50 px-2.5 py-0.5 text-[10px] font-semibold text-amber-800 border border-amber-200">
-                    Đã yêu cầu sinh viên sửa
+                  <span className="inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 border border-amber-200">
+                    Đã trả sinh viên
                   </span>
                 )}
-                {evidence.length > 0 && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-purple-50 px-2.5 py-0.5 text-[10px] font-semibold text-purple-700 border border-purple-200">
-                    <Sparkles className="h-3 w-3 text-purple-600" />
-                    {evidence.length} hồ sơ minh chứng
-                  </span>
-                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-y-1 gap-x-2.5 text-xs text-slate-600">
+                <span className="inline-flex items-center gap-1">
+                  <GraduationCap className="h-3.5 w-3.5 text-slate-400" />
+                  <strong className="font-semibold text-slate-800">{student?.class?.name || student?.class?.code || '—'}</strong>
+                </span>
+                <span className="text-slate-300">·</span>
+                <span className="inline-flex items-center gap-1">
+                  <Building className="h-3.5 w-3.5 text-slate-400" />
+                  {student?.faculty?.name || student?.class?.faculty?.name || '—'}
+                </span>
+                <span className="text-slate-300">·</span>
+                <span className="text-slate-500">{payload?.term?.name || activeTerm.name}</span>
               </div>
             </div>
           </div>
 
-          {/* Right: 3-Score Matrix & Progress */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 border-t border-slate-100 pt-4 lg:border-t-0 lg:border-l lg:pl-6 lg:pt-0">
-            {/* Unified 3-Score Comparison Card */}
-            <div className="flex items-center rounded-xl border border-slate-200/90 bg-slate-50/70 p-1.5 shadow-2xs divide-x divide-slate-200">
-              {/* 1. SV tự chấm */}
-              <div className="px-3.5 py-1.5 text-center min-w-[84px]">
+          {/* Right: Unified 3-Score Summary & Progress */}
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 border-t border-slate-100 pt-3 lg:border-t-0 lg:border-l lg:pl-5 lg:pt-0">
+            <div className="flex items-center rounded-xl border border-slate-200 bg-slate-50/60 divide-x divide-slate-200">
+              <div className="px-3.5 py-2 text-center min-w-[82px]">
                 <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 whitespace-nowrap">
                   SV tự chấm
                 </div>
-                <div className="mt-1 font-heading text-base font-bold text-slate-700 tabular-nums">
-                  {selfTotal} <span className="text-xs font-normal text-slate-400">đ</span>
+                <div className="mt-0.5 font-heading text-base font-bold text-slate-800 tabular-nums">
+                  {selfTotal} <span className="text-[11px] font-normal text-slate-400">đ</span>
                 </div>
               </div>
-
-              {/* 2. Điểm gợi ý */}
-              <div className="px-3.5 py-1.5 text-center bg-white rounded-lg border border-purple-100 shadow-2xs min-w-[96px]">
-                <div className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-purple-700 whitespace-nowrap">
-                  <Sparkles className="h-3 w-3 text-purple-600 shrink-0" />
-                  <span>Điểm gợi ý</span>
+              <div className="px-3.5 py-2 text-center min-w-[88px]">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 whitespace-nowrap">
+                  Gợi ý
                 </div>
-                <div className="mt-1 font-heading text-base font-extrabold text-purple-900 tabular-nums">
-                  {suggestedTotal} <span className="text-xs font-normal text-purple-500">đ</span>
+                <div className="mt-0.5 font-heading text-base font-bold text-slate-800 tabular-nums">
+                  {suggestedTotal} <span className="text-[11px] font-normal text-slate-400">đ</span>
                 </div>
               </div>
-
-              {/* 3. Điểm Khoa chính thức */}
-              <div className="px-4 py-1.5 text-center min-w-[125px]">
+              <div className="px-4 py-2 text-center bg-white rounded-r-xl min-w-[125px]">
                 <div className="text-[10px] font-bold uppercase tracking-wider text-[#1D6FC2] whitespace-nowrap">
-                  Khoa chính thức
+                  Khoa chốt
                 </div>
-                <div className="mt-1 flex items-baseline justify-center gap-1.5">
-                  <span className="font-heading text-xl font-extrabold text-[#1D6FC2] tabular-nums">
+                <div className="mt-0.5 flex items-baseline justify-center gap-1.5">
+                  <span className="font-heading text-lg font-extrabold text-[#1D6FC2] tabular-nums">
                     {total}
                   </span>
-                  <span className="text-xs font-semibold text-slate-400">/ 100 đ</span>
-                  <span className={`inline-flex items-center rounded-md px-1.5 py-0.2 text-[10px] font-bold border ${gradeInfo.color}`}>
+                  <span className="text-[11px] font-semibold text-slate-400">/ 100</span>
+                  <span className={`inline-flex items-center rounded px-1.5 py-0.2 text-[10px] font-bold border ${gradeInfo.color}`}>
                     {gradeInfo.label}
                   </span>
                 </div>
               </div>
             </div>
 
-            {/* Progress Bar & Finalized Count */}
-            <div className="w-full sm:w-44 border-t border-slate-100 pt-3 sm:border-t-0 sm:pt-0 sm:border-l sm:border-slate-100 sm:pl-4">
-              <div className="flex items-center justify-between text-[11px] text-slate-600 mb-1.5">
-                <span className="font-medium whitespace-nowrap">Tiến độ thẩm định</span>
+            <div className="w-full sm:w-36">
+              <div className="flex items-center justify-between text-[11px] text-slate-600 mb-1">
+                <span>Tiến độ chốt</span>
                 <span className="font-bold tabular-nums text-slate-800">{count}/{criteria.length}</span>
               </div>
-              <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden border border-slate-200/50">
+              <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
                 <div
                   className={`h-full transition-all duration-300 ${
                     progressPercent === 100 ? 'bg-emerald-500' : 'bg-[#1D6FC2]'
                   }`}
                   style={{ width: `${progressPercent}%` }}
                 />
-              </div>
-              <div className="mt-1 text-right text-[10px] text-slate-400 tabular-nums">
-                {progressPercent}% hoàn tất
               </div>
             </div>
           </div>
@@ -962,8 +932,8 @@ export const StudentAssessment: React.FC = () => {
         </div>
       )}
 
-      {payload?.permissions?.reviewWindow && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs font-medium text-amber-900">
+      {!isAdmin && payload?.permissions?.reviewWindow && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2 text-xs font-medium text-amber-900">
           Hạn chấm · {new Date(payload.permissions.reviewWindow.deadline).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})}
           {' '}{payload.permissions.reviewWindow.finalizeReason || payload.permissions.reviewWindow.reopened}
           {' · Hạn nộp '}{new Date(payload.permissions.reviewWindow.submissionDeadline).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})}
@@ -1101,27 +1071,21 @@ export const StudentAssessment: React.FC = () => {
       ) : tab === 'sheet' ? (
         <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs min-w-[850px]">
-              <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+            <table className="w-full border-collapse text-left text-xs min-w-[780px]">
+              <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-600">
                 <tr>
-                  <th className="py-3 px-4 w-[32%]">Tiêu chí đánh giá</th>
-                  <th className="py-3 px-3 w-[7%] text-center">Tối đa</th>
-                  <th className="py-3 px-3 w-[10%] text-center">SV tự chấm</th>
-                  <th className="py-3 px-3 w-[11%] text-center">Minh chứng</th>
-                  <th className="py-3 px-3 w-[14%] text-center">
-                    <span className="inline-flex items-center gap-1 text-purple-700 font-bold">
-                      <Sparkles className="h-3.5 w-3.5 text-purple-600 shrink-0" />
-                      <span>Điểm gợi ý</span>
-                    </span>
-                  </th>
-                  <th className="py-3 px-3 w-[10%] text-center">Điểm Khoa</th>
-                  <th className="py-3 px-3 w-[11%] text-center whitespace-nowrap min-w-[110px]">Trạng thái</th>
-                  <th className="py-3 px-4 w-[5%] text-right">Thao tác</th>
+                  <th className="border-r border-slate-200 py-3 px-2.5 w-12 text-center">STT</th>
+                  <th className="border-r border-slate-200 py-3 px-4">Nội dung tiêu chí</th>
+                  <th className="border-r border-slate-200 py-3 px-2.5 w-16 text-center">Tối đa</th>
+                  <th className="border-r border-slate-200 py-3 px-3 w-24 text-center">SV tự chấm</th>
+                  <th className="border-r border-slate-200 py-3 px-3 w-36 text-center">Minh chứng & Căn cứ</th>
+                  <th className="border-r border-slate-200 py-3 px-3 w-24 text-center">Điểm gợi ý</th>
+                  <th className="py-3 px-3 w-32 text-center">Khoa chốt</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {payload.categories.map((cat) => {
-                  const catFinalized = cat.criteria.filter((c) => c.assessment?.status === 'FINALIZED').length;
+                {payload.categories.map((cat, idx) => {
+                  const catSelfTotal = cat.criteria.reduce((n, c) => n + (c.assessment?.selfScore ?? 0), 0);
                   const catOfficialTotal = Math.min(
                     cat.maxScore,
                     cat.criteria.reduce((n, c) => n + (c.assessment?.officialScore ?? 0), 0)
@@ -1130,121 +1094,105 @@ export const StudentAssessment: React.FC = () => {
                     cat.maxScore,
                     cat.criteria.reduce((n, c) => n + (c.assessment?.suggestedScore ?? 0), 0)
                   );
+                  const catEvCount = cat.criteria.reduce((n, c) => n + (c.assessment?.evidences?.length || 0), 0);
+                  const roman = ['I', 'II', 'III', 'IV', 'V'][idx] || String(idx + 1);
                   return (
                     <React.Fragment key={cat.key}>
-                      <tr className="bg-slate-100/70 font-semibold text-slate-900 border-t border-b border-slate-200/80">
-                        <td colSpan={2} className="py-2.5 px-4">
-                          <span className="font-heading text-xs font-bold uppercase tracking-wide text-slate-800">
-                            {cat.name}
-                          </span>
-                        </td>
-                        <td colSpan={6} className="py-2.5 px-4 text-right text-xs text-slate-600">
-                          <span className="inline-flex flex-wrap items-center justify-end gap-3">
-                            <span className="text-slate-500">
-                              {catFinalized}/{cat.criteria.length} tiêu chí hoàn tất
-                            </span>
-                            <span className="text-slate-300">·</span>
-                            <span className="text-purple-700 font-bold inline-flex items-center gap-1">
-                              <Sparkles className="h-3 w-3" />
-                              Điểm gợi ý: {catSuggestedTotal} đ
-                            </span>
-                            <span className="text-slate-300">·</span>
-                            <strong className="font-bold text-[#1D6FC2] tabular-nums">
-                              Khoa chấm: {catOfficialTotal} / {cat.maxScore} đ
-                            </strong>
-                          </span>
-                        </td>
+                      <tr className="bg-blue-50/70 font-bold text-slate-900 border-y border-blue-100">
+                        <td className="border-r border-blue-100/80 py-2.5 px-2.5 text-center text-[#1D6FC2]">{roman}</td>
+                        <td className="border-r border-blue-100/80 py-2.5 px-4 uppercase tracking-wide text-xs">{cat.name}</td>
+                        <td className="border-r border-blue-100/80 py-2.5 px-2.5 text-center tabular-nums">{cat.maxScore}</td>
+                        <td className="border-r border-blue-100/80 py-2.5 px-3 text-center text-[#1D6FC2] tabular-nums">{catSelfTotal} / {cat.maxScore}</td>
+                        <td className="border-r border-blue-100/80 py-2.5 px-3 text-center text-slate-600 font-semibold">{catEvCount} minh chứng</td>
+                        <td className="border-r border-blue-100/80 py-2.5 px-3 text-center text-slate-700 tabular-nums">{catSuggestedTotal} đ</td>
+                        <td className="py-2.5 px-3 text-center text-[#1D6FC2] tabular-nums">{catOfficialTotal} / {cat.maxScore} đ</td>
                       </tr>
                       {cat.criteria.map((c) => {
                         const isFinalized = c.assessment?.status === 'FINALIZED';
                         const isReady = c.assessment?.status === 'READY_FOR_REVIEW';
+                        const evCount = c.assessment?.evidences?.length || 0;
+                        const policy = getCriterionEvidencePolicy(c);
                         return (
                           <tr
                             key={c.id}
                             id={'criterion-' + c.id}
-                            className="hover:bg-blue-50/20 transition-colors align-top group"
+                            onClick={() => setOpened(c.id)}
+                            className="hover:bg-slate-50/80 transition-colors align-top cursor-pointer group"
                           >
-                            <td className="py-3 px-4">
-                              <button
-                                className="text-left font-semibold text-xs text-slate-900 group-hover:text-[#1D6FC2] hover:underline flex items-start gap-1.5"
-                                onClick={() => setOpened(c.id)}
-                              >
-                                <span className="font-mono text-[11px] font-bold text-[#1D6FC2] shrink-0 mt-0.5">
-                                  {c.code}.
-                                </span>
-                                <span>{c.name}</span>
-                              </button>
-                              <div className="mt-0.5 pl-4 text-[11px] text-slate-400">
-                                Nhấp để xem căn cứ và thẩm định
-                              </div>
+                            <td className="border-r border-slate-100 py-3 px-2.5 text-center font-semibold text-slate-700 tabular-nums">
+                              {c.code}
                             </td>
-                            <td className="py-3 px-3 text-center text-xs font-medium text-slate-500 tabular-nums">
+                            <td className="border-r border-slate-100 py-3 px-4">
+                              <div className="font-semibold text-slate-900 group-hover:text-[#1D6FC2] transition-colors">
+                                {c.name}
+                              </div>
+                              {c.description && (
+                                <p className="mt-0.5 text-[11px] leading-4 text-slate-500 line-clamp-2">
+                                  {c.description}
+                                </p>
+                              )}
+                              {!!c.confirmedActivities?.length && (
+                                <p className="mt-1 text-[11px] font-medium text-emerald-700">
+                                  Đã xác nhận {c.confirmedActivities.length} hoạt động ({c.confirmedActivities.map((a) => a.name).join(', ')})
+                                </p>
+                              )}
+                            </td>
+                            <td className="border-r border-slate-100 py-3 px-2.5 text-center font-semibold text-slate-700 tabular-nums">
                               {c.maxScore}
                             </td>
-                            <td className="py-3 px-3 text-center text-xs font-semibold text-slate-800 tabular-nums">
+                            <td className="border-r border-slate-100 py-3 px-3 text-center font-semibold text-slate-800 tabular-nums">
                               {c.assessment?.selfScore !== null && c.assessment?.selfScore !== undefined
                                 ? `${c.assessment.selfScore} đ`
                                 : '—'}
                             </td>
-                            <td className="py-3 px-3 text-center">
-                              <button
-                                className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium transition-colors ${
-                                  (c.assessment?.evidences?.length || 0) > 0
-                                    ? 'bg-blue-50 text-[#1D6FC2] border border-blue-200 hover:bg-blue-100'
-                                    : 'text-slate-400 hover:text-slate-600'
-                                }`}
-                                onClick={() => setOpened(c.id)}
-                              >
-                                <ShieldCheck className="h-3 w-3" />
-                                <span>{c.assessment?.evidences?.length || 0} hồ sơ</span>
-                              </button>
+                            <td className="border-r border-slate-100 py-3 px-3 text-center">
+                              {evCount > 0 ? (
+                                <span className="inline-flex items-center gap-1 rounded-md bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-[#1D6FC2] border border-blue-200">
+                                  {evCount} minh chứng
+                                </span>
+                              ) : c.confirmedActivities?.length ? (
+                                <span className="inline-flex items-center rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 border border-emerald-200">
+                                  Đã có căn cứ
+                                </span>
+                              ) : (
+                                <span className="text-[11px] text-slate-400">
+                                  {policy.required ? 'Chưa có' : policy.badgeLabel}
+                                </span>
+                              )}
                             </td>
-                            <td className="py-3 px-3 text-center text-xs tabular-nums">
+                            <td className="border-r border-slate-100 py-3 px-3 text-center tabular-nums">
                               {c.assessment?.suggestedScore !== null && c.assessment?.suggestedScore !== undefined ? (
-                                <span className="inline-flex items-center gap-1 font-bold text-purple-700 bg-purple-50 border border-purple-200/90 rounded px-2 py-0.5">
-                                  <Sparkles className="h-3 w-3 text-purple-600 shrink-0" />
-                                  <span>{c.assessment.suggestedScore} đ</span>
-                                </span>
+                                <strong className="text-slate-900 font-bold">{c.assessment.suggestedScore} đ</strong>
                               ) : (
-                                <span className="text-slate-400 text-[11px] italic">Chờ căn cứ</span>
+                                <span className="text-slate-300">—</span>
                               )}
                             </td>
-                            <td className="py-3 px-3 text-center font-heading font-extrabold text-xs text-slate-900 tabular-nums">
-                              {c.assessment?.officialScore !== null && c.assessment?.officialScore !== undefined ? (
-                                <span className="inline-flex items-center rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5">
-                                  {c.assessment.officialScore} đ
-                                </span>
-                              ) : (
-                                <span className="text-slate-300 font-normal">—</span>
-                              )}
-                            </td>
-                            <td className="py-3 px-3 text-center text-xs whitespace-nowrap">
-                              <span
-                                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap shrink-0 border ${
-                                  isFinalized
-                                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                                    : isReady
-                                    ? 'bg-amber-50 text-amber-800 border-amber-200'
-                                    : 'bg-slate-100 text-slate-600 border-slate-200'
-                                }`}
-                              >
-                                <span
-                                  className={`h-1.5 w-1.5 rounded-full shrink-0 ${
-                                    isFinalized ? 'bg-emerald-500' : isReady ? 'bg-amber-500' : 'bg-slate-400'
-                                  }`}
-                                />
-                                {isFinalized ? 'Đã chốt' : isReady ? 'Chờ chốt' : 'Chưa có căn cứ'}
-                              </span>
-                            </td>
-                            <td className="py-3 px-4 text-right">
-                              <button
-                                type="button"
-                                onClick={() => setOpened(c.id)}
-                                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:border-[#1D6FC2] hover:text-[#1D6FC2] hover:bg-blue-50/50 transition-colors shadow-2xs"
-                              >
-                                <span>Thẩm định</span>
-                                <ChevronRight className="h-3 w-3" />
-                              </button>
+                            <td className="py-3 px-3 text-center whitespace-nowrap">
+                              <div className="inline-flex items-center justify-center gap-1.5">
+                                {isFinalized && c.assessment?.officialScore != null ? (
+                                  <span className="inline-flex items-center rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 font-bold tabular-nums">
+                                    {c.assessment.officialScore} đ
+                                  </span>
+                                ) : isReady ? (
+                                  <span className="inline-flex items-center rounded-full bg-amber-50 text-amber-800 border border-amber-200 px-2 py-0.5 text-[11px] font-semibold">
+                                    Chờ chốt
+                                  </span>
+                                ) : (
+                                  <span className="text-slate-300">—</span>
+                                )}
+                                <button
+                                  type="button"
+                                  aria-label="Thẩm định"
+                                  title={isReadOnly ? 'Xem chi tiết tiêu chí' : 'Thẩm định tiêu chí'}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setOpened(c.id);
+                                  }}
+                                  className="inline-flex h-6 w-6 items-center justify-center rounded-md text-slate-400 hover:bg-blue-50 hover:text-[#1D6FC2] transition-colors"
+                                >
+                                  <Eye className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         );
@@ -1255,25 +1203,23 @@ export const StudentAssessment: React.FC = () => {
               </tbody>
               <tfoot>
                 <tr className="border-t-2 border-slate-200 bg-slate-50 font-semibold text-slate-900">
-                  <td colSpan={4} className="py-3.5 px-4 text-xs text-slate-600">
-                    Tổng kết điểm Khoa đang chấm ·{' '}
-                    <strong className="text-[#1D6FC2] font-bold tabular-nums">
-                      {count}/{criteria.length}
-                    </strong>{' '}
-                    tiêu chí đã chốt
+                  <td colSpan={3} className="border-r border-slate-200 py-3 px-4 text-xs text-slate-600">
+                    Tổng kết phiếu rèn luyện · <strong className="text-[#1D6FC2] tabular-nums">{count}/{criteria.length}</strong> tiêu chí đã chốt
                   </td>
-                  <td className="py-3.5 px-3 text-center text-xs">
-                    <span className="inline-flex items-center gap-1 font-bold text-purple-700 tabular-nums">
-                      <Sparkles className="h-3.5 w-3.5" />
-                      Điểm gợi ý: {suggestedTotal} đ
-                    </span>
+                  <td className="border-r border-slate-200 py-3 px-3 text-center font-bold text-slate-800 tabular-nums">
+                    {selfTotal} đ
                   </td>
-                  <td colSpan={3} className="py-3.5 px-4 text-right">
-                    <span className="text-xs text-slate-500 mr-2">Tổng điểm Khoa:</span>
-                    <span className="font-heading font-extrabold text-xl text-[#1D6FC2] tabular-nums">
+                  <td className="border-r border-slate-200 py-3 px-3 text-center text-xs text-slate-600">
+                    {evidence.length} minh chứng
+                  </td>
+                  <td className="border-r border-slate-200 py-3 px-3 text-center font-bold text-slate-800 tabular-nums">
+                    {suggestedTotal} đ
+                  </td>
+                  <td className="py-3 px-3 text-center">
+                    <span className="font-heading font-extrabold text-base text-[#1D6FC2] tabular-nums">
                       {total}
                     </span>
-                    <span className="text-xs font-semibold text-slate-500"> / 100 đ</span>
+                    <span className="text-[11px] font-semibold text-slate-500"> / 100 đ</span>
                   </td>
                 </tr>
               </tfoot>
@@ -1353,8 +1299,7 @@ export const StudentAssessment: React.FC = () => {
                     >)[e.status] || 'Chờ xác minh'}
                   </span>
                   {e.aiSuggestions?.[0] && (
-                    <span className="text-purple-700 bg-purple-50 border border-purple-200 px-2 py-0.5 rounded text-[10px] font-bold inline-flex items-center gap-1">
-                      <Sparkles className="h-3 w-3 text-purple-600" />
+                    <span className="text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded text-[10px] font-bold inline-flex items-center gap-1">
                       AI gợi ý: {e.aiSuggestions[0].suggestedScore ?? '—'} đ
                     </span>
                   )}

@@ -188,7 +188,7 @@ export class AppealsService {
               revision: true,
               sentAt: true,
               faculty: { select: { name: true } },
-              class: { select: { code: true } },
+              class: { select: { code: true, name: true } },
             },
           })
         : [],
@@ -230,6 +230,7 @@ export class AppealsService {
         stage,
         facultyName: handoff?.faculty.name,
         classCode: handoff?.class?.code,
+        className: handoff?.class?.name || handoff?.class?.code,
         gradedAt: item.status === 'ACCEPTED' ? (next ? scored?.finalizedAt : assessment?.finalizedAt) : null,
         sentAt: stage === 'SENT' ? handoff?.sentAt : null,
         comparison: next
