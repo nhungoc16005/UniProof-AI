@@ -20,6 +20,7 @@ export interface ActionQueueProps {
   viewAllLink?: string;
   viewAllText?: string;
   maxItems?: number;
+  className?: string;
 }
 
 export const ActionQueue: React.FC<ActionQueueProps> = ({
@@ -30,11 +31,12 @@ export const ActionQueue: React.FC<ActionQueueProps> = ({
   viewAllLink,
   viewAllText = 'Xem tất cả',
   maxItems = 8,
+  className = '',
 }) => {
   const displayedItems = items.slice(0, maxItems);
 
   return (
-    <div className="rounded-[12px] border border-[#E8E8EC] bg-white overflow-hidden shadow-sm">
+    <div className={`rounded-[12px] border border-[#E8E8EC] bg-white overflow-hidden shadow-sm flex flex-col ${className}`}>
       <div className="flex items-center justify-between p-3.5 border-b border-[#E8E8EC] bg-[#FAFAFA]">
         <div className="flex items-center gap-2">
           <h3 className="text-sm font-bold font-heading text-[#0A0A0A]">{title}</h3>

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -16,7 +16,6 @@ import {
   Check,
   Inbox,
   Eye,
-  Users,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useFacultyEvaluationWorkspace } from '../../hooks/useFacultyEvaluationWorkspace';
@@ -74,6 +73,7 @@ function queryHref(path: string, values: Record<string, string | undefined>) {
 
 export const EvaluationsByClass: React.FC = () => {
   const { user, activeTerm } = useAuth();
+  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const termId = params.get('termId') || activeTerm.id;
   const classId = params.get('classId') || '';
@@ -315,8 +315,8 @@ export const EvaluationsByClass: React.FC = () => {
                     <input
                       value={query}
                       onChange={(event) => setQuery(event.target.value)}
-                      placeholder="Tìm theo mã lớp (VD: 21TCLC)…"
-                      className="w-full rounded-lg border border-[#E2E8F0] bg-white py-2 pl-9 pr-8 text-xs text-[#0F172A] placeholder-[#94A3B8] transition-colors focus:border-[#1D6FC2] focus:outline-none focus:ring-2 focus:ring-[#1D6FC2]/15"
+                      placeholder="Tìm theo tên hoặc mã lớp…"
+                      className="h-9 w-full rounded-lg border border-[#E2E8F0] bg-slate-50/70 focus:bg-white pl-9 pr-8 text-xs text-[#0F172A] placeholder-[#94A3B8] transition-colors focus:border-[#1D6FC2] focus:outline-none focus:ring-2 focus:ring-[#1D6FC2]/15"
                     />
                     {query && (
                       <button
@@ -384,20 +384,27 @@ export const EvaluationsByClass: React.FC = () => {
                         const state = statusConfig[cls.status];
                         const isComplete = cls.processedRate === 100;
 
+                        const classStudentsHref = queryHref('/officer/students', {
+                          termId,
+                          classId: cls.id,
+                          returnTo: currentReturnTo,
+                        });
+
                         return (
                           <tr
                             key={cls.id}
-                            className="hover:bg-[#F8FAFC]/80 transition-colors group"
+                            onClick={() => navigate(classStudentsHref)}
+                            className="hover:bg-blue-50/35 transition-colors group cursor-pointer"
                           >
-                            {/* Class Code */}
+                            {/* Class Name */}
                             <th scope="row" className="px-4 py-3.5">
-                              <button
-                                type="button"
-                                onClick={() => openClass(cls.id)}
+                              <Link
+                                to={classStudentsHref}
+                                onClick={(e) => e.stopPropagation()}
                                 className="font-bold text-sm text-[#0F172A] group-hover:text-[#1D6FC2] hover:underline text-left"
                               >
                                 {cls.name || cls.code}
-                              </button>
+                              </Link>
                             </th>
 
                             {/* Total Students */}
@@ -435,7 +442,7 @@ export const EvaluationsByClass: React.FC = () => {
                             <td className="px-4 py-3.5">
                               {cls.openWork > 0 ? (
                                 <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                                  <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" />
+                                  <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
                                   <strong>{cls.openWork}</strong> việc
                                 </span>
                               ) : (
@@ -456,28 +463,28 @@ export const EvaluationsByClass: React.FC = () => {
                             </td>
 
                             {/* Action */}
-                            <td className="px-4 py-3.5 text-right whitespace-nowrap">
+                            <td
+                              className="px-4 py-3.5 text-right whitespace-nowrap"
+                              onClick={(e) => e.stopPropagation()}
+                            >
                               <div className="inline-flex items-center justify-end gap-1.5">
                                 <button
                                   type="button"
-                                  title="Xem nhanh tiến độ lớp"
+                                  title="Xem nhanh tóm tắt tiến độ lớp"
                                   aria-label={`Xem nhanh lớp ${cls.name}`}
                                   onClick={() => openClass(cls.id)}
-                                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#C2DBF2] bg-[#F0F6FC] text-[#1D6FC2] hover:bg-[#E1EDF9] transition-colors"
+                                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:border-blue-300 hover:bg-blue-50 hover:text-[#1D6FC2] transition-colors cursor-pointer"
                                 >
                                   <Eye className="h-3.5 w-3.5" />
                                 </button>
                                 <Link
-                                  to={queryHref('/officer/students', {
-                                    termId,
-                                    classId: cls.id,
-                                    returnTo: currentReturnTo,
-                                  })}
+                                  to={classStudentsHref}
                                   title="Mở danh sách sinh viên lớp"
                                   aria-label={`Danh sách sinh viên lớp ${cls.name}`}
-                                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-colors"
+                                  className="inline-flex items-center gap-1 rounded-lg border border-[#C2DBF2] bg-[#F0F6FC] px-2.5 py-1.5 text-xs font-semibold text-[#1D6FC2] hover:bg-[#E1EDF9] transition-colors"
                                 >
-                                  <Users className="h-3.5 w-3.5" />
+                                  <span>Xem SV</span>
+                                  <ChevronRight className="h-3.5 w-3.5" />
                                 </Link>
                               </div>
                             </td>

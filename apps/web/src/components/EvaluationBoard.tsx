@@ -181,25 +181,42 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
   const cards = [['Chưa nộp','notSubmitted','NOT_SUBMITTED'], ['Đang chấm','reviewing','REVIEWING'], ['Cần chỉnh sửa','returned','RETURNED'], ['Hoàn tất chấm','ready','READY'], ['Đã gửi CTSV','sent','SENT'], ['Phúc khảo chờ','pendingAppeals','APPEALS']];
   return <div className="space-y-4 font-sans">
     {error && <div role="alert" className="rounded-[12px] border border-[#FECACA] bg-[#FEF2F2] p-4 text-xs sm:text-sm text-[#991B1B]">{error}<button onClick={() => setRefresh(v => v + 1)} className="ml-3 underline font-semibold">Thử lại</button></div>}
-    {!admin && !compact && data && !closed && data.term.status === 'ACTIVE' && (
-      <section className="rounded-xl border bg-white p-3 text-sm">
-        <strong>Ghi nhận không nộp</strong>
-        {!classId ? <p>Chọn lớp để xử lý nhiều sinh viên cùng lúc.</p> : <>
-          <button className="ml-3 text-blue-700" disabled={busy || !!absence}
-            onClick={() => setMissing(data.items.filter(r=>r.canRecordNotSubmitted).map(r=>r.studentId))}>Chọn tất cả đủ điều kiện trên trang</button>
-          <button className="ml-3 font-semibold text-red-800 disabled:opacity-40" disabled={busy || !!absence || !missing.length}
-            onClick={()=>void checkMissing(false)}>Xem trước ({missing.length})</button>
-          {absence && <div className="mt-3 space-y-2" role="region" aria-label="Danh sách không nộp">
-            {absenceDone && <strong>Đã ghi nhận {absence.recorded} sinh viên</strong>}
-            {absence.results.map(r => <p key={r.studentId}>{data.items.find(x=>x.studentId===r.studentId)?.student?.studentCode} · {r.blocker || (r.recorded ? 'Đã ghi nhận' : 'Đủ điều kiện')}</p>)}
-            {!absenceDone && <>
-              <textarea className="block w-full rounded border p-2" placeholder="Lý do chung" aria-label="Lý do chung" value={absenceReason} onChange={e=>setAbsenceReason(e.target.value)}/>
-              <button className="text-red-800 disabled:opacity-40" disabled={busy || !absenceReason.trim() || !absence.results.some(r=>!r.blocker)}
-                 onClick={()=>void checkMissing(true)}>Xác nhận ghi nhận các dòng đủ điều kiện</button>
-            </>}
-            <button className="ml-4" disabled={busy} onClick={()=>{setAbsence(null);setAbsenceReason('');if(absenceDone)setRefresh(v=>v+1);}}>Đóng</button>
-          </div>}
-        </>}
+    {!admin && !compact && data && !closed && data.term.status === 'ACTIVE' && (Boolean(absence) || data.items.some(r => r.canRecordNotSubmitted)) && (
+      <section className="rounded-xl border border-rose-200 bg-rose-50/60 px-4 py-3 text-xs flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex items-center gap-2 text-rose-900">
+          <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0" />
+          <div>
+            <strong className="font-bold">Ghi nhận sinh viên không nộp:</strong>{' '}
+            <span>
+              Có <strong>{data.items.filter(r => r.canRecordNotSubmitted).length}</strong> sinh viên trên trang đủ điều kiện ghi nhận quá hạn không nộp.
+            </span>
+          </div>
+        </div>
+        {!classId ? (
+          <span className="text-[11px] font-medium text-rose-700">Chọn một lớp cụ thể để xử lý hàng loạt.</span>
+        ) : (
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={busy || !!absence}
+              onClick={() => {
+                const eligible = data.items.filter(r => r.canRecordNotSubmitted).map(r => r.studentId);
+                setMissing(eligible);
+              }}
+              className="rounded-lg border border-rose-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-rose-800 hover:bg-rose-50 disabled:opacity-40 transition cursor-pointer"
+            >
+              Chọn tất cả đủ điều kiện ({data.items.filter(r => r.canRecordNotSubmitted).length})
+            </button>
+            <button
+              type="button"
+              disabled={busy || !!absence || !missing.length}
+              onClick={() => void checkMissing(false)}
+              className="rounded-lg bg-rose-600 hover:bg-rose-700 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40 transition cursor-pointer"
+            >
+              Xem trước &amp; Ghi nhận ({missing.length})
+            </button>
+          </div>
+        )}
       </section>
     )}
     {notice && <p role="status" className="rounded-[12px] bg-[#ECFDF5] border border-[#A7F3D0] p-3 text-xs sm:text-sm text-[#065F46] font-medium">{notice}</p>}
@@ -835,16 +852,18 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
                         <RotateCcw className="w-3.5 h-3.5" />
                       </button>
                     )}
+                    {!compact && !closed && !admin && r.canRecordNotSubmitted && (
+                      <button
+                        type="button"
+                        title="Ghi nhận không nộp"
+                        aria-label="Ghi nhận không nộp"
+                        className="p-1.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 transition-colors cursor-pointer"
+                        onClick={() => { setReasonAction({ row: r, type: 'not-submitted' }); setReason(''); }}
+                      >
+                        <UserMinus className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
-                  {!compact && !closed && !admin && classId && r.canRecordNotSubmitted && (
-                    <label className="mt-1 block text-xs text-red-800"><input type="checkbox" disabled={busy || !!absence} checked={missing.includes(r.studentId)}
-                      onChange={e => setMissing(ids => e.target.checked ? [...ids,r.studentId] : ids.filter(id => id !== r.studentId))}/> Chọn ghi nhận không nộp</label>
-                  )}
-                  {!compact && !closed && !admin && r.canRecordNotSubmitted && (
-                    <button className="block text-xs font-semibold text-[#DC2626] hover:underline ml-auto" onClick={() => { setReasonAction({row:r,type:'not-submitted'}); setReason(''); }}>
-                      Ghi nhận không nộp
-                    </button>
-                  )}
                 </td>
               </tr>
             ))}
@@ -859,14 +878,17 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
         <div className="flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm text-[#64748B] pt-2">
           <div className="flex items-center gap-2">
             <span className="text-xs">Hiển thị:</span>
-            <select
-              aria-label="Số dòng mỗi trang"
-              value={pageSize}
-              onChange={e => setFilter('pageSize', e.target.value)}
-              className="rounded-lg border border-[#E2E8F0] p-1.5 bg-white text-[#0F172A] font-medium cursor-pointer"
-            >
-              {[25, 50, 100].map(n => <option key={n} value={n}>{n} dòng/trang</option>)}
-            </select>
+            <div className="relative">
+              <select
+                aria-label="Số dòng mỗi trang"
+                value={pageSize}
+                onChange={e => setFilter('pageSize', e.target.value)}
+                className="h-8 appearance-none rounded-lg border border-[#E2E8F0] pl-2.5 pr-7 bg-white text-xs text-[#0F172A] font-medium cursor-pointer focus:outline-none focus:border-[#1D6FC2]"
+              >
+                {[25, 50, 100].map(n => <option key={n} value={n}>{n} dòng/trang</option>)}
+              </select>
+              <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+            </div>
           </div>
           <span className="font-semibold text-[#0F172A] tabular-nums">
             Trang {page}/{Math.max(1, Math.ceil(data.total / pageSize))} · Tổng {data.total} sinh viên
@@ -900,24 +922,140 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
     {reasonAction && data && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0A0A0A]/40 backdrop-blur-xs p-4"><form onSubmit={e => { e.preventDefault(); const operations = { return: () => apiClient.returnFacultyResult(termId, reasonAction.row.studentId, reason, reasonAction.row.revision), 'not-submitted': () => apiClient.recordNonSubmission(termId, reasonAction.row.studentId, reason), correction: () => apiClient.requestPublicationCorrection(termId, reasonAction.row.studentId, reason), exclude: () => apiClient.excludeStudentFromTerm(termId, reasonAction.row.studentId, reason) }; void act(operations[reasonAction.type], 'Đã ghi nhận và lưu lịch sử.'); }} role="dialog" aria-modal="true" aria-label="Nhập lý do" className="w-full max-w-lg space-y-4 rounded-[12px] bg-[#FFFFFF] border border-[#E8E8EC] p-5 shadow-xl"><h2 className="font-bold font-heading text-sm sm:text-base text-[#0A0A0A]">{{ return: 'Trả kết quả cho Khoa', 'not-submitted': 'Ghi nhận không nộp', correction: 'Yêu cầu Khoa điều chỉnh sau công bố', exclude: 'Loại trừ sinh viên khỏi kỳ' }[reasonAction.type]} · {reasonAction.row.student?.fullName}</h2><textarea autoFocus required value={reason} onChange={e => setReason(e.target.value)} aria-label="Lý do bắt buộc" rows={3} className="w-full rounded-[6px] border border-[#E8E8EC] p-3 text-xs sm:text-sm text-[#0A0A0A] focus:outline-none focus:border-[#1D6FC2] focus:ring-2 focus:ring-[#1D6FC2]/15" /><div className="flex justify-end gap-3"><button type="button" disabled={loading || busy} onClick={() => setReasonAction(null)} className="px-3.5 py-2 text-xs font-medium text-[#6B6B6B] hover:text-[#0A0A0A]">Hủy</button><button disabled={loading || busy || !reason.trim()} className="rounded-[6px] bg-[#1D6FC2] hover:bg-[#175A9E] px-4 py-2 text-xs font-semibold text-white disabled:opacity-40 transition-colors btn-primary-lift">Xác nhận</button></div></form></div>}
     {showPublish && data && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"><div role="dialog" aria-modal="true" className="w-full max-w-lg rounded-2xl bg-white p-5 space-y-4"><h2 className="font-bold text-slate-900">Xác nhận công bố kết quả toàn trường</h2><p className="text-sm text-slate-600">Thao tác áp dụng cho toàn trường, kể cả khi đang lọc theo Khoa hoặc lớp. Chỉ sinh viên có phiên bản kết quả mới nhận thông báo. Nhập <strong>CÔNG BỐ</strong> để tiếp tục.</p><input autoFocus value={publishConfirm} onChange={e => setPublishConfirm(e.target.value)} className="w-full rounded-lg border p-3 font-semibold" placeholder="CÔNG BỐ"/><div className="flex justify-end gap-2"><button onClick={() => setShowPublish(false)} className="px-3 py-2 text-sm">Hủy</button><button disabled={publishConfirm !== 'CÔNG BỐ' || busy} onClick={() => void act(() => apiClient.publishResults(termId), 'Đã công bố kết quả toàn trường.').then(() => setShowPublish(false))} className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">Công bố</button></div></div></div>}
 
-    {/* Modal Chốt Phiếu Hàng Loạt */}
+    {/* Modal Ghi nhận không nộp hàng loạt */}
+    {absence && data && !admin && (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 backdrop-blur-xs p-4">
+        <section
+          role="dialog"
+          aria-modal="true"
+          aria-label="Danh sách không nộp"
+          className="max-h-[85vh] w-full max-w-xl flex flex-col rounded-2xl bg-white shadow-xl border border-slate-200 overflow-hidden"
+        >
+          <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
+            <h2 className="font-bold text-sm text-slate-900">
+              {absenceDone
+                ? `Đã ghi nhận ${absence.recorded} sinh viên không nộp`
+                : `Xem trước ghi nhận không nộp (${absence.results.length} sinh viên)`}
+            </h2>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => { setAbsence(null); setAbsenceReason(''); if (absenceDone) setRefresh(v => v + 1); }}
+              className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+            >
+              ✕
+            </button>
+          </div>
+          <div className="flex-1 overflow-y-auto p-5 space-y-3 text-xs">
+            <div className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+              {absence.results.map(r => {
+                const row = data.items.find(x => x.studentId === r.studentId);
+                return (
+                  <div key={r.studentId} className="flex items-center justify-between gap-2 px-3 py-2">
+                    <div>
+                      <strong className="text-slate-900">{row?.student?.fullName || r.studentId}</strong>
+                      <span className="ml-1.5 font-mono text-slate-500">{row?.student?.studentCode}</span>
+                    </div>
+                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${r.blocker ? 'bg-amber-50 text-amber-800 border border-amber-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'}`}>
+                      {r.blocker || (r.recorded ? 'Đã ghi nhận' : 'Đủ điều kiện')}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+            {!absenceDone && (
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Lý do chung <span className="text-rose-500">*</span>
+                </label>
+                <textarea
+                  rows={3}
+                  className="block w-full rounded-xl border border-slate-200 p-2.5 text-xs focus:border-[#1D6FC2] focus:outline-none"
+                  placeholder="Nhập lý do chung ghi nhận không nộp cho các sinh viên đủ điều kiện..."
+                  aria-label="Lý do chung"
+                  value={absenceReason}
+                  onChange={e => setAbsenceReason(e.target.value)}
+                />
+              </div>
+            )}
+          </div>
+          <div className="flex justify-end gap-2 border-t border-slate-100 bg-slate-50/70 px-5 py-3">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => { setAbsence(null); setAbsenceReason(''); if (absenceDone) setRefresh(v => v + 1); }}
+              className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+            >
+              Đóng
+            </button>
+            {!absenceDone && (
+              <button
+                type="button"
+                disabled={busy || !absenceReason.trim() || !absence.results.some(r => !r.blocker)}
+                onClick={() => void checkMissing(true)}
+                className="rounded-lg bg-rose-600 hover:bg-rose-700 px-4 py-2 text-xs font-semibold text-white disabled:opacity-40 cursor-pointer"
+              >
+                Xác nhận ghi nhận các dòng đủ điều kiện
+              </button>
+            )}
+          </div>
+        </section>
+      </div>
+    )}
+
+    {/* Modal Xác nhận gửi CTSV */}
     {sendPreview === requestKey && !admin && (
-      <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4">
-        <section role="dialog" aria-label="Xác nhận gửi CTSV" className="max-h-[80vh] w-full max-w-xl overflow-auto rounded-xl bg-white p-5 space-y-3 text-sm">
-          <h2 className="font-bold">Gửi và khóa {sendRows.length}/{batchRows.length} kết quả đến CTSV</h2>
-          {batchRows.map(r => <div key={r.studentId} className="border-t pt-2">
-            <strong>{r.student?.studentCode} · {r.student?.fullName}</strong>
-            <p>{r.ready ? 'Sẽ gửi phiên bản ' + (r.revision + 1) : 'Bỏ qua · ' + r.blockers.join(', ')}</p>
-            {r.ready && r.requiresFeedback && <label>CTSV yêu cầu · {r.returnReason}
-              <textarea className="w-full rounded border p-2" required maxLength={2000} placeholder="Phản hồi của Khoa" value={feedback[r.studentId] || ''}
-                onChange={e => setFeedback({...feedback,[r.studentId]:e.target.value})}/>
-            </label>}
-          </div>)}
-          <div className="flex justify-end gap-4">
-            <button disabled={busy} onClick={() => setSendPreview('')}>Hủy</button>
-            <button className="text-blue-700 disabled:opacity-40" disabled={busy || !sendRows.length || sendRows.some(r => r.requiresFeedback && !feedback[r.studentId]?.trim())}
-              onClick={() => void act(() => apiClient.sendFacultyResults(termId,sendRows.map(r => r.studentId),
-                sendRows.map(({studentId, revision}) => ({studentId,revision,feedback:feedback[studentId]?.trim()}))), 'Đã gửi kết quả đến CTSV.')}>Xác nhận gửi</button>
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 backdrop-blur-xs p-4">
+        <section role="dialog" aria-modal="true" aria-label="Xác nhận gửi CTSV" className="max-h-[85vh] w-full max-w-xl flex flex-col rounded-2xl bg-white shadow-xl border border-slate-200 overflow-hidden">
+          <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
+            <h2 className="font-bold text-sm text-slate-900">Gửi và khóa {sendRows.length}/{batchRows.length} kết quả đến CTSV</h2>
+            <button type="button" disabled={busy} onClick={() => setSendPreview('')} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer">✕</button>
+          </div>
+          <div className="flex-1 overflow-y-auto p-5 space-y-2.5 text-xs">
+            {batchRows.map(r => (
+              <div key={r.studentId} className="rounded-xl border border-slate-200 p-3 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <strong className="text-slate-900">{r.student?.studentCode} · {r.student?.fullName}</strong>
+                  <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${r.ready ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-800 border border-amber-200'}`}>
+                    {r.ready ? `Sẽ gửi phiên bản ${r.revision + 1}` : 'Bỏ qua'}
+                  </span>
+                </div>
+                {!r.ready && <p className="text-amber-800">{r.blockers.join(', ')}</p>}
+                {r.ready && r.requiresFeedback && (
+                  <label className="block pt-1">
+                    <span className="text-slate-600 font-medium block mb-1">CTSV yêu cầu · {r.returnReason}</span>
+                    <textarea
+                      rows={2}
+                      className="w-full rounded-lg border border-slate-200 p-2 text-xs focus:border-[#1D6FC2] focus:outline-none"
+                      required
+                      maxLength={2000}
+                      placeholder="Phản hồi của Khoa"
+                      value={feedback[r.studentId] || ''}
+                      onChange={e => setFeedback({ ...feedback, [r.studentId]: e.target.value })}
+                    />
+                  </label>
+                )}
+              </div>
+            ))}
+          </div>
+          <div className="flex justify-end gap-2 border-t border-slate-100 bg-slate-50/70 px-5 py-3">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setSendPreview('')}
+              className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+            >
+              Hủy
+            </button>
+            <button
+              type="button"
+              className="rounded-lg bg-[#1D6FC2] hover:bg-[#175EA5] px-4 py-2 text-xs font-semibold text-white disabled:opacity-40 cursor-pointer"
+              disabled={busy || !sendRows.length || sendRows.some(r => r.requiresFeedback && !feedback[r.studentId]?.trim())}
+              onClick={() => void act(() => apiClient.sendFacultyResults(termId, sendRows.map(r => r.studentId),
+                sendRows.map(({ studentId, revision }) => ({ studentId, revision, feedback: feedback[studentId]?.trim() }))), 'Đã gửi kết quả đến CTSV.')}
+            >
+              Xác nhận gửi
+            </button>
           </div>
         </section>
       </div>

@@ -13,10 +13,13 @@ import {
   Lock,
   LayoutDashboard,
   TableProperties,
+  Calendar,
+  ListChecks,
+  ArrowRight,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useFacultyDashboard } from '../../hooks/useFacultyDashboard';
-import { ActionQueue, DataState, DeadlineCard, StatCard } from '../../components/shared';
+import { ActionQueue, DataState, StatCard } from '../../components/shared';
 import type { ActionQueueItem } from '../../components/shared/ActionQueue';
 import {
   FacultyStateChart,
@@ -25,6 +28,7 @@ import {
   facultyListHref,
 } from '../../components/officer/FacultyCharts';
 import { FacultyResultsCard } from '../../components/officer/FacultyResultsCard';
+import { FacultyTrendsCard } from '../../components/officer/FacultyTrendsCard';
 import { FacultyStudentLookup } from '../../components/officer/FacultyStudentLookup';
 import { aggregateFacultyClasses, countFacultyStates, percentage } from '../../lib/facultyAnalytics';
 
@@ -54,12 +58,25 @@ function SourceState({
   );
 }
 
+function formatDeadlineCompact(deadline?: string) {
+  if (!deadline) return 'Chưa thiết lập';
+  const d = new Date(deadline);
+  if (Number.isNaN(d.getTime())) return 'Chưa thiết lập';
+  return d.toLocaleString('vi-VN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  });
+}
+
 export const OfficerDashboard: React.FC = () => {
   const { user, activeTerm } = useAuth();
   const [params, setParams] = useSearchParams();
   const termId = params.get('termId') || activeTerm.id;
   const sources = useFacultyDashboard(termId, user.id);
-  const { workflow, rows, kpi, report } = sources;
+  const { workflow, rows, kpi, report, trends, queueCounts } = sources;
 
   const term = workflow.data?.term;
   const summary = workflow.data?.summary;
@@ -69,6 +86,37 @@ export const OfficerDashboard: React.FC = () => {
   const counts = useMemo(() => countFacultyStates(rows.data || []), [rows.data]);
   const classes = useMemo(() => aggregateFacultyClasses(rows.data || []), [rows.data]);
   const rowReady = Boolean(rows.data);
+
+  // Aggregate criteria finalization progress per class and across faculty
+  const { facultyCriteriaProgress, classCriteriaMap } = useMemo(() => {
+    const map: Record<string, { finalized: number; total: number }> = {};
+    let finalized = 0;
+    let totalCrit = 0;
+    let studentsFullyFinalized = 0;
+    for (const r of rows.data || []) {
+      const f = Number(r.finalizedCriteria || 0);
+      const t = Number(r.totalCriteria || 0);
+      finalized += f;
+      totalCrit += t;
+      if (t > 0 && f >= t) studentsFullyFinalized++;
+      if (!map[r.classId]) map[r.classId] = { finalized: 0, total: 0 };
+      map[r.classId].finalized += f;
+      map[r.classId].total += t;
+    }
+    if (totalCrit === 0 && kpi.data?.totalCriteria) {
+      finalized = kpi.data.finalizedCriteria || 0;
+      totalCrit = kpi.data.totalCriteria;
+    }
+    return {
+      facultyCriteriaProgress: {
+        finalized,
+        total: totalCrit,
+        rate: percentage(finalized, totalCrit),
+        studentsFullyFinalized,
+      },
+      classCriteriaMap: map,
+    };
+  }, [rows.data, kpi.data]);
 
   // View mode switcher: 'overview' vs 'lookup'
   const initialView = params.get('view') === 'lookup' || window.location.hash === '#tra-cuu' ? 'lookup' : 'overview';
@@ -80,7 +128,6 @@ export const OfficerDashboard: React.FC = () => {
     return () => window.clearInterval(timer);
   }, []);
 
-  // Handle URL hashes and query param changes
   useEffect(() => {
     const hash = window.location.hash;
     const view = params.get('view');
@@ -102,11 +149,13 @@ export const OfficerDashboard: React.FC = () => {
   };
 
   const pastSubmission = Boolean(term?.submissionDeadline && now > Date.parse(term.submissionDeadline));
+  const pastReview = Boolean(term?.reviewDeadline && now > Date.parse(term.reviewDeadline));
+  const pastAppeal = Boolean(term?.appealDeadline && now > Date.parse(term.appealDeadline));
 
   const actions = useMemo<ActionQueueItem[]>(() => {
     if (!term || legacy || !summary) return [];
     const items: ActionQueueItem[] = [];
-    if (rowReady && counts.FACULTY_RETURNED)
+    if (rowReady && counts.FACULTY_RETURNED) {
       items.push({
         id: 'faculty-returned',
         title: counts.FACULTY_RETURNED + ' kết quả CTSV trả Khoa',
@@ -115,7 +164,8 @@ export const OfficerDashboard: React.FC = () => {
         icon: AlertTriangle,
         urgent: true,
       });
-    if (summary.pendingAppeals)
+    }
+    if (summary.pendingAppeals) {
       items.push({
         id: 'appeals',
         title: summary.pendingAppeals + ' phúc khảo chờ giải quyết',
@@ -124,15 +174,29 @@ export const OfficerDashboard: React.FC = () => {
         icon: MessageSquareWarning,
         urgent: true,
       });
-    if (kpi.data?.pendingEvidences)
+    }
+    if (kpi.data?.pendingEvidences) {
+      const qc = queueCounts.data;
+      const humanCount = qc
+        ? (qc.NEEDS_HUMAN_REVIEW || 0) + (qc.PLAUSIBLE || 0) + (qc.INVALID || 0) + (qc.APPEALING || 0)
+        : 0;
+      const suppCount = qc?.NEEDS_SUPPLEMENT || 0;
+      const procCount = qc?.PROCESSING || 0;
+      const parts: string[] = [];
+      if (humanCount > 0) parts.push(`${humanCount} chờ Khoa xác minh`);
+      if (suppCount > 0) parts.push(`${suppCount} chờ SV bổ sung`);
+      if (procCount > 0) parts.push(`${procCount} đang phân tích AI`);
       items.push({
         id: 'evidence',
-        title: kpi.data.pendingEvidences + ' minh chứng chưa xử lý xong',
-        subtitle: 'Có thể đang xác minh hoặc chờ bổ sung. Mở hàng đợi để kiểm tra.',
+        title: kpi.data.pendingEvidences + ' minh chứng chờ xử lý trong hàng đợi',
+        subtitle: parts.length
+          ? parts.join(' · ')
+          : 'Có thể đang xác minh hoặc chờ bổ sung. Mở hàng đợi để kiểm tra.',
         to: '/officer/queue?' + new URLSearchParams({ termId }),
         icon: FileClock,
       });
-    if (summary.ready)
+    }
+    if (summary.ready) {
       items.push({
         id: 'ready',
         title: summary.ready + ' kết quả sẵn sàng gửi CTSV',
@@ -140,7 +204,8 @@ export const OfficerDashboard: React.FC = () => {
         to: facultyListHref(termId, 'READY'),
         icon: CheckCircle2,
       });
-    if (rowReady && counts.STUDENT_RETURNED)
+    }
+    if (rowReady && counts.STUDENT_RETURNED) {
       items.push({
         id: 'returned',
         title: counts.STUDENT_RETURNED + ' đánh giá chờ sinh viên chỉnh sửa',
@@ -148,7 +213,8 @@ export const OfficerDashboard: React.FC = () => {
         to: facultyListHref(termId, 'STUDENT_RETURNED'),
         icon: Clock,
       });
-    if (pastSubmission && summary.notSubmitted)
+    }
+    if (pastSubmission && summary.notSubmitted) {
       items.push({
         id: 'not-submitted',
         title: summary.notSubmitted + ' sinh viên quá hạn chưa nộp',
@@ -157,8 +223,9 @@ export const OfficerDashboard: React.FC = () => {
         icon: AlertTriangle,
         urgent: true,
       });
+    }
     return items;
-  }, [term, summary, legacy, rowReady, counts, kpi.data, termId, pastSubmission]);
+  }, [term, summary, legacy, rowReady, counts, kpi.data, queueCounts.data, termId, pastSubmission]);
 
   const termStatus = !term
     ? ''
@@ -174,18 +241,22 @@ export const OfficerDashboard: React.FC = () => {
 
   const busy = workflow.loading || rows.loading || kpi.loading || report.loading;
 
-  const dateStatus = (deadline: string | undefined, kind: 'submission' | 'review' | 'appeal') => {
-    if (isClosed) return 'Kỳ đã đóng';
-    if (!deadline) return 'Chưa thiết lập';
-    if (term?.status === 'UPCOMING') return 'Kỳ chưa mở';
-    if (now > Date.parse(deadline)) return 'Đã hết hạn';
-    if (kind === 'submission' && term?.status === 'REVIEWING')
-      return 'Đóng nộp mới · Phiếu bị trả theo quyền riêng';
-    return kind === 'appeal' ? 'Áp dụng khi đủ điều kiện phúc khảo' : 'Còn trong hạn';
+  const deadlinePill = (deadline: string | undefined, expired: boolean, kind: 'submission' | 'review' | 'appeal') => {
+    if (isClosed) return { text: 'Kỳ đã đóng', cls: 'bg-slate-100 text-slate-600 border-slate-200' };
+    if (!deadline) return { text: 'Chưa thiết lập', cls: 'bg-slate-100 text-slate-600 border-slate-200' };
+    if (term?.status === 'UPCOMING') return { text: 'Kỳ chưa mở', cls: 'bg-slate-100 text-slate-600 border-slate-200' };
+    if (expired) return { text: 'Đã hết hạn', cls: 'bg-rose-50 text-rose-700 border-rose-200' };
+    if (kind === 'submission' && term?.status === 'REVIEWING') {
+      return { text: 'Đóng nộp mới', cls: 'bg-amber-50 text-amber-800 border-amber-200' };
+    }
+    if (kind === 'appeal') {
+      return { text: 'Khi đủ ĐK phúc khảo', cls: 'bg-slate-100 text-slate-600 border-slate-200' };
+    }
+    return { text: 'Còn trong hạn', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
   };
 
   return (
-    <div className="space-y-6 pb-12 font-sans">
+    <div className="space-y-5 pb-12 font-sans">
       {/* 1. HEADER CHÍNH */}
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
@@ -197,8 +268,8 @@ export const OfficerDashboard: React.FC = () => {
             Tổng quan Khoa
           </h1>
           {term && (
-            <p className="mt-2 text-xs text-[#6B6B6B]">
-              <span className="mr-2 inline-flex items-center gap-1 rounded-full border border-[#E8E8EC] bg-white px-2 py-0.5">
+            <p className="mt-1.5 text-xs text-[#6B6B6B]">
+              <span className="mr-2 inline-flex items-center gap-1 rounded-full border border-[#E8E8EC] bg-white px-2.5 py-0.5 font-medium text-[#334155]">
                 {isClosed && <Lock className="h-3 w-3" />}
                 {termStatus}
               </span>
@@ -211,14 +282,14 @@ export const OfficerDashboard: React.FC = () => {
             type="button"
             disabled={busy || !termId}
             onClick={() => void sources.refresh()}
-            className="inline-flex items-center gap-1.5 rounded-md border border-[#E8E8EC] bg-white px-3 py-2 text-sm font-medium text-[#0A0A0A] hover:bg-[#FAFAFA] disabled:opacity-50 transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-xs sm:text-sm font-medium text-[#0F172A] hover:bg-[#F8FAFC] disabled:opacity-50 transition-colors cursor-pointer"
           >
             <RefreshCw className={'h-4 w-4 ' + (busy ? 'animate-spin' : '')} />
             Làm mới
           </button>
           <Link
             to={facultyListHref(termId)}
-            className="rounded-md bg-[#1D6FC2] px-4 py-2 text-sm font-medium text-white hover:bg-[#175A9E] transition-colors"
+            className="rounded-lg bg-[#1D6FC2] px-4 py-2 text-xs sm:text-sm font-medium text-white hover:bg-[#175A9E] transition-colors"
           >
             Mở hồ sơ rèn luyện
           </Link>
@@ -231,26 +302,45 @@ export const OfficerDashboard: React.FC = () => {
         <SourceState loading={workflow.loading} error={workflow.error} retry={sources.refreshWorkflow}>
           {term && summary && (
             <>
-              {/* 2. 3 MỐC THỜI HẠN */}
-              <div className="grid gap-3 md:grid-cols-3">
-                <DeadlineCard
-                  label="Hạn nộp sinh viên"
-                  deadline={term.submissionDeadline}
-                  statusText={dateStatus(term.submissionDeadline, 'submission')}
-                  expired={pastSubmission && !isClosed}
-                />
-                <DeadlineCard
-                  label="Hạn chấm của Khoa"
-                  deadline={term.reviewDeadline}
-                  statusText={dateStatus(term.reviewDeadline, 'review')}
-                  expired={Boolean(term.reviewDeadline && now > Date.parse(term.reviewDeadline) && !isClosed)}
-                />
-                <DeadlineCard
-                  label="Hạn phúc khảo"
-                  deadline={term.appealDeadline}
-                  statusText={dateStatus(term.appealDeadline, 'appeal')}
-                  expired={Boolean(now > Date.parse(term.appealDeadline) && !isClosed)}
-                />
+              {/* 2. THANH MỐC THỜI HẠN GỌN 1 HÀNG */}
+              <div
+                aria-label="Mốc thời hạn của kỳ"
+                className="rounded-[12px] border border-[#E2E8F0] bg-white shadow-2xs grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[#E2E8F0]"
+              >
+                {[
+                  {
+                    label: 'Hạn nộp sinh viên',
+                    deadline: term.submissionDeadline,
+                    pill: deadlinePill(term.submissionDeadline, pastSubmission, 'submission'),
+                  },
+                  {
+                    label: 'Hạn chấm của Khoa',
+                    deadline: term.reviewDeadline,
+                    pill: deadlinePill(term.reviewDeadline, pastReview, 'review'),
+                  },
+                  {
+                    label: 'Hạn phúc khảo',
+                    deadline: term.appealDeadline,
+                    pill: deadlinePill(term.appealDeadline, pastAppeal, 'appeal'),
+                  },
+                ].map((item) => (
+                  <div key={item.label} className="flex items-center justify-between gap-2 px-4 py-2.5">
+                    <div className="min-w-0">
+                      <span className="flex items-center gap-1.5 text-[11px] font-medium text-[#64748B]">
+                        <Calendar className="h-3.5 w-3.5 text-[#1D6FC2] shrink-0" />
+                        {item.label}
+                      </span>
+                      <p className="mt-0.5 text-xs sm:text-sm font-bold text-[#0F172A] tabular-nums truncate">
+                        {formatDeadlineCompact(item.deadline)}
+                      </p>
+                    </div>
+                    <span
+                      className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${item.pill.cls}`}
+                    >
+                      {item.pill.text}
+                    </span>
+                  </div>
+                ))}
               </div>
 
               {legacy && (
@@ -306,69 +396,66 @@ export const OfficerDashboard: React.FC = () => {
                     icon={Award}
                     highlight
                     variant="primary"
-                    to="#"
                     onClick={() => handleViewChange('lookup')}
                   />
                 </div>
               )}
 
               {/* 4. SEGMENTED CONTROL: CHUYỂN ĐỔI CHẾ ĐỘ XEM */}
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E8E8EC] pb-3">
-                <div className="flex items-center gap-1.5 rounded-[10px] border border-[#CBD5E1] bg-[#F1F5F9] p-1.5 shadow-inner">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="inline-flex items-center gap-1 rounded-xl border border-slate-200/80 bg-slate-100 p-1">
                   <button
                     type="button"
                     onClick={() => handleViewChange('overview')}
-                    className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-bold transition-all ${
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
                       viewMode === 'overview'
-                        ? 'bg-white text-[#1D6FC2] shadow-sm border border-black/5'
-                        : 'text-[#64748B] hover:text-[#0A0A0A]'
+                        ? 'bg-white text-[#1D6FC2] shadow-2xs'
+                        : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
-                    <LayoutDashboard className="h-4 w-4" />
+                    <LayoutDashboard className="h-3.5 w-3.5" />
                     Tổng quan điều hành
                   </button>
                   <button
                     type="button"
                     onClick={() => handleViewChange('lookup')}
-                    className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-bold transition-all ${
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
                       viewMode === 'lookup'
-                        ? 'bg-white text-[#1D6FC2] shadow-sm border border-black/5'
-                        : 'text-[#64748B] hover:text-[#0A0A0A]'
+                        ? 'bg-white text-[#1D6FC2] shadow-2xs'
+                        : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
-                    <TableProperties className="h-4 w-4" />
-                    Tra cứu sinh viên
+                    <TableProperties className="h-3.5 w-3.5" />
+                    Tra cứu kết quả
                     {total ? (
-                      <span className="ml-1 rounded-full bg-[#1D6FC2] px-1.5 py-0.2 text-[10px] font-bold text-white">
+                      <span className="ml-0.5 rounded-full bg-blue-50 border border-blue-200/70 px-1.5 py-0.2 text-[10px] font-bold text-[#1D6FC2]">
                         {total}
                       </span>
                     ) : null}
                   </button>
                 </div>
 
-                <div className="text-xs text-[#64748B] font-medium flex items-center gap-2">
-                  <span className="h-2 w-2 rounded-full bg-[#10B981]" />
+                <div className="text-xs text-slate-500 font-medium">
                   {viewMode === 'overview'
-                    ? 'Bố cục điều hành 2 cột · Tối ưu theo dõi & xử lý'
-                    : 'Bảng dữ liệu toàn màn hình · Tìm kiếm & Xuất Excel'}
+                    ? '5 sơ đồ thống kê tiến độ phiếu, minh chứng, xu hướng và kết quả các lớp'
+                    : 'Tra cứu điểm công bố theo lớp và xuất báo cáo Excel'}
                 </div>
               </div>
 
-              {/* 5A. CHẾ ĐỘ 1: TỔNG QUAN ĐIỀU HÀNH (2x2 GRID + TIẾN ĐỘ LỚP) */}
+              {/* 5A. CHẾ ĐỘ 1: TỔNG QUAN ĐIỀU HÀNH (3 HÀNG CÂN ĐỐI - 5 SƠ ĐỒ) */}
               {viewMode === 'overview' && (
-                <div className="space-y-6">
-                  {/* 2x2 HYBRID GRID */}
-                  <div className="grid items-start gap-6 lg:grid-cols-2">
-                    {/* CARD 1: TIẾN ĐỘ PHIẾU */}
-                    <section className={card} aria-label="Tiến độ phiếu">
+                <div className="space-y-5">
+                  {/* HÀNG 1: DONUT TIẾN ĐỘ PHIẾU (TRÁI) + VIỆC CẦN XỬ LÝ & TIẾN ĐỘ CHỐT TIÊU CHÍ (PHẢI) */}
+                  <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 items-stretch">
+                    <section className={`${card} flex flex-col`} aria-label="Tiến độ phiếu">
                       <SourceState loading={rows.loading} error={rows.error} retry={sources.refreshWorkflow}>
                         <FacultyStateChart counts={counts} total={total} termId={termId} />
                       </SourceState>
                     </section>
 
-                    {/* CARD 2: VIỆC CẦN XỬ LÝ (ACTION QUEUE) */}
-                    <section className="space-y-3" aria-label="Việc cần xử lý">
+                    <section className="flex flex-col gap-4 h-full" aria-label="Việc cần xử lý">
                       <ActionQueue
+                        className="flex-1"
                         title={isClosed ? 'Hồ sơ cần theo dõi' : 'Việc cần xử lý ngay'}
                         items={actions}
                         emptyMessage={
@@ -377,6 +464,42 @@ export const OfficerDashboard: React.FC = () => {
                             : 'Không có việc cần xử lý trong kỳ này.'
                         }
                       />
+
+                      {/* Thanh tiến độ chốt tiêu chí toàn Khoa */}
+                      {!legacy && (
+                        <div className="rounded-[12px] border border-[#E8E8EC] bg-white p-4 shadow-sm space-y-2.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="flex items-center gap-1.5 text-xs font-bold text-[#0F172A]">
+                              <ListChecks className="h-4 w-4 text-[#1D6FC2]" />
+                              Tiến độ chốt tiêu chí toàn Khoa
+                            </span>
+                            <span className="text-xs font-extrabold text-[#1D6FC2] tabular-nums">
+                              {facultyCriteriaProgress.finalized.toLocaleString('vi-VN')}/
+                              {facultyCriteriaProgress.total.toLocaleString('vi-VN')} ({facultyCriteriaProgress.rate}%)
+                            </span>
+                          </div>
+
+                          <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#F1F5F9] border border-[#E2E8F0]">
+                            <div
+                              className="h-full rounded-full bg-gradient-to-r from-[#1D6FC2] to-[#38BDF8] transition-all duration-300"
+                              style={{ width: `${Math.min(100, facultyCriteriaProgress.rate)}%` }}
+                            />
+                          </div>
+
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#64748B]">
+                            <span>
+                              <strong className="text-[#0F172A]">{facultyCriteriaProgress.studentsFullyFinalized}</strong>/{total} SV đã chốt đủ tiêu chí
+                            </span>
+                            <Link
+                              to={facultyListHref(termId, 'REVIEWING')}
+                              className="inline-flex items-center gap-1 font-semibold text-[#1D6FC2] hover:underline"
+                            >
+                              Đi tới chấm điểm <ArrowRight className="h-3 w-3" />
+                            </Link>
+                          </div>
+                        </div>
+                      )}
+
                       {(rows.loading || kpi.loading) && (
                         <p role="status" className="text-xs text-[#6B6B6B]">
                           Đang kiểm tra thêm kết quả bị trả và minh chứng…
@@ -388,16 +511,48 @@ export const OfficerDashboard: React.FC = () => {
                         </p>
                       )}
                     </section>
+                  </div>
 
-                    {/* CARD 3: MINH CHỨNG */}
-                    <section className={card} aria-label="Tình hình minh chứng">
+                  {/* HÀNG 2: DONUT MINH CHỨNG 5 NHÓM (TRÁI) + XU HƯỚNG ĐRL NHIỀU HỌC KỲ (PHẢI) */}
+                  <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 items-stretch">
+                    <section className={`${card} flex flex-col`} aria-label="Tình hình minh chứng">
                       <SourceState loading={kpi.loading} error={kpi.error} retry={sources.refreshKpi}>
-                        {kpi.data && <FacultyEvidenceDonut kpi={kpi.data} termId={termId} />}
+                        {kpi.data && (
+                          <FacultyEvidenceDonut
+                            kpi={kpi.data}
+                            queueCounts={queueCounts.data}
+                            termId={termId}
+                          />
+                        )}
                       </SourceState>
                     </section>
 
-                    {/* CARD 4: KẾT QUẢ CÔNG BỐ */}
-                    <section className={card} aria-label="Kết quả công bố">
+                    <section className={`${card} flex flex-col`} aria-label="Xu hướng điểm rèn luyện">
+                      <SourceState loading={trends.loading} error={trends.error} retry={sources.refreshTrends}>
+                        <FacultyTrendsCard terms={trends.data?.terms || []} currentTermId={termId} />
+                      </SourceState>
+                    </section>
+                  </div>
+
+                  {/* HÀNG 3: TIẾN ĐỘ GIỮA CÁC LỚP (8 CỘT) + KẾT QUẢ & PHỔ ĐIỂM KỲ HIỆN TẠI (4 CỘT) */}
+                  <div className={`grid grid-cols-1 gap-5 items-stretch ${!legacy ? 'lg:grid-cols-12' : ''}`}>
+                    {!legacy && (
+                      <section className={`${card} lg:col-span-8 flex flex-col`} aria-label="Tiến độ giữa các lớp">
+                        <SourceState loading={rows.loading} error={rows.error} retry={sources.refreshWorkflow}>
+                          <FacultyClassChart
+                            key={termId}
+                            classes={classes}
+                            termId={termId}
+                            classCriteriaMap={classCriteriaMap}
+                          />
+                        </SourceState>
+                      </section>
+                    )}
+
+                    <section
+                      className={`${card} ${!legacy ? 'lg:col-span-4' : ''} flex flex-col`}
+                      aria-label="Kết quả công bố"
+                    >
                       <SourceState loading={report.loading} error={report.error} retry={sources.refreshReport}>
                         <FacultyResultsCard
                           report={report.data as any}
@@ -407,15 +562,6 @@ export const OfficerDashboard: React.FC = () => {
                       </SourceState>
                     </section>
                   </div>
-
-                  {/* FULL-WIDTH: TIẾN ĐỘ GIỮA CÁC LỚP */}
-                  {!legacy && (
-                    <section className={card} aria-label="Tiến độ giữa các lớp">
-                      <SourceState loading={rows.loading} error={rows.error} retry={sources.refreshWorkflow}>
-                        <FacultyClassChart key={termId} classes={classes} termId={termId} />
-                      </SourceState>
-                    </section>
-                  )}
 
                   {/* BOTTOM CTA: LINK CHUYỂN NHANH TRA CỨU */}
                   <div className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-[#E8E8EC] bg-[#FAFAFA] p-4 text-xs">
@@ -427,15 +573,24 @@ export const OfficerDashboard: React.FC = () => {
                         Chuyển sang chế độ Tra cứu để mở bảng dữ liệu toàn màn hình với bộ lọc nâng cao.
                       </p>
                     </div>
-                    <Link
-                      to={facultyListHref(termId)}
-                      className="inline-flex items-center gap-1.5 rounded-md bg-[#1D6FC2] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#175A9E] transition-colors"
+                    <button
+                      type="button"
+                      onClick={() => handleViewChange('lookup')}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#1D6FC2] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#175A9E] transition-colors cursor-pointer"
                     >
                       <TableProperties className="h-3.5 w-3.5" />
-                      Mở danh sách phiếu sinh viên →
-                    </Link>
+                      Mở bảng tra cứu &amp; Xuất Excel →
+                    </button>
                   </div>
                 </div>
+              )}
+
+              {/* 5B. CHẾ ĐỘ 2: TRA CỨU KẾT QUẢ & XUẤT EXCEL */}
+              {viewMode === 'lookup' && (
+                <FacultyStudentLookup
+                  termId={termId}
+                  classOptions={workflow.data?.filters.classes || []}
+                />
               )}
             </>
           )}

@@ -5,7 +5,7 @@ import { useAuth } from '../../context/AuthContext';
 import { Evidence } from '../../types';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { PageHeader } from '../../components/shared/PageHeader';
-import { Search, RefreshCw, ChevronLeft, ChevronRight, FileCheck, User, ShieldCheck, FileText, Clock, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { Search, RefreshCw, ChevronLeft, ChevronRight, ChevronDown, FileCheck, User, ShieldCheck, FileText, Clock, AlertCircle, CheckCircle2 } from 'lucide-react';
 import type { EvidenceQueueSummary } from '../../lib/facultyAnalytics';
 
 const emptySummary: EvidenceQueueSummary = { NEEDS_HUMAN_REVIEW: 0, NEEDS_SUPPLEMENT: 0, PROCESSING: 0, APPROVED: 0, REJECTED: 0, decided: 0 };
@@ -120,15 +120,9 @@ export const ReviewQueue: React.FC = () => {
 
   const totalPages = Math.ceil(total / 20) || 1;
   const decided = status === 'APPROVED' || status === 'REJECTED';
-  const mainTabs = [
-    { label: 'Chờ Khoa xác minh', status: 'NEEDS_HUMAN_REVIEW', count: summary.NEEDS_HUMAN_REVIEW },
-    { label: 'Chờ bổ sung', status: 'NEEDS_SUPPLEMENT', count: summary.NEEDS_SUPPLEMENT },
-    { label: 'Đang xử lý', status: 'PROCESSING', count: summary.PROCESSING },
-    { label: 'Đã quyết định', status: 'APPROVED', count: summary.decided, decided: true },
-  ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <PageHeader
         title="Hàng đợi minh chứng"
         badge={
@@ -138,134 +132,111 @@ export const ReviewQueue: React.FC = () => {
         }
       />
 
-      {safeReturnTo && <Link to={safeReturnTo} className="inline-flex items-center gap-1 text-sm font-semibold text-[#1D6FC2] hover:underline"><ChevronLeft className="h-4 w-4" /> Quay lại lớp đang xem</Link>}
+      {safeReturnTo && <Link to={safeReturnTo} className="inline-flex items-center gap-1 text-xs font-semibold text-[#1D6FC2] hover:underline"><ChevronLeft className="h-3.5 w-3.5" /> Quay lại lớp đang xem</Link>}
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      {/* 4 KPI Cards kiêm bộ lọc trạng thái chính (bỏ hàng tab trùng lặp) */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3" aria-label="Nhóm trạng thái minh chứng">
         {[
-          { label: 'Chờ xác minh', value: summary.NEEDS_HUMAN_REVIEW, key: 'NEEDS_HUMAN_REVIEW', Icon: ShieldCheck, top: 'border-t-[#1D6FC2]', color: 'text-[#1D6FC2] bg-blue-50' },
-          { label: 'Chờ bổ sung', value: summary.NEEDS_SUPPLEMENT, key: 'NEEDS_SUPPLEMENT', Icon: AlertCircle, top: 'border-t-amber-500', color: 'text-amber-700 bg-amber-50' },
-          { label: 'Đang xử lý AI', value: summary.PROCESSING, key: 'PROCESSING', Icon: Clock, top: 'border-t-indigo-500', color: 'text-indigo-700 bg-indigo-50' },
-          { label: 'Đã quyết định', value: summary.decided, key: 'DECIDED', Icon: CheckCircle2, top: 'border-t-emerald-500', color: 'text-emerald-700 bg-emerald-50' },
-        ].map(({ label, value, key, Icon, top, color }) => (
+          { label: 'Chờ xác minh', value: summary.NEEDS_HUMAN_REVIEW, key: 'NEEDS_HUMAN_REVIEW', Icon: ShieldCheck, top: 'border-t-[#1D6FC2]', color: 'text-[#1D6FC2] bg-blue-50', activeRing: 'ring-2 ring-[#1D6FC2]/25 border-blue-300 bg-blue-50/20' },
+          { label: 'Chờ bổ sung', value: summary.NEEDS_SUPPLEMENT, key: 'NEEDS_SUPPLEMENT', Icon: AlertCircle, top: 'border-t-amber-500', color: 'text-amber-700 bg-amber-50', activeRing: 'ring-2 ring-amber-400/30 border-amber-300 bg-amber-50/20' },
+          { label: 'Đang xử lý AI', value: summary.PROCESSING, key: 'PROCESSING', Icon: Clock, top: 'border-t-indigo-500', color: 'text-indigo-700 bg-indigo-50', activeRing: 'ring-2 ring-indigo-400/30 border-indigo-300 bg-indigo-50/20' },
+          { label: 'Đã quyết định', value: summary.decided, key: 'DECIDED', Icon: CheckCircle2, top: 'border-t-emerald-500', color: 'text-emerald-700 bg-emerald-50', activeRing: 'ring-2 ring-emerald-400/30 border-emerald-300 bg-emerald-50/20' },
+        ].map(({ label, value, key, Icon, top, color, activeRing }) => {
+          const isActive = key === 'DECIDED' ? decided : status === key;
+          return (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={isActive}
+              onClick={() => filter('status', key === 'DECIDED' ? 'APPROVED' : key)}
+              className={`text-left rounded-xl border border-slate-200 border-t-[3px] ${top} bg-white px-4 py-3 flex items-center justify-between shadow-2xs hover:bg-slate-50/80 transition cursor-pointer ${isActive ? activeRing : ''}`}
+            >
+              <div>
+                <span className="text-[11px] font-bold uppercase text-slate-500 block">{label}</span>
+                <strong className="text-2xl font-extrabold text-slate-900 tabular-nums">
+                  {summaryLoading ? '…' : value}
+                </strong>
+              </div>
+              <div className={`h-8 w-8 rounded-lg flex items-center justify-center ${color}`}>
+                <Icon className="h-4 w-4" />
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
+      {decided && (
+        <div className="flex items-center gap-2" aria-label="Kết quả quyết định">
           <button
-            key={key}
             type="button"
-            onClick={() => filter('status', key === 'DECIDED' ? 'APPROVED' : key)}
-            className={`text-left rounded-xl border border-slate-200 border-t-[3px] ${top} bg-white px-4 py-3 flex items-center justify-between shadow-2xs hover:bg-slate-50/80 transition`}
+            onClick={() => filter('status', 'APPROVED')}
+            aria-pressed={status === 'APPROVED'}
+            className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
+              status === 'APPROVED'
+                ? 'bg-emerald-600 text-white shadow-2xs'
+                : 'border border-[#E2E8F0] bg-white text-emerald-700 hover:bg-emerald-50'
+            }`}
           >
-            <div>
-              <span className="text-[11px] font-bold uppercase text-slate-500 block">{label}</span>
-              <strong className="text-2xl font-extrabold text-slate-900 tabular-nums">
-                {summaryLoading ? '…' : value}
-              </strong>
-            </div>
-            <div className={`h-8 w-8 rounded-lg flex items-center justify-center ${color}`}>
-              <Icon className="h-4 w-4" />
-            </div>
+            Hợp lệ ({summaryLoading ? '…' : summary.APPROVED})
           </button>
-        ))}
-      </div>
-
-      <div className="space-y-3">
-        <div className="flex gap-2 overflow-x-auto pb-1" aria-label="Nhóm trạng thái minh chứng">
-          {mainTabs.map(tab => {
-            const active = tab.decided ? decided : status === tab.status;
-            return (
-              <button
-                key={tab.label}
-                type="button"
-                aria-pressed={active}
-                onClick={() => filter('status', tab.status)}
-                className={`shrink-0 inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
-                  active
-                    ? 'bg-[#1D6FC2] text-white shadow-2xs'
-                    : 'border border-[#E2E8F0] bg-white text-[#475569] hover:bg-[#F8FAFC] hover:border-[#CBD5E1]'
-                }`}
-              >
-                <span>{tab.label}</span>
-                <span
-                  className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
-                    active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
-                  }`}
-                >
-                  {summaryLoading ? '…' : tab.count}
-                </span>
-              </button>
-            );
-          })}
+          <button
+            type="button"
+            onClick={() => filter('status', 'REJECTED')}
+            aria-pressed={status === 'REJECTED'}
+            className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
+              status === 'REJECTED'
+                ? 'bg-rose-600 text-white shadow-2xs'
+                : 'border border-[#E2E8F0] bg-white text-rose-700 hover:bg-rose-50'
+            }`}
+          >
+            Từ chối ({summaryLoading ? '…' : summary.REJECTED})
+          </button>
         </div>
-        {decided && (
-          <div className="flex gap-2" aria-label="Kết quả quyết định">
-            <button
-              type="button"
-              onClick={() => filter('status', 'APPROVED')}
-              aria-pressed={status === 'APPROVED'}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
-                status === 'APPROVED'
-                  ? 'bg-emerald-600 text-white shadow-2xs'
-                  : 'border border-[#E2E8F0] bg-white text-emerald-700 hover:bg-emerald-50'
-              }`}
-            >
-              Hợp lệ ({summaryLoading ? '…' : summary.APPROVED})
-            </button>
-            <button
-              type="button"
-              onClick={() => filter('status', 'REJECTED')}
-              aria-pressed={status === 'REJECTED'}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
-                status === 'REJECTED'
-                  ? 'bg-rose-600 text-white shadow-2xs'
-                  : 'border border-[#E2E8F0] bg-white text-rose-700 hover:bg-rose-50'
-              }`}
-            >
-              Từ chối ({summaryLoading ? '…' : summary.REJECTED})
-            </button>
-          </div>
-        )}
-        {summaryError && <p role="status" className="text-xs text-amber-700">{summaryError} <button type="button" onClick={() => void loadSummary()} className="font-semibold underline">Thử lại</button></p>}
-      </div>
+      )}
+      {summaryError && <p role="status" className="text-xs text-amber-700">{summaryError} <button type="button" onClick={() => void loadSummary()} className="font-semibold underline">Thử lại</button></p>}
 
-      {/* Filter bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-white p-3.5 shadow-2xs">
-        <div className="relative flex-1 min-w-[240px]">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#94A3B8]" />
+      {/* Filter bar chuẩn Safari */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-[#E2E8F0] bg-white p-3 shadow-2xs">
+        <div className="relative flex-1 min-w-[220px]">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#94A3B8] pointer-events-none" />
           <input
             aria-label="Tìm minh chứng"
             placeholder="Tìm theo tên hoạt động, MSSV, họ tên sinh viên…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] pl-9 pr-3 py-2 text-xs sm:text-sm text-[#0F172A] placeholder-[#94A3B8] focus:bg-white focus:border-[#1D6FC2] focus:outline-none focus:ring-2 focus:ring-[#1D6FC2]/15 transition-colors"
+            className="h-9 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] pl-8 pr-3 text-xs text-[#0F172A] placeholder-[#94A3B8] focus:bg-white focus:border-[#1D6FC2] focus:outline-none focus:ring-2 focus:ring-[#1D6FC2]/15 transition-colors"
           />
         </div>
 
-        <select
-          aria-label="Trạng thái minh chứng"
-          value={status}
-          onChange={(e) => filter('status', e.target.value)}
-          className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs sm:text-sm font-semibold text-[#0F172A] focus:bg-white focus:border-[#1D6FC2] focus:outline-none transition-colors cursor-pointer"
-        >
-          {[
-            ['NEEDS_HUMAN_REVIEW', 'Chờ Khoa xác minh'],
-            ['NEEDS_SUPPLEMENT', 'Chờ sinh viên bổ sung'],
-            ['PROCESSING', 'Đang được hệ thống xử lý'],
-            ['APPROVED', 'Hợp lệ'],
-            ['REJECTED', 'Từ chối'],
-            ['PLAUSIBLE', 'Có thể chấp nhận'],
-            ['VERIFIED', 'Đã xác minh dữ liệu'],
-            ['INVALID', 'Mâu thuẫn dữ liệu'],
-            ['APPEALING', 'Đang phúc khảo'],
-            ['WITHDRAWN', 'Đã rút'],
-            ['ALL', 'Tất cả trạng thái'],
-          ].map(([key, label]) => (
-            <option key={key} value={key}>
-              {label}
-            </option>
-          ))}
-        </select>
+        <div className="relative">
+          <select
+            aria-label="Trạng thái minh chứng"
+            value={status}
+            onChange={(e) => filter('status', e.target.value)}
+            className="h-9 appearance-none rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] pl-3 pr-8 text-xs font-semibold text-[#0F172A] focus:bg-white focus:border-[#1D6FC2] focus:outline-none transition-colors cursor-pointer"
+          >
+            {[
+              ['NEEDS_HUMAN_REVIEW', 'Chờ Khoa xác minh'],
+              ['NEEDS_SUPPLEMENT', 'Chờ sinh viên bổ sung'],
+              ['PROCESSING', 'Đang xử lý AI'],
+              ['APPROVED', 'Hợp lệ'],
+              ['REJECTED', 'Từ chối'],
+              ['APPEALING', 'Đang phúc khảo'],
+              ['WITHDRAWN', 'Đã rút'],
+              ['ALL', 'Tất cả trạng thái'],
+            ].map(([key, label]) => (
+              <option key={key} value={key}>
+                {label}
+              </option>
+            ))}
+          </select>
+          <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+        </div>
 
         <button
+          type="button"
           onClick={() => { void load(); void loadSummary(); }}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2 text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC] transition-colors shadow-2xs"
+          className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC] transition-colors cursor-pointer"
         >
           <RefreshCw className={`h-3.5 w-3.5 text-[#64748B] ${loading ? 'animate-spin text-[#1D6FC2]' : ''}`} />
           Làm mới
@@ -321,7 +292,12 @@ export const ReviewQueue: React.FC = () => {
                         </div>
                         <div>
                           <p className="font-bold text-[#0F172A]">{e.student?.fullName || '—'}</p>
-                          <p className="text-xs text-[#64748B] font-mono">{e.student?.studentCode}</p>
+                          <p className="text-xs text-[#64748B]">
+                            <span className="font-mono">{e.student?.studentCode}</span>
+                            {(e.student?.class?.name || e.student?.class?.code) && (
+                              <span> · {e.student?.class?.name || e.student?.class?.code}</span>
+                            )}
+                          </p>
                         </div>
                       </div>
                     </td>
@@ -339,9 +315,10 @@ export const ReviewQueue: React.FC = () => {
                           )}`}
                           title="Xác minh minh chứng"
                           aria-label="Xác minh minh chứng"
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#C2DBF2] bg-[#F0F6FC] text-[#1D6FC2] hover:bg-[#E1EDF9] transition"
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#C2DBF2] bg-[#F0F6FC] px-2.5 py-1.5 text-xs font-semibold text-[#1D6FC2] hover:bg-[#E1EDF9] transition"
                         >
-                          <ShieldCheck className="h-4 w-4" />
+                          <ShieldCheck className="h-3.5 w-3.5" />
+                          <span>Xác minh</span>
                         </Link>
                         <Link
                           to={`/officer/students/${e.studentId}/assessment?termId=${termId}&returnTo=${encodeURIComponent('/officer/queue?' + params.toString())}`}

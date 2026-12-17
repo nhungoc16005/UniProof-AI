@@ -8,6 +8,7 @@ import {
   RefreshCw,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   MessageSquare,
   User,
   X,
@@ -16,6 +17,9 @@ import {
   Eye,
   FileText,
   Clock,
+  Search,
+  CheckCircle2,
+  XCircle,
 } from 'lucide-react';
 
 export const AppealsResolution: React.FC = () => {
@@ -37,9 +41,72 @@ export const AppealsResolution: React.FC = () => {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [searchInput, setSearchInput] = useState(q);
+  const [classInput, setClassInput] = useState(classCode);
+  const [statusCounts, setStatusCounts] = useState<{ total: number; pending: number; accepted: number; rejected: number }>({
+    total: 0,
+    pending: 0,
+    accepted: 0,
+    rejected: 0,
+  });
+  const [countsLoading, setCountsLoading] = useState(true);
   const requestId = useRef(0);
+  const countsRequestId = useRef(0);
   const linkedId = params.get('appealId');
   const lastLinked = useRef(linkedId);
+
+  const loadCounts = async () => {
+    const gen = ++countsRequestId.current;
+    setCountsLoading(true);
+    try {
+      const baseParams = { termId, classId: classId || undefined, page: 1, pageSize: 1 };
+      const [p, a, r] = await Promise.all([
+        apiClient.getAppealsPage({ ...baseParams, status: 'PENDING' }),
+        apiClient.getAppealsPage({ ...baseParams, status: 'ACCEPTED' }),
+        apiClient.getAppealsPage({ ...baseParams, status: 'REJECTED' }),
+      ]);
+      if (gen !== countsRequestId.current) return;
+      const pending = p.total || 0;
+      const accepted = a.total || 0;
+      const rejected = r.total || 0;
+      setStatusCounts({ total: pending + accepted + rejected, pending, accepted, rejected });
+    } catch {
+      /* non-blocking summary */
+    } finally {
+      if (gen === countsRequestId.current) setCountsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadCounts();
+    return () => {
+      countsRequestId.current++;
+    };
+  }, [termId, classId]);
+
+  useEffect(() => {
+    setSearchInput(q);
+  }, [q]);
+
+  useEffect(() => {
+    setClassInput(classCode);
+  }, [classCode]);
+
+  useEffect(() => {
+    if (searchInput === q) return;
+    const timer = window.setTimeout(() => setFilter('q', searchInput), 300);
+    return () => window.clearTimeout(timer);
+  }, [searchInput, q]);
+
+  useEffect(() => {
+    if (classInput === classCode) return;
+    const timer = window.setTimeout(() => setFilter('classCode', classInput), 300);
+    return () => window.clearTimeout(timer);
+  }, [classInput, classCode]);
+
+  useEffect(() => {
+    setNextLink('');
+  }, [termId]);
 
   const load = async () => {
     const generation = ++requestId.current;
@@ -87,7 +154,6 @@ export const AppealsResolution: React.FC = () => {
     setOpened(null);
     setReason('');
     setItems([]);
-    setNextLink('');
     void load();
     return () => {
       requestId.current++;
@@ -125,7 +191,7 @@ export const AppealsResolution: React.FC = () => {
         );
       setOpened(null);
       setReason('');
-      await load();
+      await Promise.all([load(), loadCounts()]);
     } catch (err: any) {
       setError(
         err.response?.data?.error?.message || err.response?.data?.message || 'Không lưu được quyết định.',
@@ -138,7 +204,7 @@ export const AppealsResolution: React.FC = () => {
   const totalPages = Math.ceil(total / 20) || 1;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <PageHeader
         title="Giải quyết phúc khảo"
         badge={
@@ -151,82 +217,108 @@ export const AppealsResolution: React.FC = () => {
       {safeReturnTo && (
         <Link
           to={safeReturnTo}
-          className="inline-flex items-center gap-1 text-sm font-semibold text-[#1D6FC2] hover:underline"
+          className="inline-flex items-center gap-1 text-xs font-semibold text-[#1D6FC2] hover:underline"
         >
-          <ChevronLeft className="h-4 w-4" /> Quay lại lớp đang xem
+          <ChevronLeft className="h-3.5 w-3.5" /> Quay lại lớp đang xem
         </Link>
       )}
 
       {nextLink && (
-        <Link className="block rounded-lg bg-emerald-50 p-3 font-semibold text-emerald-800" to={nextLink}>
-          Đã chấp thuận · Mở mục cần chấm lại →
-        </Link>
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-900">
+          <Link className="font-semibold text-emerald-800 hover:underline" to={nextLink}>
+            Đã chấp thuận đơn phúc khảo · Mở phiếu sinh viên để chấm lại mục tương ứng →
+          </Link>
+          <button
+            type="button"
+            onClick={() => setNextLink('')}
+            aria-label="Đóng thông báo"
+            className="text-emerald-700 hover:text-emerald-900 p-1 rounded cursor-pointer"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
       )}
-      <div className="grid grid-cols-3 gap-3">
-        <div className="rounded-xl border border-slate-200 border-t-[3px] border-t-[#1D6FC2] bg-white px-4 py-3 flex items-center justify-between shadow-2xs">
-          <div>
-            <span className="text-[11px] font-bold uppercase text-slate-500 block">Tổng đơn theo lọc</span>
-            <strong className="text-2xl font-extrabold text-slate-900 tabular-nums">{total}</strong>
-          </div>
-          <div className="h-8 w-8 rounded-lg bg-blue-50 text-[#1D6FC2] flex items-center justify-center">
-            <MessageSquare className="h-4 w-4" />
-          </div>
-        </div>
-        <div className="rounded-xl border border-slate-200 border-t-[3px] border-t-amber-500 bg-white px-4 py-3 flex items-center justify-between shadow-2xs">
-          <div>
-            <span className="text-[11px] font-bold uppercase text-slate-500 block">Đang xem trên trang</span>
-            <strong className="text-2xl font-extrabold text-amber-700 tabular-nums">{items.length}</strong>
-          </div>
-          <div className="h-8 w-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
-            <Clock className="h-4 w-4" />
-          </div>
-        </div>
-        <div className="rounded-xl border border-slate-200 border-t-[3px] border-t-emerald-500 bg-white px-4 py-3 flex items-center justify-between shadow-2xs">
-          <div>
-            <span className="text-[11px] font-bold uppercase text-slate-500 block">Trạng thái lọc</span>
-            <strong className="text-sm font-bold text-slate-800 mt-1 block">
-              {status === 'PENDING' ? 'Chờ xử lý' : status === 'ACCEPTED' ? 'Đã chấp thuận' : status === 'REJECTED' ? 'Đã bác' : 'Tất cả'}
-            </strong>
-          </div>
-          <div className="h-8 w-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
-            <Check className="h-4 w-4" />
-          </div>
-        </div>
+
+      {/* 4 KPI Cards bấm lọc nhanh đồng bộ Admin */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        {[
+          { key: '', label: 'Tổng đơn phúc khảo', value: statusCounts.total, Icon: MessageSquare, top: 'border-t-[#1D6FC2]', badge: 'bg-blue-50 text-[#1D6FC2]', ring: 'ring-2 ring-[#1D6FC2]/25 border-blue-300 bg-blue-50/20' },
+          { key: 'PENDING', label: 'Chờ Khoa xử lý', value: statusCounts.pending, Icon: Clock, top: 'border-t-amber-500', badge: 'bg-amber-50 text-amber-600', ring: 'ring-2 ring-amber-400/30 border-amber-300 bg-amber-50/20' },
+          { key: 'ACCEPTED', label: 'Đã chấp thuận', value: statusCounts.accepted, Icon: CheckCircle2, top: 'border-t-emerald-500', badge: 'bg-emerald-50 text-emerald-600', ring: 'ring-2 ring-emerald-400/30 border-emerald-300 bg-emerald-50/20' },
+          { key: 'REJECTED', label: 'Đã bác đơn', value: statusCounts.rejected, Icon: XCircle, top: 'border-t-rose-500', badge: 'bg-rose-50 text-rose-600', ring: 'ring-2 ring-rose-400/30 border-rose-300 bg-rose-50/20' },
+        ].map(({ key, label, value, Icon, top, badge, ring }) => {
+          const isActive = status === key;
+          return (
+            <button
+              key={key || 'ALL'}
+              type="button"
+              onClick={() => setFilter('status', key)}
+              className={`text-left rounded-xl border border-slate-200 border-t-[3px] ${top} bg-white px-4 py-3 flex items-center justify-between shadow-2xs hover:bg-slate-50/80 transition cursor-pointer ${isActive ? ring : ''}`}
+            >
+              <div>
+                <span className="text-[11px] font-bold uppercase text-slate-500 block">{label}</span>
+                <strong className="text-2xl font-extrabold text-slate-900 tabular-nums">
+                  {countsLoading ? '…' : value}
+                </strong>
+              </div>
+              <div className={`h-8 w-8 rounded-lg flex items-center justify-center ${badge}`}>
+                <Icon className="h-4 w-4" />
+              </div>
+            </button>
+          );
+        })}
       </div>
-      {/* Filter bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-white p-3.5 shadow-2xs">
-        <div className="flex items-center gap-2.5">
-          <label className="text-[11px] font-bold uppercase tracking-wider text-[#475569]">Trạng thái:</label>
+
+      {/* Filter bar 1 hàng chuẩn Safari */}
+      <div className="flex flex-wrap items-center gap-2.5 rounded-xl border border-[#E2E8F0] bg-white p-3 shadow-2xs">
+        <div className="relative flex-1 min-w-[200px]">
+          <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+          <input
+            className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50/70 focus:bg-white pl-8 pr-8 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#1D6FC2] focus:outline-none focus:ring-2 focus:ring-[#1D6FC2]/15 transition"
+            aria-label="Tìm sinh viên"
+            placeholder="Tìm theo họ tên hoặc MSSV…"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+          />
+          {searchInput && (
+            <button
+              type="button"
+              onClick={() => setSearchInput('')}
+              aria-label="Xóa tìm kiếm"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+
+        <input
+          className="h-9 w-36 sm:w-44 rounded-lg border border-slate-200 bg-slate-50/70 focus:bg-white px-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#1D6FC2] focus:outline-none transition"
+          aria-label="Mã lớp"
+          placeholder="Lọc theo mã lớp…"
+          value={classInput}
+          onChange={(e) => setClassInput(e.target.value)}
+        />
+
+        <div className="relative">
           <select
             aria-label="Trạng thái phúc khảo"
             value={status}
             onChange={(e) => setFilter('status', e.target.value)}
-            className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 text-xs sm:text-sm font-semibold text-[#0F172A] focus:bg-white focus:border-[#1D6FC2] focus:outline-none transition-colors cursor-pointer"
+            className="h-9 appearance-none rounded-lg border border-slate-200 bg-slate-50/70 focus:bg-white pl-3 pr-8 text-xs font-semibold text-slate-800 focus:border-[#1D6FC2] focus:outline-none transition cursor-pointer"
           >
             <option value="PENDING">Chờ xử lý</option>
             <option value="ACCEPTED">Đã chấp thuận</option>
             <option value="REJECTED">Đã bác</option>
             <option value="">Tất cả trạng thái</option>
           </select>
+          <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
         </div>
 
-        <input
-          className="rounded-lg border p-2 text-sm"
-          aria-label="Tìm sinh viên"
-          placeholder="Tên hoặc MSSV"
-          value={q}
-          onChange={(e) => setFilter('q', e.target.value)}
-        />
-        <input
-          className="rounded-lg border p-2 text-sm"
-          aria-label="Mã lớp"
-          placeholder="Mã lớp"
-          value={classCode}
-          onChange={(e) => setFilter('classCode', e.target.value)}
-        />
         <button
-          onClick={() => void load()}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC] transition-colors shadow-2xs"
+          type="button"
+          onClick={() => { void load(); void loadCounts(); }}
+          className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC] transition-colors cursor-pointer"
         >
           <RefreshCw
             className={`h-3.5 w-3.5 text-[#64748B] ${loading ? 'animate-spin text-[#1D6FC2]' : ''}`}
@@ -281,8 +373,11 @@ export const AppealsResolution: React.FC = () => {
                         </div>
                         <div>
                           <p className="font-bold text-[#0F172A]">{a.student?.fullName || '—'}</p>
-                          <p className="text-xs text-[#64748B] font-mono">
-                            {a.student?.studentCode} · {a.classCode}
+                          <p className="text-xs text-[#64748B]">
+                            <span className="font-mono">{a.student?.studentCode}</span>
+                            {(a.className || a.classCode) && (
+                              <span> · {a.className || a.classCode}</span>
+                            )}
                           </p>
                         </div>
                       </div>
@@ -328,13 +423,14 @@ export const AppealsResolution: React.FC = () => {
                           type="button"
                           title="Xem giải trình & xử lý"
                           aria-label="Xem giải trình"
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#C2DBF2] bg-[#F0F6FC] text-[#1D6FC2] hover:bg-[#E1EDF9] transition"
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#C2DBF2] bg-[#F0F6FC] px-2.5 py-1.5 text-xs font-semibold text-[#1D6FC2] hover:bg-[#E1EDF9] transition cursor-pointer"
                           onClick={() => {
                             setOpened(a);
                             setReason('');
                           }}
                         >
-                          <Eye className="h-4 w-4" />
+                          <Eye className="h-3.5 w-3.5" />
+                          <span>{a.status === 'PENDING' ? 'Xử lý' : 'Chi tiết'}</span>
                         </button>
                         <Link
                           title="Xem phiếu đánh giá sinh viên"

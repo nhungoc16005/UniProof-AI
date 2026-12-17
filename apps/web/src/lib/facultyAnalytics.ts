@@ -56,7 +56,26 @@ export type EvidenceQueueSummary = {
 };
 export type FacultyKpi = {
   totalEvidences: number; approvedEvidences: number; rejectedEvidences: number;
-  pendingEvidences: number; pendingAppeals: number; updatedAt: string;
+  pendingEvidences: number; pendingAppeals: number;
+  finalizedCriteria?: number; totalCriteria?: number;
+  updatedAt: string;
+};
+export type FacultyTrendTerm = {
+  termId: string;
+  termCode: string;
+  termName: string;
+  status: string;
+  totalStudents: number;
+  sentCount: number;
+  excludedStudents: number;
+  publishedCount: number;
+  completionRate: number;
+  avgScore: number | null;
+  pendingAppeals: number;
+  distribution: Record<string, number>;
+};
+export type FacultyTrendsData = {
+  terms: FacultyTrendTerm[];
 };
 export type FacultyReport = {
   term: { id: string }; total: number; totalEvaluated: number; pendingStudents: number;

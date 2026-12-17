@@ -1,5 +1,5 @@
 import React from 'react';
-import { Search, X } from 'lucide-react';
+import { ChevronDown, Search, X } from 'lucide-react';
 
 export interface FilterOption {
   value: string;
@@ -42,33 +42,35 @@ export const FilterBar: React.FC<FilterBarProps> = ({
     <div className="flex flex-wrap items-center gap-2.5 p-3 rounded-[12px] border border-[#E8E8EC] bg-[#FFFFFF]">
       {onSearchChange && (
         <div className="relative flex-1 min-w-[200px]">
-          <Search className="w-4 h-4 text-[#6B6B6B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="w-3.5 h-3.5 text-[#6B6B6B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             aria-label={searchAriaLabel}
             placeholder={searchPlaceholder}
             value={searchQuery || ''}
             onChange={(e) => onSearchChange(e.target.value)}
-            className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm bg-[#FFFFFF] border border-[#E8E8EC] rounded-[6px] text-[#0A0A0A] placeholder-[#9C9C9C] focus:outline-none focus:border-[#1D6FC2] focus:ring-2 focus:ring-[#1D6FC2]/15 transition-all"
+            className="w-full h-9 pl-8 pr-3 text-xs bg-slate-50/70 focus:bg-[#FFFFFF] border border-[#E8E8EC] rounded-lg text-[#0A0A0A] placeholder-[#9C9C9C] focus:outline-none focus:border-[#1D6FC2] focus:ring-2 focus:ring-[#1D6FC2]/15 transition-all"
           />
         </div>
       )}
 
       {selects.map((sel) => (
-        <select
-          key={sel.key}
-          aria-label={sel.ariaLabel || sel.label}
-          value={sel.value}
-          onChange={(e) => sel.onChange(e.target.value)}
-          className="py-2 px-3 text-xs sm:text-sm bg-[#FFFFFF] border border-[#E8E8EC] rounded-[6px] text-[#0A0A0A] focus:outline-none focus:border-[#1D6FC2] focus:ring-2 focus:ring-[#1D6FC2]/15 transition-all cursor-pointer"
-        >
-          <option value="">{sel.label}</option>
-          {sel.options.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
+        <div key={sel.key} className="relative">
+          <select
+            aria-label={sel.ariaLabel || sel.label}
+            value={sel.value}
+            onChange={(e) => sel.onChange(e.target.value)}
+            className="h-9 appearance-none pl-3 pr-8 text-xs font-medium bg-slate-50/70 focus:bg-[#FFFFFF] border border-[#E8E8EC] rounded-lg text-[#0A0A0A] focus:outline-none focus:border-[#1D6FC2] focus:ring-2 focus:ring-[#1D6FC2]/15 transition-all cursor-pointer"
+          >
+            <option value="">{sel.label}</option>
+            {sel.options.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+          <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+        </div>
       ))}
 
       {children}

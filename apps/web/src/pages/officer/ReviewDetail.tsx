@@ -7,7 +7,7 @@ import { AiResultPanel } from '../../components/AiResultPanel';
 import { TwoQuestionsVerification, VerificationBadge } from '../../components/ui/VerificationBadge';
 import { ConfidenceBar } from '../../components/ui/ConfidenceBar';
 import { toast } from '../../components/ui/Toast';
-import { BookOpen, Search, X, CheckCircle, HelpCircle, Sparkles, RefreshCw } from 'lucide-react';
+import { BookOpen, Search, X, CheckCircle, HelpCircle, Sparkles, RefreshCw, ChevronDown } from 'lucide-react';
 
 interface BoundingBox {
   id: string;
@@ -59,6 +59,7 @@ export const ReviewDetail: React.FC = () => {
   const [missingItemInput, setMissingItemInput] = useState('');
   const [deadlineInput, setDeadlineInput] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [confirmSupplementLimit, setConfirmSupplementLimit] = useState<Date | null>(null);
 
   // O04: External Source Verification Drawer
   const [showAddSourceDrawer, setShowAddSourceDrawer] = useState(false);
@@ -195,7 +196,7 @@ export const ReviewDetail: React.FC = () => {
   // OCR API currently returns extracted fields, not document coordinates.
   const boundingBoxes: BoundingBox[] = [];
 
-  const handleDecisionSubmit = async (decision: ReviewDecision) => {
+  const handleDecisionSubmit = async (decision: ReviewDecision, skipSupplementConfirm = false) => {
     if (!canReview) return;
     if (decision === 'SUPPLEMENT_REQUESTED') {
       if (!canRequestSupplement || !missingItemInput.trim()) {
@@ -207,8 +208,14 @@ export const ReviewDetail: React.FC = () => {
         toast.error('Hạn bổ sung phải sau hiện tại và không vượt hạn chấm.');
         return;
       }
-      if (!window.confirm('Yêu cầu bổ sung riêng minh chứng “' + (evidence?.declaredActivityName || 'Chưa đặt tên') +
-        '” đến ' + limit.toLocaleString('vi-VN', {timeZone:'Asia/Ho_Chi_Minh'}) + '? Phiếu vẫn khóa chỉnh sửa.')) return;
+      if (!reasonInput.trim()) {
+        toast.error('Bắt buộc phải nhập lý do khi Yêu cầu bổ sung.');
+        return;
+      }
+      if (!skipSupplementConfirm) {
+        setConfirmSupplementLimit(limit);
+        return;
+      }
     }
     if (!usesVersionedRubric && (decision === 'APPROVED' || decision === 'SCORE_ADJUSTED') && finalScoreInput === undefined) {
       toast.error('Cần có điểm được xác định từ căn cứ đã đối chiếu trước khi duyệt.');
@@ -219,6 +226,7 @@ export const ReviewDetail: React.FC = () => {
       return;
     }
 
+    setConfirmSupplementLimit(null);
     setIsSubmitting(true);
     try {
       await apiClient.reviewEvidence(evidence.id, {
@@ -863,16 +871,19 @@ export const ReviewDetail: React.FC = () => {
                   <label className="block font-semibold text-rose-950 mb-1">
                     Căn cứ từ chối:
                   </label>
-                  <select
-                    value={rejectBasisInput}
-                    onChange={(e) => setRejectBasisInput(e.target.value)}
-                    className="w-full p-2 border border-rose-300 rounded-xl bg-white font-semibold text-rose-900"
-                  >
-                    <option value="REJECT_BASIS_UNVERIFIED">Không tìm thấy thông tin xác minh sau đối chiếu</option>
-                    <option value="REJECT_BASIS_INCONSISTENT">Phát hiện mâu thuẫn họ tên / MSSV / thời gian</option>
-                    <option value="REJECT_BASIS_OUT_OF_TERM">Hoạt động diễn ra ngoài khung thời gian của kỳ</option>
-                    <option value="REJECT_BASIS_DUPLICATE">Minh chứng đã được nộp và tính điểm ở tiêu chí khác</option>
-                  </select>
+                  <div className="relative">
+                    <select
+                      value={rejectBasisInput}
+                      onChange={(e) => setRejectBasisInput(e.target.value)}
+                      className="h-9 w-full appearance-none pl-3 pr-8 border border-rose-300 rounded-xl bg-white font-semibold text-rose-900 focus:outline-none focus:border-rose-500 cursor-pointer"
+                    >
+                      <option value="REJECT_BASIS_UNVERIFIED">Không tìm thấy thông tin xác minh sau đối chiếu</option>
+                      <option value="REJECT_BASIS_INCONSISTENT">Phát hiện mâu thuẫn họ tên / MSSV / thời gian</option>
+                      <option value="REJECT_BASIS_OUT_OF_TERM">Hoạt động diễn ra ngoài khung thời gian của kỳ</option>
+                      <option value="REJECT_BASIS_DUPLICATE">Minh chứng đã được nộp và tính điểm ở tiêu chí khác</option>
+                    </select>
+                    <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-rose-500" />
+                  </div>
                 </div>
 
                 <div>
@@ -928,6 +939,47 @@ export const ReviewDetail: React.FC = () => {
         </div>
 
       </div>
+
+      {/* Modal xác nhận Yêu cầu bổ sung */}
+      {confirmSupplementLimit && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 backdrop-blur-xs p-4">
+          <div role="dialog" aria-modal="true" className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl border border-slate-200 space-y-4">
+            <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-3">
+              <h3 className="text-sm font-bold text-slate-900">Xác nhận yêu cầu bổ sung minh chứng</h3>
+              <button type="button" onClick={() => setConfirmSupplementLimit(null)} className="text-slate-400 hover:text-slate-600 p-1 cursor-pointer">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="space-y-2 text-xs text-slate-600 leading-relaxed">
+              <p>
+                Yêu cầu sinh viên bổ sung riêng minh chứng <strong className="text-slate-900">“{evidence?.declaredActivityName || 'Chưa đặt tên'}”</strong> đến{' '}
+                <strong className="text-amber-800">{confirmSupplementLimit.toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</strong>.
+              </p>
+              <p className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-amber-900">
+                Phiếu tự đánh giá của sinh viên vẫn giữ nguyên trạng thái khóa chỉnh sửa; sinh viên chỉ bổ sung tệp/mô tả cho riêng minh chứng này.
+              </p>
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => setConfirmSupplementLimit(null)}
+                className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => void handleDecisionSubmit('SUPPLEMENT_REQUESTED', true)}
+                className="rounded-lg bg-amber-600 hover:bg-amber-700 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50 cursor-pointer"
+              >
+                {isSubmitting ? 'Đang gửi…' : 'Xác nhận gửi yêu cầu'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Floating Bottom Quick Bar */}
       <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 bg-white border border-slate-300 text-slate-900 px-5 py-2.5 rounded-full shadow-xl flex items-center gap-3 text-xs">

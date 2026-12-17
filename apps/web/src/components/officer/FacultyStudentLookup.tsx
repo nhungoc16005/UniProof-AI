@@ -30,7 +30,7 @@ type SortDirection = 'asc' | 'desc';
 
 export const FacultyStudentLookup: React.FC<{
   termId: string;
-  classOptions: { id: string; code: string }[];
+  classOptions: { id: string; code: string; name?: string }[];
 }> = ({ termId, classOptions }) => {
   const [params, setParams] = useSearchParams();
 
@@ -149,8 +149,8 @@ export const FacultyStudentLookup: React.FC<{
         const scoreB = b.officialScore ?? -1;
         comparison = scoreA - scoreB;
       } else if (sortField === 'class') {
-        const classA = a.class?.code || '';
-        const classB = b.class?.code || '';
+        const classA = a.class?.name || a.class?.code || '';
+        const classB = b.class?.name || b.class?.code || '';
         comparison = classA.localeCompare(classB, 'vi');
       }
       return sortDirection === 'asc' ? comparison : -comparison;
@@ -178,7 +178,7 @@ export const FacultyStudentLookup: React.FC<{
                 key: 'classId',
                 label: 'Tất cả lớp',
                 value: classId,
-                options: classOptions.map((c) => ({ value: c.id, label: c.code })),
+                options: classOptions.map((c) => ({ value: c.id, label: c.name || c.code })),
                 onChange: (val: string) => setFilter('classId', val),
                 ariaLabel: 'Lọc theo lớp',
               },
@@ -280,7 +280,7 @@ export const FacultyStudentLookup: React.FC<{
                           <td className="py-2 px-3.5">
                             <Link
                               className="font-semibold text-[#1D6FC2] hover:underline block truncate max-w-[200px]"
-                              to={`/officer/students/${r.studentId}/assessment?termId=${termId}`}
+                              to={`/officer/students/${r.studentId}/assessment?termId=${termId}&returnTo=${encodeURIComponent('/officer?' + params.toString())}`}
                               title={`Xem phiếu đánh giá của ${r.student?.fullName}`}
                             >
                               {r.student?.fullName || 'Sinh viên'}
@@ -290,7 +290,7 @@ export const FacultyStudentLookup: React.FC<{
                             </span>
                           </td>
                           <td className="py-2 px-3.5 text-[#0A0A0A] font-medium">
-                            {r.class?.code || '—'}
+                            {r.class?.name || r.class?.code || '—'}
                           </td>
                           <td className="py-2 px-3.5">
                             <span className="inline-block rounded-full border border-[#E8E8EC] bg-[#FAFAFA] px-2 py-0.5 text-[11px] font-medium text-[#0A0A0A]">

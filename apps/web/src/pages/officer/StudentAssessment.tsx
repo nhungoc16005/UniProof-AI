@@ -319,41 +319,50 @@ export const CriterionCard: React.FC<CardProps> = ({ studentId, termId, criterio
               <label key={key} className="block text-xs font-semibold text-slate-700">
                 <span className="mb-1 block">{fieldLabels[key] || key}</span>
                 {booleanFields.has(key) ? (
-                  <select
-                    value={verifiedDraft[key] ?? ''}
-                    disabled={readOnly}
-                    onChange={(event) => setVerifiedDraft((current) => ({ ...current, [key]: event.target.value }))}
-                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-900 disabled:bg-slate-50 focus:border-[#1D6FC2] focus:ring-1 focus:ring-[#1D6FC2] focus:outline-none transition-colors"
-                  >
-                    <option value="">Chưa xác minh</option>
-                    <option value="true">Có</option>
-                    <option value="false">Không</option>
-                  </select>
+                  <div className="relative">
+                    <select
+                      value={verifiedDraft[key] ?? ''}
+                      disabled={readOnly}
+                      onChange={(event) => setVerifiedDraft((current) => ({ ...current, [key]: event.target.value }))}
+                      className="h-9 w-full appearance-none rounded-lg border border-slate-200 bg-white pl-3 pr-8 text-xs font-medium text-slate-900 disabled:bg-slate-50 focus:border-[#1D6FC2] focus:ring-1 focus:ring-[#1D6FC2] focus:outline-none transition-colors cursor-pointer"
+                    >
+                      <option value="">Chưa xác minh</option>
+                      <option value="true">Có</option>
+                      <option value="false">Không</option>
+                    </select>
+                    <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+                  </div>
                 ) : key === 'academicTier' ? (
-                  <select
-                    value={verifiedDraft[key] ?? ''}
-                    disabled={readOnly}
-                    onChange={(event) => setVerifiedDraft((current) => ({ ...current, [key]: event.target.value }))}
-                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-900 disabled:bg-slate-50 focus:border-[#1D6FC2] focus:ring-1 focus:ring-[#1D6FC2] focus:outline-none transition-colors"
-                  >
-                    <option value="">Chưa xác minh</option>
-                    <option value="BELOW_AVERAGE">Yếu trở xuống</option>
-                    <option value="AVERAGE">Trung bình</option>
-                    <option value="ABOVE_AVERAGE">Khá</option>
-                    <option value="GOOD">Giỏi</option>
-                    <option value="EXCELLENT">Xuất sắc</option>
-                  </select>
+                  <div className="relative">
+                    <select
+                      value={verifiedDraft[key] ?? ''}
+                      disabled={readOnly}
+                      onChange={(event) => setVerifiedDraft((current) => ({ ...current, [key]: event.target.value }))}
+                      className="h-9 w-full appearance-none rounded-lg border border-slate-200 bg-white pl-3 pr-8 text-xs font-medium text-slate-900 disabled:bg-slate-50 focus:border-[#1D6FC2] focus:ring-1 focus:ring-[#1D6FC2] focus:outline-none transition-colors cursor-pointer"
+                    >
+                      <option value="">Chưa xác minh</option>
+                      <option value="BELOW_AVERAGE">Yếu trở xuống</option>
+                      <option value="AVERAGE">Trung bình</option>
+                      <option value="ABOVE_AVERAGE">Khá</option>
+                      <option value="GOOD">Giỏi</option>
+                      <option value="EXCELLENT">Xuất sắc</option>
+                    </select>
+                    <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+                  </div>
                 ) : key === 'awardTier' ? (
-                  <select
-                    value={verifiedDraft[key] ?? ''}
-                    disabled={readOnly}
-                    onChange={(event) => setVerifiedDraft((current) => ({ ...current, [key]: event.target.value }))}
-                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-900 disabled:bg-slate-50 focus:border-[#1D6FC2] focus:ring-1 focus:ring-[#1D6FC2] focus:outline-none transition-colors"
-                  >
-                    <option value="">Chưa xác minh</option>
-                    <option value="PARTICIPATED">Có tham gia, chưa đạt giải</option>
-                    <option value="CONSOLATION_OR_HIGHER">Từ giải khuyến khích trở lên</option>
-                  </select>
+                  <div className="relative">
+                    <select
+                      value={verifiedDraft[key] ?? ''}
+                      disabled={readOnly}
+                      onChange={(event) => setVerifiedDraft((current) => ({ ...current, [key]: event.target.value }))}
+                      className="h-9 w-full appearance-none rounded-lg border border-slate-200 bg-white pl-3 pr-8 text-xs font-medium text-slate-900 disabled:bg-slate-50 focus:border-[#1D6FC2] focus:ring-1 focus:ring-[#1D6FC2] focus:outline-none transition-colors cursor-pointer"
+                    >
+                      <option value="">Chưa xác minh</option>
+                      <option value="PARTICIPATED">Có tham gia, chưa đạt giải</option>
+                      <option value="CONSOLATION_OR_HIGHER">Từ giải khuyến khích trở lên</option>
+                    </select>
+                    <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+                  </div>
                 ) : (
                   <input
                     type={isNumberField(key) ? 'number' : 'text'}
@@ -658,6 +667,7 @@ export const StudentAssessment: React.FC = () => {
   const [loadingPreviewFinalize, setLoadingPreviewFinalize] = useState(false);
   const [isFinalizing, setIsFinalizing] = useState(false);
   const [finalizeError, setFinalizeError] = useState('');
+  const [showReturnModal, setShowReturnModal] = useState(false);
 
   const context = termId + ':' + studentId;
   const current = React.useRef(context);
@@ -783,7 +793,7 @@ export const StudentAssessment: React.FC = () => {
   const evidence = criteria.flatMap((c) => (c.assessment?.evidences || []).map((e) => ({ ...e, criterion: c })));
 
   const requestedReturn = params.get('returnTo') || '';
-  const safeStaffReturn = ['/officer/students?', '/officer/queue?', '/officer/appeals?'].some((path) =>
+  const safeStaffReturn = ['/officer?', '/officer/evaluations?', '/officer/students?', '/officer/queue?', '/officer/appeals?'].some((path) =>
     requestedReturn.startsWith(path)
   );
   const returnUrl = isAdmin
@@ -968,47 +978,42 @@ export const StudentAssessment: React.FC = () => {
 
       {/* Action Bar for Officer */}
       {!isReadOnly && (
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 rounded-xl border border-slate-200 bg-white p-3.5 shadow-xs">
-          <div className="relative min-w-0 flex-1">
-            <input
-              aria-label="Lý do trả phiếu"
-              placeholder="Nhập lý do cần sinh viên sửa / bổ sung minh chứng..."
-              value={returnReason}
-              onChange={(e) => setReturnReason(e.target.value)}
-              className="w-full rounded-lg border border-slate-200 bg-slate-50/50 px-3.5 py-2 text-xs text-slate-900 placeholder-slate-400 focus:bg-white focus:border-[#1D6FC2] focus:ring-1 focus:ring-[#1D6FC2] focus:outline-none transition-colors"
-            />
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-xs">
+          <div className="text-xs text-slate-500">
+            Hoàn tất thẩm định các tiêu chí rồi <strong className="text-slate-700">Chốt phiếu</strong> và <strong className="text-slate-700">Gửi CTSV</strong>. Nếu phiếu thiếu thông tin, bấm <strong className="text-amber-800">Trả sinh viên</strong>.
           </div>
-          <div className="flex items-center gap-2 shrink-0">
-            {canFinalizeSheet && <button
-              disabled={busy}
-              onClick={handleOpenFinalizeModal}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-40 disabled:pointer-events-none transition-colors"
-            >
-              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-              <span>Chốt phiếu sinh viên</span>
-            </button>}
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {canFinalizeSheet && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={handleOpenFinalizeModal}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                <span>Chốt phiếu sinh viên</span>
+              </button>
+            )}
             <button
-              disabled={busy || !returnReason.trim() || !!payload?.permissions?.reviewWindow?.reopened}
+              type="button"
+              disabled={busy || !!payload?.permissions?.reviewWindow?.reopened}
               onClick={() => {
-                const deadline = payload?.permissions?.reviewWindow?.deadline;
-                if (window.confirm('Trả toàn bộ phiếu và hủy kết quả chốt đang làm? Sinh viên phải nộp lại' +
-                  (deadline ? ' trước ' + new Date(deadline).toLocaleString('vi-VN', {timeZone:'Asia/Ho_Chi_Minh'}) : '') +
-                  '. Nếu chỉ thiếu tệp, hãy yêu cầu bổ sung tại minh chứng.')) {
-                  void act(() => apiClient.returnSelfAssessment(studentId, termId, returnReason.trim()));
-                }
+                setReturnReason('');
+                setShowReturnModal(true);
               }}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100 disabled:opacity-40 disabled:pointer-events-none transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100 disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
             >
               <CornerUpLeft className="h-3.5 w-3.5" />
               <span>Trả sinh viên</span>
             </button>
             <button
+              type="button"
               disabled={busy || !payload?.permissions?.canSend}
               onClick={() => {
                 setCtsvFeedback('');
                 setShowSendModal(true);
               }}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#1D6FC2] px-4 py-2 text-xs font-semibold text-white hover:bg-[#175A9E] disabled:opacity-40 disabled:pointer-events-none transition-colors shadow-xs"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#1D6FC2] px-4 py-2 text-xs font-semibold text-white hover:bg-[#175A9E] disabled:opacity-40 disabled:pointer-events-none transition-colors shadow-xs cursor-pointer"
             >
               <Send className="h-3.5 w-3.5" />
               <span>Gửi CTSV</span>
@@ -1586,6 +1591,68 @@ export const StudentAssessment: React.FC = () => {
                 className="px-4 py-2 rounded-lg bg-[#1D6FC2] hover:bg-[#175A9E] font-bold text-white transition disabled:opacity-40"
               >
                 Xác nhận gửi
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {showReturnModal && !isReadOnly && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-xs p-4">
+          <div role="dialog" aria-modal="true" aria-labelledby="return-sheet-title" className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl border border-slate-200 space-y-4">
+            <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-3">
+              <div>
+                <h3 id="return-sheet-title" className="font-heading font-bold text-base text-slate-900">
+                  Trả phiếu đánh giá cho sinh viên
+                </h3>
+                <p className="mt-1 text-xs text-slate-600">
+                  Trả toàn bộ phiếu sẽ hủy các điểm chốt đang làm.
+                  {payload?.permissions?.reviewWindow?.deadline && (
+                    <> Sinh viên phải nộp lại trước <strong>{new Date(payload.permissions.reviewWindow.deadline).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</strong>.</>
+                  )}
+                </p>
+              </div>
+              <button type="button" disabled={busy} onClick={() => setShowReturnModal(false)} className="text-slate-400 hover:text-slate-600 p-1 cursor-pointer" aria-label="Đóng">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900">
+              Lưu ý: Nếu sinh viên chỉ thiếu 1 tệp ảnh/chứng nhận, bạn có thể yêu cầu bổ sung trực tiếp tại minh chứng thay vì trả cả phiếu.
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                Lý do yêu cầu sinh viên sửa <span className="text-rose-600">*</span>
+              </label>
+              <textarea
+                autoFocus
+                rows={3}
+                aria-label="Lý do trả phiếu"
+                value={returnReason}
+                onChange={(e) => setReturnReason(e.target.value)}
+                placeholder="Ghi rõ mục cần sinh viên điều chỉnh hoặc bổ sung..."
+                className="w-full rounded-lg border border-slate-200 bg-slate-50/50 px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:bg-white focus:border-amber-500 focus:ring-1 focus:ring-amber-500 focus:outline-none"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 text-xs">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setShowReturnModal(false)}
+                className="px-3.5 py-2 rounded-lg border border-slate-200 font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
+              >
+                Hủy bỏ
+              </button>
+              <button
+                type="button"
+                disabled={busy || !returnReason.trim()}
+                onClick={() => {
+                  const reason = returnReason.trim();
+                  if (!reason) return;
+                  setShowReturnModal(false);
+                  void act(() => apiClient.returnSelfAssessment(studentId, termId, reason));
+                }}
+                className="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 font-bold text-white transition disabled:opacity-40 cursor-pointer"
+              >
+                Xác nhận trả phiếu
               </button>
             </div>
           </div>

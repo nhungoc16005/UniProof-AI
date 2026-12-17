@@ -9,6 +9,7 @@ import {
   CalendarDays,
   Plus,
   ChevronLeft,
+  ChevronDown,
   Download,
   Eye,
   Activity as ActivityIcon,
@@ -251,35 +252,41 @@ function Workspace({ term, admin }: { term: Term; admin: boolean }) {
           <div className="flex flex-wrap items-center gap-2.5 rounded-xl border border-slate-200 bg-white p-3 shadow-2xs">
             <input
               aria-label="Tìm hoạt động"
-              className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs sm:text-sm min-w-[200px] flex-1 focus:bg-white focus:outline-none focus:border-[#1D6FC2]"
+              className="h-9 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs min-w-[200px] flex-1 focus:bg-white focus:outline-none focus:border-[#1D6FC2]"
               placeholder="Tìm tên hoạt động hoặc đơn vị tổ chức..."
               value={filters.search}
               onChange={(e) => filter('search', e.target.value)}
             />
             {admin && filters.scope !== 'SCHOOL' && (
-              <select
-                className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs sm:text-sm font-medium max-w-52 focus:bg-white focus:outline-none focus:border-[#1D6FC2]"
-                aria-label="Khoa quản lý"
-                value={filters.facultyId}
-                onChange={(e) => filter('facultyId', e.target.value)}
-              >
-                <option value="">Tất cả Khoa</option>
-                {data?.faculties?.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {f.name}
-                  </option>
-                ))}
-              </select>
+              <div className="relative">
+                <select
+                  className="h-9 appearance-none rounded-lg border border-slate-200 bg-slate-50 pl-3 pr-8 text-xs font-medium max-w-52 truncate focus:bg-white focus:outline-none focus:border-[#1D6FC2] cursor-pointer"
+                  aria-label="Khoa quản lý"
+                  value={filters.facultyId}
+                  onChange={(e) => filter('facultyId', e.target.value)}
+                >
+                  <option value="">Tất cả Khoa</option>
+                  {data?.faculties?.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.name}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+              </div>
             )}
-            <select
-              aria-label="Mục đánh giá"
-              className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs sm:text-sm font-medium max-w-56 focus:bg-white focus:outline-none focus:border-[#1D6FC2]"
-              value={filters.criterionId}
-              onChange={(e) => filter('criterionId', e.target.value)}
-            >
-              <option value="">Mọi mục</option>
-              {options()}
-            </select>
+            <div className="relative">
+              <select
+                aria-label="Mục đánh giá"
+                className="h-9 appearance-none rounded-lg border border-slate-200 bg-slate-50 pl-3 pr-8 text-xs font-medium max-w-56 truncate focus:bg-white focus:outline-none focus:border-[#1D6FC2] cursor-pointer"
+                value={filters.criterionId}
+                onChange={(e) => filter('criterionId', e.target.value)}
+              >
+                <option value="">Mọi mục</option>
+                {options()}
+              </select>
+              <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+            </div>
           </div>
           {!data && !error && <p className="text-xs text-slate-500">Đang tải hoạt động…</p>}
           {data && !criteria.length && <p className="text-xs text-amber-700">Kỳ chưa có mục hỗ trợ tính điểm từ hoạt động.</p>}
@@ -659,10 +666,13 @@ function Workspace({ term, admin }: { term: Term; admin: boolean }) {
             {!form ? (
               <label className="block space-y-1 text-xs font-semibold text-slate-700">
                 <span>Mục đánh giá *</span>
-                <select className={input + ' w-full font-normal'} required name="criterionId">
-                  <option value="">Chọn mục rèn luyện</option>
-                  {options()}
-                </select>
+                <div className="relative">
+                  <select className="h-9 w-full appearance-none rounded-lg border border-slate-300 bg-white pl-3 pr-8 text-xs font-normal text-slate-900 focus:border-[#1D6FC2] focus:outline-none cursor-pointer" required name="criterionId">
+                    <option value="">Chọn mục rèn luyện</option>
+                    {options()}
+                  </select>
+                  <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+                </div>
               </label>
             ) : (
               <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
