@@ -3,7 +3,8 @@ import { createHash } from 'crypto';
 import { AiProcessingJobStatus, EvidenceStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../common/prisma/prisma.service';
 import { EvidenceService } from './evidence.service';
-import { getAiMode } from './ai-mode';
+import { getAiMode, isAiAssistActive } from './ai-mode';
+import { AiMockAdapter } from './ai-mock.adapter';
 
 type PipelineSuggestion = { criterionId: string; suggestedScore?: number | null; reasoning: string; confidenceScore?: number | null };
 type PipelineErrorCode = 'TIMEOUT' | 'HTTP_5XX' | 'CONTRACT_MISMATCH' | 'NETWORK_ERROR' | 'UNKNOWN';
@@ -36,7 +37,11 @@ export class EvidenceProcessingWorker implements OnModuleInit, OnModuleDestroy {
   private timer?: NodeJS.Timeout;
   private running = false;
 
-  constructor(private readonly prisma: PrismaService, private readonly evidenceService: EvidenceService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly evidenceService: EvidenceService,
+    private readonly mockAdapter: AiMockAdapter = new AiMockAdapter(),
+  ) {}
 
   onModuleInit() {
     this.timer = setInterval(() => void this.processNext(), 3000);
@@ -121,11 +126,12 @@ export class EvidenceProcessingWorker implements OnModuleInit, OnModuleDestroy {
     });
     const pipelineStep = run.steps[0];
     const pipelineUrl = process.env.AI_PIPELINE_URL;
-    if (!pipelineUrl) {
+    const isMockMode = getAiMode() === 'MOCK';
+    if (!pipelineUrl && !isMockMode) {
       await this.prisma.$transaction(async (tx) => {
         if (!(await this.acceptResult(tx, job, run, pipelineStep.id))) return;
         await tx.aiProcessingJob.update({ where: { id: jobId }, data: { status: AiProcessingJobStatus.UNAVAILABLE, error: 'AI_PIPELINE_URL chưa được cấu hình.', completedAt: new Date() } });
-        if (getAiMode() === 'ASSIST') await tx.evidence.update({ where: { id: job.evidenceId }, data: { status: EvidenceStatus.NEEDS_HUMAN_REVIEW } });
+        if (isAiAssistActive()) await tx.evidence.update({ where: { id: job.evidenceId }, data: { status: EvidenceStatus.NEEDS_HUMAN_REVIEW } });
         await tx.aiPipelineRun.update({ where: { id: run.id }, data: { status: 'UNAVAILABLE', error: 'AI_PIPELINE_URL chưa được cấu hình.', completedAt: new Date() } });
         await tx.aiPipelineStep.update({ where: { id: pipelineStep.id }, data: { status: 'UNAVAILABLE', error: 'AI_PIPELINE_URL chưa được cấu hình.', completedAt: new Date() } });
       });
@@ -135,11 +141,17 @@ export class EvidenceProcessingWorker implements OnModuleInit, OnModuleDestroy {
     const stepStartedAt = Date.now();
     try {
       const rubricCriterion = job.evidence.criterionAssessment?.criterion;
-      const files = await Promise.all(job.evidence.files.map(async (file) => ({
-        url: await this.evidenceService.getFileUrl(file.fileUrl),
-        fileName: file.fileName,
-        fileType: file.fileType,
-      })));
+      const files = isMockMode
+        ? job.evidence.files.map((file) => ({
+            url: file.fileUrl,
+            fileName: file.fileName,
+            fileType: file.fileType,
+          }))
+        : await Promise.all(job.evidence.files.map(async (file) => ({
+            url: await this.evidenceService.getFileUrl(file.fileUrl),
+            fileName: file.fileName,
+            fileType: file.fileType,
+          })));
 
       // SR-12: Query indexed sha256/pHash columns on EvidenceFile instead of loading 1000 full JSON blobs from AiPipelineRun
       const existingFileHashes = this.prisma.evidenceFile?.findMany
@@ -160,17 +172,6 @@ export class EvidenceProcessingWorker implements OnModuleInit, OnModuleDestroy {
         .filter((f): f is { sha256: string; pHash: string | null } => Boolean(f.sha256))
         .map((f) => ({ sha256: f.sha256, pHash: f.pHash ?? '' }));
 
-      const rawTimeoutMs = Number(process.env.AI_PIPELINE_TIMEOUT_MS || 60000);
-      const effectiveTimeoutMs = Number.isFinite(rawTimeoutMs) && rawTimeoutMs > 0 ? rawTimeoutMs : 60000;
-      const controller = new AbortController();
-      let timeout: NodeJS.Timeout | undefined;
-      const timeoutPromise = new Promise<never>((_, reject) => {
-        timeout = setTimeout(() => {
-          controller.abort();
-          reject(new Error(`AI pipeline quá thời gian chờ (${effectiveTimeoutMs}ms).`));
-        }, effectiveTimeoutMs);
-        timeout.unref?.();
-      });
       let output: {
         suggestions?: PipelineSuggestion[];
         analysis?: {
@@ -235,36 +236,62 @@ export class EvidenceProcessingWorker implements OnModuleInit, OnModuleDestroy {
           breakdown?: Record<string, unknown>;
         };
       };
-      try {
-        const response = await Promise.race([
-          fetch(`${pipelineUrl.replace(/\/$/, '')}/evidence/process`, {
-            method: 'POST', signal: controller.signal,
-            headers: { 'Content-Type': 'application/json', ...(process.env.AI_PIPELINE_TOKEN ? { Authorization: `Bearer ${process.env.AI_PIPELINE_TOKEN}` } : {}) },
-            body: JSON.stringify({
-              evidenceId: job.evidenceId,
-              termId: job.evidence.termId,
-              activityName: job.evidence.declaredActivityName,
-              description: job.evidence.description,
-              declaredRole: job.evidence.declaredRole,
-              evidenceType: job.evidence.evidenceType,
-              participationDate: job.evidence.participationDate,
-              termStartDate: job.evidence.term.startDate,
-              termEndDate: job.evidence.term.endDate,
-              declaredStudent: job.evidence.student,
-              criterion: rubricCriterion ? { id: rubricCriterion.id, code: rubricCriterion.code, name: rubricCriterion.name, maxScore: rubricCriterion.maxScore, scoringConfig: rubricCriterion.scoringConfig } : null,
-              files,
-              previousHashes,
-              enableWebSearch: true,
+
+      if (isMockMode) {
+        output = (await this.mockAdapter.processEvidence({
+          evidenceId: job.evidenceId,
+          activityName: job.evidence.declaredActivityName,
+          evidenceType: job.evidence.evidenceType,
+          declaredStudent: job.evidence.student,
+          criterion: rubricCriterion
+            ? { id: rubricCriterion.id, code: rubricCriterion.code, name: rubricCriterion.name, maxScore: rubricCriterion.maxScore }
+            : null,
+          files,
+          previousHashes,
+        })) as typeof output;
+      } else {
+        const rawTimeoutMs = Number(process.env.AI_PIPELINE_TIMEOUT_MS || 60000);
+        const effectiveTimeoutMs = Number.isFinite(rawTimeoutMs) && rawTimeoutMs > 0 ? rawTimeoutMs : 60000;
+        const controller = new AbortController();
+        let timeout: NodeJS.Timeout | undefined;
+        const timeoutPromise = new Promise<never>((_, reject) => {
+          timeout = setTimeout(() => {
+            controller.abort();
+            reject(new Error(`AI pipeline quá thời gian chờ (${effectiveTimeoutMs}ms).`));
+          }, effectiveTimeoutMs);
+          timeout.unref?.();
+        });
+        try {
+          const response = await Promise.race([
+            fetch(`${pipelineUrl!.replace(/\/$/, '')}/evidence/process`, {
+              method: 'POST', signal: controller.signal,
+              headers: { 'Content-Type': 'application/json', ...(process.env.AI_PIPELINE_TOKEN ? { Authorization: `Bearer ${process.env.AI_PIPELINE_TOKEN}` } : {}) },
+              body: JSON.stringify({
+                evidenceId: job.evidenceId,
+                termId: job.evidence.termId,
+                activityName: job.evidence.declaredActivityName,
+                description: job.evidence.description,
+                declaredRole: job.evidence.declaredRole,
+                evidenceType: job.evidence.evidenceType,
+                participationDate: job.evidence.participationDate,
+                termStartDate: job.evidence.term.startDate,
+                termEndDate: job.evidence.term.endDate,
+                declaredStudent: job.evidence.student,
+                criterion: rubricCriterion ? { id: rubricCriterion.id, code: rubricCriterion.code, name: rubricCriterion.name, maxScore: rubricCriterion.maxScore, scoringConfig: rubricCriterion.scoringConfig } : null,
+                files,
+                previousHashes,
+                enableWebSearch: true,
+              }),
             }),
-          }),
-          timeoutPromise,
-        ]);
-        if (!response.ok) {
-          throw new Error(`AI pipeline trả HTTP ${response.status}.`);
+            timeoutPromise,
+          ]);
+          if (!response.ok) {
+            throw new Error(`AI pipeline trả HTTP ${response.status}.`);
+          }
+          output = await Promise.race([response.json(), timeoutPromise]) as typeof output;
+        } finally {
+          if (timeout) clearTimeout(timeout);
         }
-        output = await Promise.race([response.json(), timeoutPromise]) as typeof output;
-      } finally {
-        if (timeout) clearTimeout(timeout);
       }
       if (!Array.isArray(output.suggestions)) throw new Error('AI pipeline response thiếu danh sách suggestions');
       if (output.analysis?.schemaVersion !== '1.0') throw new Error('AI pipeline trả thiếu hoặc không hỗ trợ schemaVersion; chuyển hồ sơ sang cán bộ kiểm tra.');
@@ -565,7 +592,7 @@ export class EvidenceProcessingWorker implements OnModuleInit, OnModuleDestroy {
           status: retry ? AiProcessingJobStatus.QUEUED : AiProcessingJobStatus.FAILED,
           error: message, completedAt: retry ? null : new Date(),
         } });
-        if (!retry && getAiMode() === 'ASSIST') await tx.evidence.update({ where: { id: job.evidenceId }, data: { status: EvidenceStatus.NEEDS_HUMAN_REVIEW } });
+        if (!retry && isAiAssistActive()) await tx.evidence.update({ where: { id: job.evidenceId }, data: { status: EvidenceStatus.NEEDS_HUMAN_REVIEW } });
         await tx.aiPipelineRun.update({ where: { id: run.id }, data: { status: retry ? 'RETRYING' : 'FAILED', error: message, completedAt: new Date() } });
         await tx.aiPipelineStep.update({
           where: { id: pipelineStep.id },

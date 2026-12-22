@@ -1,5 +1,19 @@
 # Nhật ký công việc
 
+## 2026-12-23 — Giai đoạn 3: Xây dựng lớp Mock AI (`AI_MODE=MOCK`) trong Backend
+
+- **Phạm vi:**
+  - **Backend AI & Evidence:** [ai-mode.ts](../apps/backend/src/evidence/ai-mode.ts), [ai-mock.adapter.ts](../apps/backend/src/evidence/ai-mock.adapter.ts) (mới), [evidence-processing.worker.ts](../apps/backend/src/evidence/evidence-processing.worker.ts), [evidence.service.ts](../apps/backend/src/evidence/evidence.service.ts), [assessments.service.ts](../apps/backend/src/assessments/assessments.service.ts), [workflow.service.ts](../apps/backend/src/evaluation-workflow/workflow.service.ts), [audit-log.service.ts](../apps/backend/src/audit-log/audit-log.service.ts).
+  - **Tests:** [ai-mock-adapter.test.cjs](../apps/backend/test/ai-mock-adapter.test.cjs) (mới).
+- **Thay đổi thực tế:**
+  1. Mở rộng `AI_MODE` hỗ trợ `OFF | SHADOW | ASSIST | MOCK` cùng helper `isAiAssistActive` để toàn bộ vòng đời xử lý hồ sơ (`PROCESSING`, `NEEDS_HUMAN_REVIEW`, hiển thị kết quả trên FE) ở `MOCK` hoạt động y hệt `ASSIST` mà không cần sửa Frontend.
+  2. Tạo `AiMockAdapter` tách biệt, trả dữ liệu chuẩn contract `schemaVersion: '1.0'` theo từ khóa tên file (`mock_green`, `mock_yellow`, `mock_red`, `mock_dup`, `mock_slow`, `mock_timeout`, `mock_error`) hoặc biến môi trường `AI_MOCK_DEFAULT_SCENARIO` (mặc định `GREEN`).
+  3. Tích hợp `AiMockAdapter` vào `EvidenceProcessingWorker` (chạy đầy đủ luồng tạo `AiPipelineRun`, `AiPipelineStep`, `OcrResult`, `VerificationResult`, `AnomalyFlag`, `AiSuggestion`, cập nhật `EvidenceFile.sha256`/`pHash` và phân loại lỗi `TIMEOUT`/`HTTP_5XX`) cũng như các endpoint proxy `testAi`, `inspectAi`, `compareOcrAi`, `getAiHealth` (`mode: 'MOCK'`) và `AuditLogService.checkHealth` (`aiService: 'MOCK'`).
+- **Kiểm chứng:**
+  - `npm --prefix apps/web test -- --run` (`5/5 PASS`) & `node --test` 5 file Web scripts (`39/39 PASS`).
+  - `tsc --noEmit`, `nest build`, `vite build` (`✓ 1714 modules transformed.`, `✓ built in 2.70s`) -> **PASS** (0 lỗi).
+  - 11 bộ Backend pure tests (`ai-mock-adapter.test.cjs` + 10 bộ có sẵn, 25 suites) -> **194/194 PASS**.
+
 ## 2026-12-23 — Giai đoạn 2: Dọn dẹp Database Schema & Tối ưu Worker AI
 
 - **Phạm vi:**

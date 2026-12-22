@@ -8,7 +8,7 @@ export { classification } from './evaluation-policy';
 import { PrismaService } from '../common/prisma/prisma.service';
 import { DeadlineExtensionsService } from '../deadline-extensions/deadline-extensions.service';
 import { lockTerm, isCorrectionOnly } from './workflow-lock.helper';
-import { getAiMode } from '../evidence/ai-mode';
+import { getAiMode, isAiAssistActive } from '../evidence/ai-mode';
 
 export type WorkflowActor = { id: string; role: Role; facultyId?: string | null };
 const unresolved = [...unresolvedEvidenceStatuses];
@@ -814,7 +814,7 @@ export class WorkflowService {
       if (!['ACTIVE', 'REVIEWING'].includes(term.status) || !submission || ['SENT', 'EXCLUDED'].includes(handoff?.status ?? '') || !['PROCESSING', 'NEEDS_HUMAN_REVIEW', 'PLAUSIBLE', 'VERIFIED'].includes(ev.status)) throw new BadRequestException('Minh chứng đã có quyết định, chưa nộp hoặc phiếu đã khóa');
       if (await tx.aiProcessingJob.count({ where: { evidenceId: ev.id, status: { in: ['QUEUED', 'PROCESSING'] } } })) throw new BadRequestException('Minh chứng đang có lượt xử lý');
       const result = await tx.aiProcessingJob.create({ data: { evidenceId: ev.id } });
-      if (getAiMode() === 'ASSIST') await tx.evidence.update({ where: { id: ev.id }, data: { status: 'PROCESSING' } });
+      if (isAiAssistActive()) await tx.evidence.update({ where: { id: ev.id }, data: { status: 'PROCESSING' } });
       await this.audit(tx, actor.id, 'AI_JOB_RETRIED', result.id, { studentId: ev.studentId, termId: ev.termId, previousJobId: id });
       return result;
     });

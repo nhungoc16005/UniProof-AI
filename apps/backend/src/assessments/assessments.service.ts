@@ -2,7 +2,7 @@ import { isCorrectionOnly } from '../evaluation-workflow/workflow-lock.helper';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { CriterionAssessmentStatus, DeadlineExtensionType, EvidenceStatus, Prisma, Role, TermStatus } from '@prisma/client';
 import { PrismaService } from '../common/prisma/prisma.service';
-import { getAiMode } from '../evidence/ai-mode';
+import { getAiMode, isAiAssistActive } from '../evidence/ai-mode';
 import { WorkflowService } from '../evaluation-workflow/workflow.service';
 import { WorkflowQueryDto } from '../evaluation-workflow/dto/workflow-query.dto';
 import { evaluateRubricCriterion } from '../criteria/rubric-scoring';
@@ -281,7 +281,7 @@ export class AssessmentsService {
       where: { termId, studentId, publicationRevision: publication.revision }, select: { criterionAssessmentId: true, status: true },
     })).map(a => [a.criterionAssessmentId, a.status] as const) : []);
     const aiMode = getAiMode();
-    const byCriterion = new Map(assessments.map((assessment) => [assessment.criterionId, aiMode === 'ASSIST' ? assessment : {
+    const byCriterion = new Map(assessments.map((assessment) => [assessment.criterionId, isAiAssistActive(aiMode) ? assessment : {
       ...assessment,
       evidences: assessment.evidences.map(evidence => ({ ...evidence, aiSuggestions: [] })),
     }]));
@@ -498,7 +498,7 @@ export class AssessmentsService {
         if (hasFiles) {
           await tx.evidence.update({
             where: { id: evidence.id },
-            data: { status: aiMode === 'ASSIST' ? EvidenceStatus.PROCESSING : EvidenceStatus.NEEDS_HUMAN_REVIEW, submittedAt: new Date() },
+            data: { status: isAiAssistActive(aiMode) ? EvidenceStatus.PROCESSING : EvidenceStatus.NEEDS_HUMAN_REVIEW, submittedAt: new Date() },
           });
           if (aiMode !== 'OFF') await tx.aiProcessingJob.create({ data: { evidenceId: evidence.id } });
         } else {

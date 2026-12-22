@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../common/prisma/prisma.service';
+import { getAiMode } from '../evidence/ai-mode';
 
 @Injectable()
 export class AuditLogService {
@@ -44,7 +45,7 @@ export class AuditLogService {
     return {
       status: dbStatus === 'UP' ? 'healthy' : 'unhealthy',
       database: dbStatus,
-      aiService: process.env.AI_PIPELINE_URL ? 'CONFIGURED_NOT_CHECKED' : 'NOT_CONFIGURED',
+      aiService: getAiMode() === 'MOCK' ? 'MOCK' : process.env.AI_PIPELINE_URL ? 'CONFIGURED_NOT_CHECKED' : 'NOT_CONFIGURED',
       uptimeSeconds: Math.floor(process.uptime()),
       timestamp: new Date().toISOString(),
     };

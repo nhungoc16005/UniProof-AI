@@ -2,7 +2,8 @@ import { isCorrectionOnly } from '../evaluation-workflow/workflow-lock.helper';
 import { appealBlocker, supplementLimit } from '../evaluation-workflow/evaluation-policy';
 import { Injectable, NotFoundException, BadRequestException, ForbiddenException, ServiceUnavailableException } from '@nestjs/common';
 import { PrismaService } from '../common/prisma/prisma.service';
-import { getAiMode } from './ai-mode';
+import { getAiMode, isAiAssistActive } from './ai-mode';
+import { AiMockAdapter } from './ai-mock.adapter';
 import { CreateEvidenceDto, UploadEvidenceFileDto, UploadFileDto, SubmitSupplementDto, InspectAiDto } from './dto/evidence.dto';
 import { EvidenceStatus, Role, TermStatus } from '@prisma/client';
 import { WorkflowService } from '../evaluation-workflow/workflow.service';
@@ -14,6 +15,8 @@ const LOCAL_EVIDENCE_DIR = resolve(process.cwd(), 'uploads', 'evidence');
 
 @Injectable()
 export class EvidenceService {
+  private readonly mockAdapter = new AiMockAdapter();
+
   constructor(private prisma: PrismaService, private workflow: WorkflowService) { }
 
   async findAll(
@@ -153,6 +156,8 @@ export class EvidenceService {
     ]);
 
     const aiMode = getAiMode();
+    const assistActive = isAiAssistActive(aiMode);
+    const effectiveMode = assistActive ? 'ASSIST' : aiMode;
     const deadlines = new Map<string, Promise<Date>>();
     const reviewLimit = (student: string, period: string) => {
       const key = student + ':' + period;
@@ -166,7 +171,7 @@ export class EvidenceService {
         const supplementDeadline = open ? supplementLimit(
           await reviewLimit(item.studentId, item.termId), open.deadline) : null;
         const signed = { ...await this.withSignedFiles(item), supplementDeadline };
-        return aiMode === 'ASSIST' ? { ...signed, aiMode } : { ...signed, aiMode, ocrResults: [], aiSuggestions: [], aiProcessingJobs: [] };
+        return assistActive ? { ...signed, aiMode: effectiveMode } : { ...signed, aiMode: effectiveMode, ocrResults: [], aiSuggestions: [], aiProcessingJobs: [] };
       })),
       total,
       page,
@@ -260,8 +265,10 @@ export class EvidenceService {
     const currentRubric = evidence.criterionAssessment?.criterion?.rubricVersionId;
     const aiIsCurrent = latestRun?.status === 'COMPLETED' && latestRun.inputVersion === evidence.version && latestRun.rubricVersionId === currentRubric;
     const aiMode = getAiMode();
-    if (aiMode !== 'ASSIST') return { ...signed, supplementDeadline, permissions, aiMode, aiSuggestions: [], ocrResults: [], aiProcessingJobs: [], aiAnalysisStatus: 'NOT_STARTED' };
-    return { ...signed, supplementDeadline, permissions, aiMode, aiSuggestions: aiIsCurrent ? signed.aiSuggestions : [], aiAnalysisStatus: latestRun && !aiIsCurrent && latestRun.status === 'COMPLETED' ? 'STALE' : latestRun?.status ?? 'NOT_STARTED' };
+    const assistActive = isAiAssistActive(aiMode);
+    const effectiveMode = assistActive ? 'ASSIST' : aiMode;
+    if (!assistActive) return { ...signed, supplementDeadline, permissions, aiMode: effectiveMode, aiSuggestions: [], ocrResults: [], aiProcessingJobs: [], aiAnalysisStatus: 'NOT_STARTED' };
+    return { ...signed, supplementDeadline, permissions, aiMode: effectiveMode, aiSuggestions: aiIsCurrent ? signed.aiSuggestions : [], aiAnalysisStatus: latestRun && !aiIsCurrent && latestRun.status === 'COMPLETED' ? 'STALE' : latestRun?.status ?? 'NOT_STARTED' };
   }
 
   private async withSignedFiles<T extends { files?: Array<{ fileUrl: string; signedUrlAvailable?: boolean }> }>(value: T): Promise<T> {
@@ -397,7 +404,7 @@ export class EvidenceService {
   }
 
   async testAi(id: string, studentId: string) {
-    if (getAiMode() !== 'ASSIST') throw new BadRequestException('AI đang tắt hoặc chạy nền; không có kết quả chạy thử để hiển thị.');
+    if (!isAiAssistActive()) throw new BadRequestException('AI đang tắt hoặc chạy nền; không có kết quả chạy thử để hiển thị.');
     const evidence = await this.prisma.evidence.findUnique({
       where: { id },
       include: {
@@ -415,69 +422,14 @@ export class EvidenceService {
     this.assertNotSupplement(evidence.status);
     await this.prisma.$transaction(tx => this.workflow.assertStudentEditable(tx, studentId, evidence.termId));
 
-    const pipelineUrl = process.env.AI_PIPELINE_URL;
-    if (!pipelineUrl) throw new ServiceUnavailableException('AI_PIPELINE_URL chưa được cấu hình cho Backend');
-
     const criterion = evidence.criterionAssessment.criterion;
     const publishedRubric = await this.prisma.rubricVersion.findFirst({
       where: { id: criterion.rubricVersionId, termId: evidence.termId, status: 'PUBLISHED' },
       select: { id: true },
     });
     if (!publishedRubric) throw new BadRequestException('Tiêu chí không còn thuộc rubric đang áp dụng của kỳ này');
-    const files = await Promise.all(evidence.files.map(async file => ({
-      url: await this.getFileUrl(file.fileUrl),
-      fileName: file.fileName,
-      fileType: file.fileType,
-    })));
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), Number(process.env.AI_PIPELINE_TIMEOUT_MS || 60000));
-    let response: Response;
-    try {
-      response = await fetch(`${pipelineUrl.replace(/\/$/, '')}/evidence/process`, {
-        method: 'POST',
-        signal: controller.signal,
-        headers: {
-          'Content-Type': 'application/json',
-          ...(process.env.AI_PIPELINE_TOKEN ? { Authorization: `Bearer ${process.env.AI_PIPELINE_TOKEN}` } : {}),
-        },
-        body: JSON.stringify({
-          evidenceId: evidence.id,
-          termId: evidence.termId,
-          activityName: evidence.declaredActivityName,
-          description: evidence.description,
-          declaredRole: evidence.declaredRole,
-          evidenceType: evidence.evidenceType,
-          participationDate: evidence.participationDate,
-          termStartDate: evidence.term.startDate,
-          termEndDate: evidence.term.endDate,
-          declaredStudent: evidence.student,
-          criterion: {
-            id: criterion.id,
-            code: criterion.code,
-            name: criterion.name,
-            maxScore: criterion.maxScore,
-            scoringConfig: criterion.scoringConfig,
-          },
-          files,
-          enableWebSearch: true,
-        }),
-      });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Lỗi mạng không xác định';
-      if (error instanceof Error && error.name === 'AbortError') {
-        throw new ServiceUnavailableException('AI chạy thử quá thời gian chờ. Hãy thử lại sau.');
-      }
-      throw new ServiceUnavailableException(`Không kết nối được AI để chạy thử: ${message}`);
-    } finally {
-      clearTimeout(timeout);
-    }
 
-    if (!response.ok) {
-      const detail = (await response.text()).slice(0, 1000);
-      throw new ServiceUnavailableException(`AI chạy thử trả HTTP ${response.status}${detail ? `: ${detail}` : ''}`);
-    }
-
-    const output = await response.json() as {
+    let output: {
       suggestions?: Array<{
         criterionId: string;
         suggestedScore?: number | null;
@@ -486,6 +438,80 @@ export class EvidenceService {
       }>;
       analysis?: Record<string, unknown>;
     };
+
+    if (getAiMode() === 'MOCK') {
+      try {
+        output = await this.mockAdapter.processEvidence({
+          evidenceId: evidence.id,
+          activityName: evidence.declaredActivityName,
+          evidenceType: evidence.evidenceType,
+          declaredStudent: evidence.student,
+          criterion: { id: criterion.id, code: criterion.code, name: criterion.name, maxScore: criterion.maxScore },
+          files: evidence.files.map((file) => ({ fileName: file.fileName, url: file.fileUrl, fileType: file.fileType })),
+        });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Lỗi AI Mock';
+        throw new ServiceUnavailableException(message);
+      }
+    } else {
+      const pipelineUrl = process.env.AI_PIPELINE_URL;
+      if (!pipelineUrl) throw new ServiceUnavailableException('AI_PIPELINE_URL chưa được cấu hình cho Backend');
+
+      const files = await Promise.all(evidence.files.map(async file => ({
+        url: await this.getFileUrl(file.fileUrl),
+        fileName: file.fileName,
+        fileType: file.fileType,
+      })));
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), Number(process.env.AI_PIPELINE_TIMEOUT_MS || 60000));
+      let response: Response;
+      try {
+        response = await fetch(`${pipelineUrl.replace(/\/$/, '')}/evidence/process`, {
+          method: 'POST',
+          signal: controller.signal,
+          headers: {
+            'Content-Type': 'application/json',
+            ...(process.env.AI_PIPELINE_TOKEN ? { Authorization: `Bearer ${process.env.AI_PIPELINE_TOKEN}` } : {}),
+          },
+          body: JSON.stringify({
+            evidenceId: evidence.id,
+            termId: evidence.termId,
+            activityName: evidence.declaredActivityName,
+            description: evidence.description,
+            declaredRole: evidence.declaredRole,
+            evidenceType: evidence.evidenceType,
+            participationDate: evidence.participationDate,
+            termStartDate: evidence.term.startDate,
+            termEndDate: evidence.term.endDate,
+            declaredStudent: evidence.student,
+            criterion: {
+              id: criterion.id,
+              code: criterion.code,
+              name: criterion.name,
+              maxScore: criterion.maxScore,
+              scoringConfig: criterion.scoringConfig,
+            },
+            files,
+            enableWebSearch: true,
+          }),
+        });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Lỗi mạng không xác định';
+        if (error instanceof Error && error.name === 'AbortError') {
+          throw new ServiceUnavailableException('AI chạy thử quá thời gian chờ. Hãy thử lại sau.');
+        }
+        throw new ServiceUnavailableException(`Không kết nối được AI để chạy thử: ${message}`);
+      } finally {
+        clearTimeout(timeout);
+      }
+
+      if (!response.ok) {
+        const detail = (await response.text()).slice(0, 1000);
+        throw new ServiceUnavailableException(`AI chạy thử trả HTTP ${response.status}${detail ? `: ${detail}` : ''}`);
+      }
+
+      output = await response.json() as typeof output;
+    }
     if (!Array.isArray(output.suggestions) || !output.analysis) {
       throw new ServiceUnavailableException('AI chạy thử trả về kết quả không đầy đủ');
     }
@@ -550,9 +576,7 @@ export class EvidenceService {
   // Chạy thử AI trên một tệp minh chứng bất kỳ (không lưu kết quả).
   // Proxy sang AI Service để Web không phải gọi trực tiếp cổng 8000.
   async inspectAi(dto: InspectAiDto, options?: { uploadOnly?: boolean }) {
-    if (getAiMode() !== 'ASSIST') throw new BadRequestException('AI đang tắt hoặc chạy nền; không có kết quả kiểm tra để hiển thị.');
-    const pipelineUrl = process.env.AI_PIPELINE_URL;
-    if (!pipelineUrl) throw new ServiceUnavailableException('AI_PIPELINE_URL chưa được cấu hình cho Backend');
+    if (!isAiAssistActive()) throw new BadRequestException('AI đang tắt hoặc chạy nền; không có kết quả kiểm tra để hiển thị.');
 
     if (options?.uploadOnly && dto.fileUrl) {
       throw new BadRequestException('Endpoint upload trực tiếp không chấp nhận fileUrl.');
@@ -576,6 +600,26 @@ export class EvidenceService {
           select: { id: true, code: true, name: true, maxScore: true, scoringConfig: true },
         })
       : null;
+
+    if (getAiMode() === 'MOCK') {
+      try {
+        return await this.mockAdapter.inspectEvidence({
+          evidenceId: `ai-test-${randomUUID()}`,
+          activityName: dto.activityName || null,
+          evidenceType: dto.evidenceType,
+          declaredStudent: dto.declaredStudent,
+          criterion: targetCriterion || null,
+          files: [{ fileName: dto.fileName || null, url: safeFileUrl, fileType: dto.fileType || null }],
+          previousHashes: dto.previousHashes || null,
+        });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Lỗi AI Mock';
+        throw new ServiceUnavailableException(message);
+      }
+    }
+
+    const pipelineUrl = process.env.AI_PIPELINE_URL;
+    if (!pipelineUrl) throw new ServiceUnavailableException('AI_PIPELINE_URL chưa được cấu hình cho Backend');
 
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), Number(process.env.AI_PIPELINE_TIMEOUT_MS || 60000));
@@ -623,6 +667,9 @@ export class EvidenceService {
   }
 
   async getAiHealth() {
+    if (getAiMode() === 'MOCK') {
+      return this.mockAdapter.getHealth();
+    }
     const pipelineUrl = process.env.AI_PIPELINE_URL;
     if (!pipelineUrl) throw new ServiceUnavailableException('AI_PIPELINE_URL chưa được cấu hình cho Backend');
 
@@ -658,14 +705,29 @@ export class EvidenceService {
     declaredStudent: { fullName: string; studentCode?: string; citizenId?: string };
     engines?: string[];
   }) {
-    if (getAiMode() !== 'ASSIST') throw new BadRequestException('AI đang tắt hoặc chạy nền; không có kết quả kiểm tra để hiển thị.');
-    const pipelineUrl = process.env.AI_PIPELINE_URL;
-    if (!pipelineUrl) throw new ServiceUnavailableException('AI_PIPELINE_URL chưa được cấu hình cho Backend');
+    if (!isAiAssistActive()) throw new BadRequestException('AI đang tắt hoặc chạy nền; không có kết quả kiểm tra để hiển thị.');
 
     const fileBytesBase64 = dto.fileData.match(/^data:[^;]+;base64,(.+)$/)?.[1] || dto.fileData;
     if (!fileBytesBase64) {
       throw new BadRequestException('Cần tải tệp minh chứng (fileData) để so sánh OCR.');
     }
+
+    if (getAiMode() === 'MOCK') {
+      try {
+        return await this.mockAdapter.compareOcr({
+          evidenceId: `ai-compare-${randomUUID()}`,
+          activityName: dto.activityName || null,
+          evidenceType: dto.evidenceType,
+          declaredStudent: dto.declaredStudent,
+        });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Lỗi AI Mock';
+        throw new ServiceUnavailableException(message);
+      }
+    }
+
+    const pipelineUrl = process.env.AI_PIPELINE_URL;
+    if (!pipelineUrl) throw new ServiceUnavailableException('AI_PIPELINE_URL chưa được cấu hình cho Backend');
 
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), Number(process.env.AI_PIPELINE_TIMEOUT_MS || 60000));
@@ -849,7 +911,7 @@ export class EvidenceService {
         // A worker cannot consume a returned sheet. Route this supplement to human review.
         const returned = await tx.assessmentSubmission.count({where:{studentId, termId: evidence.termId, status:'RETURNED'}});
         const aiMode = returned ? 'OFF' : getAiMode();
-        await tx.evidence.update({ where: { id }, data: { status: aiMode === 'ASSIST' ? 'PROCESSING' : 'NEEDS_HUMAN_REVIEW', version: { increment: 1 }, lockedById: null, lockedAt: null, description: [current.description, dto.explanation?.trim(), dto.verificationUrl?.trim()].filter(Boolean).join('\n') } });
+        await tx.evidence.update({ where: { id }, data: { status: isAiAssistActive(aiMode) ? 'PROCESSING' : 'NEEDS_HUMAN_REVIEW', version: { increment: 1 }, lockedById: null, lockedAt: null, description: [current.description, dto.explanation?.trim(), dto.verificationUrl?.trim()].filter(Boolean).join('\n') } });
         if (current.criterionAssessmentId) await tx.criterionAssessment.update({ where: { id: current.criterionAssessmentId }, data: { status: 'NEEDS_VERIFICATION', officialScore: null, officialReason: null, finalReviewerId: null, finalizedAt: null, suggestedScore: null, suggestionReason: null } });
         if (aiMode !== 'OFF') await tx.aiProcessingJob.create({ data: { evidenceId: id } });
         await tx.auditLog.create({ data: { userId: studentId, action: 'EVIDENCE_SUPPLEMENTED', entityType: 'Evidence', entityId: id, newValue: { studentId, termId: evidence.termId, version: current.version + 1, explanation: dto.explanation ?? null, verificationUrl: dto.verificationUrl ?? null } } });
