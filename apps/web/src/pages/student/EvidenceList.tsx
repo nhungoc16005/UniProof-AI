@@ -7,6 +7,7 @@ import { StatusBadge } from '../../components/ui/StatusBadge';
 import { TableSkeleton } from '../../components/ui/Skeleton';
 import { toast } from '../../components/ui/Toast';
 import { BatchEvidenceUploadModal } from '../../components/student/BatchEvidenceUploadModal';
+import { useStudentAssessmentAccess } from '../../hooks/useStudentAssessmentAccess';
 import { ChevronLeft, ChevronRight, Search, Sparkles } from 'lucide-react';
 
 export const EvidenceList: React.FC = () => {
@@ -15,6 +16,8 @@ export const EvidenceList: React.FC = () => {
   const urlTermId = searchParams.get('termId');
   const selectedTerm = (urlTermId && terms.find((t) => t.id === urlTermId)) || activeTerm;
   const effectiveTermId = selectedTerm?.id || activeTerm?.id || '';
+  const access = useStudentAssessmentAccess(user?.id, effectiveTermId);
+  const canWrite = access.canEdit;
 
   const [evidences, setEvidences] = useState<Evidence[]>([]);
   const [filterTab, setFilterTab] = useState<'ALL' | 'APPROVED' | 'SUPPLEMENT' | 'REVIEWING'>('ALL');
@@ -158,16 +161,18 @@ export const EvidenceList: React.FC = () => {
           </p>
         </div>
 
-        {selectedTerm?.status === 'ACTIVE' && (
+        {(canWrite || selectedTerm?.status === 'ACTIVE') && (
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setShowBatchModal(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-blue-50 hover:bg-blue-100 text-[#1d6fc2] border border-blue-200 font-bold text-xs rounded-xl transition cursor-pointer"
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>Tải lên hàng loạt AI</span>
-            </button>
+            {canWrite && (
+              <button
+                type="button"
+                onClick={() => setShowBatchModal(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-blue-50 hover:bg-blue-100 text-[#1d6fc2] border border-blue-200 font-bold text-xs rounded-xl transition cursor-pointer"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>Tải lên hàng loạt AI</span>
+              </button>
+            )}
             <Link
               to={`/student/scores?termId=${effectiveTermId}`}
               className="px-4 py-2.5 bg-[#1d6fc2] hover:bg-[#175ea5] active:scale-[0.99] text-white font-bold text-xs rounded-xl shadow-md shadow-blue-600/20 transition cursor-pointer"
@@ -355,8 +360,8 @@ export const EvidenceList: React.FC = () => {
                             Xem chi tiết
                           </Link>
 
-                          {/* Cho phép rút hồ sơ nếu đang chờ duyệt */}
-                          {item.status !== 'APPROVED' && item.status !== 'WITHDRAWN' && (
+                          {/* Cho phép rút hồ sơ khi còn quyền chỉnh sửa và chưa duyệt/bổ sung */}
+                          {canWrite && item.status !== 'APPROVED' && item.status !== 'WITHDRAWN' && item.status !== 'NEEDS_SUPPLEMENT' && (
                             <button
                               onClick={() => handleWithdraw(item.id)}
                               className="px-2.5 py-1.5 text-xs font-medium text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition whitespace-nowrap shrink-0 cursor-pointer"
@@ -365,8 +370,8 @@ export const EvidenceList: React.FC = () => {
                             </button>
                           )}
 
-                          {/* Cho phép xóa hồ sơ nếu chưa duyệt chính thức */}
-                          {item.status !== 'APPROVED' && (
+                          {/* Cho phép xóa hồ sơ khi còn quyền chỉnh sửa và chưa duyệt/bổ sung */}
+                          {canWrite && item.status !== 'APPROVED' && item.status !== 'NEEDS_SUPPLEMENT' && (
                             <button
                               onClick={() => handleDeleteEvidence(item.id)}
                               className="px-2.5 py-1.5 text-xs font-medium text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition whitespace-nowrap shrink-0 cursor-pointer"

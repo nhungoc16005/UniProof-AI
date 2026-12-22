@@ -35,9 +35,11 @@ const statusBadgeMap: Record<string, string> = {
 };
 
 export const AiJobs: React.FC = () => {
-  const { activeTerm } = useAuth();
+  const { activeTerm, terms } = useAuth();
   const [params, setParams] = useSearchParams();
   const termId = params.get('termId') || activeTerm.id;
+  const currentTerm = terms.find((t) => t.id === termId) ?? (activeTerm?.id === termId ? activeTerm : undefined);
+  const isClosedOrCorrection = Boolean(currentTerm && (currentTerm.status === 'CLOSED' || currentTerm.correctionOnly));
   const status = params.get('jobStatus') || '';
   const page = Math.max(1, Number(params.get('jobPage')) || 1);
   const [data, setData] = useState<{ items: Job[]; total: number } | null>(null);
@@ -204,7 +206,8 @@ export const AiJobs: React.FC = () => {
                     {['FAILED', 'UNAVAILABLE'].includes(j.status) ? (
                       <button
                         type="button"
-                        disabled={busy}
+                        disabled={busy || isClosedOrCorrection}
+                        title={isClosedOrCorrection ? 'Kỳ đã chốt hoặc đang ở chế độ hiệu chỉnh' : undefined}
                         onClick={() => void retry(j)}
                         className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-xs font-semibold text-[#1D6FC2] hover:bg-blue-100 disabled:opacity-40 transition"
                       >

@@ -36,7 +36,9 @@ export const AdminClubsPage: React.FC = () => {
   const termId = params.get('termId') || activeTerm?.id || '';
   const currentTerm =
     terms.find((t) => t.id === termId) ?? (activeTerm?.id === termId ? activeTerm : undefined);
-  const canImport = Boolean(currentTerm && ['ACTIVE', 'REVIEWING'].includes(currentTerm.status));
+  const canImport = Boolean(
+    currentTerm && ['ACTIVE', 'REVIEWING'].includes(currentTerm.status) && !currentTerm.correctionOnly,
+  );
 
   const [directory, setDirectory] = useState<ClubDirectoryResponse | null>(null);
   const [loading, setLoading] = useState(false);

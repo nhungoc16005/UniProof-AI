@@ -1,5 +1,21 @@
 # Nhật ký công việc
 
+## 2026-12-23 — Đợt B: Đồng bộ khóa nút FE ↔ BE, bổ sung badge AI hàng đợi & dọn UX
+
+- **Phạm vi:**
+  - **Frontend:** [EvidenceList.tsx](../apps/web/src/pages/student/EvidenceList.tsx), [EvidenceDetail.tsx](../apps/web/src/pages/student/EvidenceDetail.tsx), [CriteriaManager.tsx](../apps/web/src/pages/admin/CriteriaManager.tsx), [AdminClubsPage.tsx](../apps/web/src/pages/admin/clubs/AdminClubsPage.tsx), [ImportGroundingData.tsx](../apps/web/src/pages/officer/ImportGroundingData.tsx), [EvaluationBoard.tsx](../apps/web/src/components/EvaluationBoard.tsx), [AppealMonitor.tsx](../apps/web/src/pages/admin/AppealMonitor.tsx), [AppealsResolution.tsx](../apps/web/src/pages/officer/AppealsResolution.tsx), [AiJobs.tsx](../apps/web/src/components/AiJobs.tsx), [ReviewQueue.tsx](../apps/web/src/pages/officer/ReviewQueue.tsx), [ReviewDetail.tsx](../apps/web/src/pages/officer/ReviewDetail.tsx), [UserManagement.tsx](../apps/web/src/pages/admin/UserManagement.tsx), [AuditLogs.tsx](../apps/web/src/pages/admin/AuditLogs.tsx), [score-report-and-evidence-list.test.cjs](../apps/web/scripts/score-report-and-evidence-list.test.cjs).
+  - **Backend:** [reviews.service.ts](../apps/backend/src/reviews/reviews.service.ts), [workflow.service.ts](../apps/backend/src/evaluation-workflow/workflow.service.ts).
+- **Thay đổi thực tế:**
+  1. **P1 #2 (`EvidenceList.tsx`):** Dùng `useStudentAssessmentAccess` (`canWrite`) để khóa `Tải lên hàng loạt AI`, `Rút`, `Xóa` khi kỳ đã đóng, hết hạn, đã nộp `SUBMITTED`, hoặc hồ sơ đang `NEEDS_SUPPLEMENT`.
+  2. **P1 #3 (`CriteriaManager.tsx`):** Siết điều kiện sửa rubric kỳ chỉ mở khi `selectedTerm?.status === 'UPCOMING' && termRubric.rubricVersion.status === 'DRAFT'`.
+  3. **P1 #4 (`correctionOnly` & `CLOSED`):** Đồng bộ khóa thao tác ghi trên `AdminClubsPage`, `ImportGroundingData`, `EvaluationBoard` (`canBatchFinalize`), `AppealMonitor`, `AppealsResolution`, và `AiJobs`.
+  4. **P1 #5 (`ReviewQueue.tsx` & `reviews.service.ts`):** Bổ sung `anomalyFlags` và `aiProcessingJobs` vào `getQueue` (chỉ `@Roles(STAFF)`), hiển thị badge tín hiệu AI (`GREEN`, `YELLOW`, `RED`, `DUPLICATE`, `AI lỗi`) và bộ lọc nhanh tín hiệu AI trên `/officer/queue`.
+  5. **Tương thích & P2:** Chỉ hiện `EvidenceGapBox` trên `EvidenceDetail.tsx` khi `permissions?.canSupplement` là `true`; đồng bộ nhãn nút `[A] Xác nhận minh chứng` trên `ReviewDetail.tsx`; gỡ nút thùng rác trùng lặp API với nút ổ khóa ở `UserManagement.tsx`; sửa màu badge theo tên action thực tế trên `AuditLogs.tsx`.
+  6. **Fix nhỏ từ regression check:** Trong `workflow.service.ts` (`resolveReopenedReviewScope`), giữ nguyên mở quyền sau hạn cho `Appeal(ACCEPTED)` khớp `publicationRevision` ngay cả khi chưa gắn `criterionAssessment` (bảo toàn test `CROSS-08`).
+- **Kiểm chứng:**
+  - Frontend: `npx tsc --noEmit && npm run build` (`vite build` ✓ `1715 modules`, `2.51s`), `npm test` (Vitest `5/5 PASS`), `node --test scripts/*.test.cjs` (`39/39 PASS`) -> **PASS**.
+  - Backend: `npx tsc --noEmit && npm run build` (`nest build`), `node --test` 14 bộ pure unit tests (`accounts-and-permissions`, `activity-and-roles-scoring`, `ai-mock-adapter`, `data-protection`, `deadline-and-closure`, `evidence-and-term-selection`, `evidence-processing-worker`, `exclusion-and-restore`, `grounding-import-values`, `mock-term-guard`, `pagination-and-filter`, `rbac-and-logic-fixes`, `scoring-and-validation`, `security-fixes`) -> **203/203 PASS** *(riêng `grounding-import-and-batch-finalize.test.cjs` có sẵn 1 ca lệch chuỗi `ORGANIZER` vs `BAN_TO_CHUC` từ trước, không thuộc phạm vi sửa Đợt B)*.
+
 ## 2026-12-23 — Giai đoạn 4: Bộ script Seed / Purge kỳ test cô lập & Đồng bộ tài liệu dự án
 
 - **Phạm vi:**

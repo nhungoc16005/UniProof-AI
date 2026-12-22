@@ -46,6 +46,7 @@ export class ConductScoresService {
     if (rubricVersion && term?.workflowEnabled && !staffView) {
       const publication = await this.workflow.publication(studentId, activeTermId);
       const published = publication?.snapshot as any;
+      const rawCategories = published?.categories ?? rubricVersion.categories.map(c => ({ key: c.code, name: c.name, maxScore: c.maxScore, score: null, criteria: c.criteria }));
       return {
         termId: activeTermId, rubricVersion: { id: rubricVersion.id, version: rubricVersion.version },
         officialScore: published?.totalScore ?? null, scoreInProgress: null,
@@ -53,7 +54,7 @@ export class ConductScoresService {
         status: publication ? term.status === 'CLOSED' ? 'FINAL' : 'PROVISIONAL' : 'NOT_PUBLISHED',
         publication: publication ? { revision: publication.revision, publishedAt: publication.publishedAt } : null,
         appealDeadline: term.appealDeadline,
-        categories: published?.categories ?? rubricVersion.categories.map(c => ({ key: c.code, name: c.name, maxScore: c.maxScore, score: null, criteria: c.criteria })),
+        categories: this.sanitizeCategoriesForStudent(rawCategories),
         recentEvidences: [],
       };
     }
@@ -100,8 +101,21 @@ export class ConductScoresService {
         classification: isComplete
           ? classification(totalScore)
           : 'CHƯA XẾP LOẠI',
-        categories,
-        recentEvidences,
+        categories: staffView ? categories : this.sanitizeCategoriesForStudent(categories),
+        recentEvidences: staffView
+          ? recentEvidences
+          : recentEvidences.map((ev: any) => ({
+              ...ev,
+              reviews: Array.isArray(ev.reviews)
+                ? ev.reviews.map((r: any) => ({
+                    id: r.id,
+                    decision: r.decision,
+                    finalScore: r.finalScore,
+                    reason: r.reason,
+                    createdAt: r.createdAt,
+                  }))
+                : [],
+            })),
       };
     }
 
@@ -195,5 +209,27 @@ export class ConductScoresService {
       ? Number((scored.reduce((s, x) => s + x.totalScore!, 0) / scored.length).toFixed(2))
       : null;
     return { items, cumulativeAvgScore, totalPublishedTerms: items.length };
+  }
+
+  private sanitizeCategoriesForStudent(categories: any[]): any[] {
+    if (!Array.isArray(categories)) return [];
+    return categories.map((cat) => ({
+      ...cat,
+      criteria: Array.isArray(cat.criteria)
+        ? cat.criteria.map((cr: any) => {
+            if (!cr?.assessment) return cr;
+            const {
+              verificationNote: _vn,
+              verifiedData: _vd,
+              suggestionReason: _sr,
+              clubGroundingIds: _cg,
+              academicGroundingId: _ag,
+              finalReviewerId: _fr,
+              ...publicAssessment
+            } = cr.assessment;
+            return { ...cr, assessment: publicAssessment };
+          })
+        : [],
+    }));
   }
 }

@@ -8,6 +8,14 @@ import { WorkflowService } from '../evaluation-workflow/workflow.service';
 import { DUT_RUBRIC_CATEGORIES, DUT_RUBRIC_CRITERIA } from './dut-rubric';
 import { normalizeActivityRole } from '../activities/activity-aggregator';
 
+export function assertValidTermWorkflowCombination(workflowEnabled: boolean, evidenceBasisWorkflowEnabled: boolean) {
+  if (!workflowEnabled && evidenceBasisWorkflowEnabled) {
+    throw new BadRequestException(
+      'Không thể bật quy trình căn cứ minh chứng khi đã tắt quy trình thẩm định (workflowEnabled = false)',
+    );
+  }
+}
+
 type RubricDefinition = {
   categories: Array<{
     code: string; name: string; maxScore: number; position: number;
@@ -681,6 +689,7 @@ export class CriteriaService {
 
   async createTerm(dto: CreateTermDto, actorId: string) {
     this.validateTermDates(dto);
+    assertValidTermWorkflowCombination((dto as any).workflowEnabled ?? true, dto.evidenceBasisWorkflowEnabled ?? false);
     const existing = await this.prisma.term.findUnique({ where: { code: dto.code } });
     if (existing) throw new BadRequestException(`Kỳ học mã ${dto.code} đã tồn tại`);
     if (dto.status === TermStatus.ACTIVE || dto.status === TermStatus.REVIEWING) throw new BadRequestException('Kỳ mới phải ở trạng thái Sắp diễn ra; chỉ mở kỳ sau khi ban hành bộ tiêu chí');
@@ -752,6 +761,10 @@ export class CriteriaService {
       const lockedTerm = await tx.term.findUniqueOrThrow({ where: { id } });
       if (await isCorrectionOnly(tx, lockedTerm) || lockedTerm.status !== existing.status)
         throw new BadRequestException('Kỳ chỉ mở để hiệu chỉnh hoặc đã đổi trạng thái');
+      assertValidTermWorkflowCombination(
+        lockedTerm.workflowEnabled,
+        dto.evidenceBasisWorkflowEnabled ?? lockedTerm.evidenceBasisWorkflowEnabled,
+      );
       if (dto.evidenceBasisWorkflowEnabled !== undefined && dto.evidenceBasisWorkflowEnabled !== lockedTerm.evidenceBasisWorkflowEnabled) {
         if (lockedTerm.evidenceBasisWorkflowEnabled && !dto.evidenceBasisWorkflowEnabled
           && await tx.importBatch.count({ where: { termId: id, status: 'ACTIVE' } })) {

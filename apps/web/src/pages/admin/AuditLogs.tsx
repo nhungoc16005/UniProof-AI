@@ -178,11 +178,11 @@ export const AuditLogs: React.FC = () => {
                     <td className="py-3.5 px-4">
                       <span
                         className={`inline-block px-2 py-0.5 rounded font-mono font-bold text-[10px] ${
-                          log.action === 'APPROVE'
+                          /APPROVE|PUBLISH|ACCEPT|CREATE|CONFIRM|RESTORE/i.test(log.action)
                             ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                            : log.action === 'REJECT'
+                            : /REJECT|REVOKE|EXCLUDE|DELETE|FAIL|INVALID/i.test(log.action)
                             ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                            : log.action === 'LOGIN'
+                            : /LOGIN|LOGOUT|PASSWORD/i.test(log.action)
                             ? 'bg-blue-50 text-blue-700 border border-blue-200'
                             : 'bg-amber-50 text-amber-700 border border-amber-200'
                         }`}

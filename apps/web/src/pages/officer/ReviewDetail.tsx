@@ -989,7 +989,7 @@ export const ReviewDetail: React.FC = () => {
                 onClick={() => setActiveAction('APPROVED')}
           className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-full transition"
         >
-          [A] Duyệt
+          [A] Xác nhận minh chứng
         </button>
         {!usesVersionedRubric && <button
           disabled={!canReview || isSubmitting}

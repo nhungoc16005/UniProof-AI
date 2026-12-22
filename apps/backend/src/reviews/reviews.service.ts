@@ -88,6 +88,21 @@ export class ReviewsService {
           term: { select: { id: true, code: true, name: true, status: true } },
           activity: { select: { id: true, name: true } },
           lockedBy: { select: { id: true, fullName: true } },
+          anomalyFlags: {
+            select: { id: true, flagType: true, severity: true },
+          },
+          aiProcessingJobs: {
+            take: 1,
+            orderBy: { createdAt: 'desc' },
+            select: {
+              status: true,
+              pipelineRuns: {
+                take: 1,
+                orderBy: { startedAt: 'desc' },
+                select: { status: true, output: true },
+              },
+            },
+          },
         },
       }),
       this.prisma.evidence.count({ where }),

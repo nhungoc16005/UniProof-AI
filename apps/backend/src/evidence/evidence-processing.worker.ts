@@ -534,10 +534,13 @@ export class EvidenceProcessingWorker implements OnModuleInit, OnModuleDestroy {
           });
         }
         await tx.aiProcessingJob.update({ where: { id: jobId }, data: { status: AiProcessingJobStatus.COMPLETED, error: null, completedAt: new Date() } });
-        await tx.evidence.update({
-          where: { id: job.evidenceId },
-          data: { status: documentMismatch ? EvidenceStatus.INVALID : EvidenceStatus.NEEDS_HUMAN_REVIEW },
-        });
+        const accepted = await tx.evidence.findUniqueOrThrow({ where: { id: job.evidenceId }, select: { status: true } });
+        if (accepted.status !== EvidenceStatus.DRAFT) {
+          await tx.evidence.update({
+            where: { id: job.evidenceId },
+            data: { status: documentMismatch ? EvidenceStatus.INVALID : EvidenceStatus.NEEDS_HUMAN_REVIEW },
+          });
+        }
         const runOutput = {
           actorType: 'AI',
           configVersion: run.configVersion ?? process.env.AI_PIPELINE_CONFIG_VERSION ?? 'unversioned',
@@ -587,12 +590,18 @@ export class EvidenceProcessingWorker implements OnModuleInit, OnModuleDestroy {
       const message = 'AI chưa xử lý được phản hồi; hồ sơ được giữ để cán bộ kiểm tra.';
       await this.prisma.$transaction(async (tx) => {
         if (!(await this.acceptResult(tx, job, run, pipelineStep.id))) return;
+        const accepted = await tx.evidence.findUniqueOrThrow({ where: { id: job.evidenceId }, select: { status: true } });
         const retry = job.attempts < 3;
         await tx.aiProcessingJob.update({ where: { id: jobId }, data: {
           status: retry ? AiProcessingJobStatus.QUEUED : AiProcessingJobStatus.FAILED,
           error: message, completedAt: retry ? null : new Date(),
         } });
-        if (!retry && isAiAssistActive()) await tx.evidence.update({ where: { id: job.evidenceId }, data: { status: EvidenceStatus.NEEDS_HUMAN_REVIEW } });
+        if (!retry && isAiAssistActive() && accepted.status !== EvidenceStatus.DRAFT) {
+          await tx.evidence.update({
+            where: { id: job.evidenceId },
+            data: { status: EvidenceStatus.NEEDS_HUMAN_REVIEW },
+          });
+        }
         await tx.aiPipelineRun.update({ where: { id: run.id }, data: { status: retry ? 'RETRYING' : 'FAILED', error: message, completedAt: new Date() } });
         await tx.aiPipelineStep.update({
           where: { id: pipelineStep.id },

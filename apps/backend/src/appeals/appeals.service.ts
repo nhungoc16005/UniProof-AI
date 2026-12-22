@@ -461,11 +461,18 @@ export class AppealsService {
             },
           });
         }
-        if (!term.workflowEnabled && appeal.evidenceId)
+        if (appeal.evidenceId && (!term.workflowEnabled || (appeal.evidence && ['REJECTED', 'INVALID'].includes(appeal.evidence.status)))) {
           await tx.evidence.update({
             where: { id: appeal.evidenceId },
             data: { status: EvidenceStatus.NEEDS_HUMAN_REVIEW },
           });
+          await this.workflow.audit(tx, officer.id, 'APPEAL_REOPENED_EVIDENCE', appeal.evidenceId, {
+            appealId,
+            termId,
+            previousStatus: appeal.evidence?.status ?? null,
+            nextStatus: EvidenceStatus.NEEDS_HUMAN_REVIEW,
+          });
+        }
       } else if (!term.workflowEnabled && appeal.evidenceId && appeal.evidence?.status === 'APPEALING') {
         // Legacy appeals stored APPEALING on the evidence. Restore its last decision.
         const last = await tx.review.findFirst({

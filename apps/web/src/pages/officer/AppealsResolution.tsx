@@ -23,9 +23,11 @@ import {
 } from 'lucide-react';
 
 export const AppealsResolution: React.FC = () => {
-  const { activeTerm } = useAuth();
+  const { activeTerm, terms } = useAuth();
   const [params, setParams] = useSearchParams();
   const termId = params.get('termId') || activeTerm.id;
+  const currentTerm = terms.find((t) => t.id === termId) ?? (activeTerm?.id === termId ? activeTerm : undefined);
+  const isTermLocked = Boolean(currentTerm && (currentTerm.status === 'CLOSED' || currentTerm.correctionOnly));
   const status = params.get('status') ?? 'PENDING';
   const q = params.get('q') || '';
   const classCode = params.get('classCode') || '';
@@ -567,7 +569,7 @@ export const AppealsResolution: React.FC = () => {
                 </div>
               )}
 
-              {opened.status === 'PENDING' && opened.term?.status !== 'CLOSED' && (
+              {opened.status === 'PENDING' && opened.term?.status !== 'CLOSED' && !opened.term?.correctionOnly && !isTermLocked && (
                 <div>
                   <label className="text-xs font-bold uppercase tracking-wider text-[#0F172A]">
                     Căn cứ giải quyết <span className="text-red-500">*</span>
@@ -591,7 +593,7 @@ export const AppealsResolution: React.FC = () => {
               >
                 Đóng
               </button>
-              {opened.status === 'PENDING' && opened.term?.status !== 'CLOSED' && (
+              {opened.status === 'PENDING' && opened.term?.status !== 'CLOSED' && !opened.term?.correctionOnly && !isTermLocked && (
                 <>
                   <button
                     disabled={busy || !reason.trim()}

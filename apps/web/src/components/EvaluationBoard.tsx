@@ -175,7 +175,12 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
   const batchRows = data?.items.filter(r => selected.includes(r.studentId)) ?? [];
   const sendRows = batchRows.filter(r => r.ready);
   const eligibleIds = batchRows.filter(r => !r.batchBlockers?.length).map(r => r.studentId);
-  const canBatchFinalize = data?.term.evidenceBasisWorkflowEnabled && ['ACTIVE', 'REVIEWING'].includes(data.term.status);
+  const canBatchFinalize = Boolean(
+    data?.term.evidenceBasisWorkflowEnabled &&
+      ['ACTIVE', 'REVIEWING'].includes(data.term.status) &&
+      !conditions?.correctionOnly &&
+      !(data.term as { correctionOnly?: boolean }).correctionOnly,
+  );
   const closed = data?.term.status === 'CLOSED' || !data?.term.workflowEnabled;
   const base = admin ? '/admin/results' : '/officer/students';
   const cards = [['Chưa nộp','notSubmitted','NOT_SUBMITTED'], ['Đang chấm','reviewing','REVIEWING'], ['Cần chỉnh sửa','returned','RETURNED'], ['Hoàn tất chấm','ready','READY'], ['Đã gửi CTSV','sent','SENT'], ['Phúc khảo chờ','pendingAppeals','APPEALS']];

@@ -113,7 +113,11 @@ export const ImportGroundingData: React.FC<{ mode?: 'ADMIN_SCHOOL' | 'FACULTY' }
   const [params] = useSearchParams();
   const termId = params.get('termId') || activeTerm?.id || '';
   const currentTerm = terms.find((term) => term.id === termId) ?? (activeTerm?.id === termId ? activeTerm : undefined);
-  const canImport = Boolean(currentTerm?.evidenceBasisWorkflowEnabled && ['ACTIVE', 'REVIEWING'].includes(currentTerm.status));
+  const canImport = Boolean(
+    currentTerm?.evidenceBasisWorkflowEnabled &&
+      ['ACTIVE', 'REVIEWING'].includes(currentTerm.status) &&
+      !currentTerm.correctionOnly,
+  );
   return (
     <ImportGroundingWorkspace
       key={`${termId}:${canImport}:${mode}`}

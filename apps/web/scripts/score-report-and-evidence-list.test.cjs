@@ -163,6 +163,9 @@ function loadRealComponent(filePath, mockModules = {}, transformSource = value =
     if (request.endsWith('/Toast')) return { toast: { success() {}, error() {}, info() {}, warning() {} } };
     if (request.endsWith('/BatchEvidenceUploadModal')) return { BatchEvidenceUploadModal: () => null };
     if (request.endsWith('/GroundingBatchHistory')) return { GroundingBatchHistory: () => null };
+    if (request.endsWith('/useStudentAssessmentAccess')) {
+      return { useStudentAssessmentAccess: () => ({ canEdit: true, isReturned: false, checking: false }) };
+    }
     if (request.endsWith('criterionEvidencePolicy')) {
       return loadRealComponent('../src/lib/criterionEvidencePolicy.ts', {});
     }

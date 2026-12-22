@@ -886,7 +886,7 @@ export const CriteriaManager: React.FC = () => {
                 <RubricEditor
                   key={termRubric.rubricVersion.id}
                   definition={termRubric.definition}
-                  disabled={selectedTerm?.status !== 'UPCOMING' || termRubric.rubricVersion.status === 'ARCHIVED'}
+                  disabled={selectedTerm?.status !== 'UPCOMING' || termRubric.rubricVersion.status !== 'DRAFT'}
                   showChangeNote
                   onSave={async (definition, changeNote) => {
                     const updated = await apiClient.saveTermRubricDraft(selectedTermId, definition, changeNote);

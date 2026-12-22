@@ -13,6 +13,28 @@ import { getAiMode, isAiAssistActive } from '../evidence/ai-mode';
 export type WorkflowActor = { id: string; role: Role; facultyId?: string | null };
 const unresolved = [...unresolvedEvidenceStatuses];
 
+export function resolveReopenedReviewScope(input: {
+  isReturned: boolean;
+  appealCriterionIds?: string[];
+  hasOpenCorrection: boolean;
+}): { label: string | null; appealCriteria: string[] | undefined } {
+  if (!input.isReturned) return { label: null, appealCriteria: undefined };
+  const hasAppeal = input.appealCriterionIds !== undefined;
+  if (input.hasOpenCorrection) {
+    return {
+      label: hasAppeal ? 'Đang xử lý phúc khảo & hiệu chỉnh sau công bố' : 'Đang hiệu chỉnh sau công bố',
+      appealCriteria: undefined,
+    };
+  }
+  if (hasAppeal) {
+    return {
+      label: 'Đang xử lý phúc khảo',
+      appealCriteria: input.appealCriterionIds,
+    };
+  }
+  return { label: null, appealCriteria: undefined };
+}
+
 @Injectable()
 export class WorkflowService {
   constructor(private readonly prisma: PrismaService, private readonly deadlines: DeadlineExtensionsService) {}
@@ -116,7 +138,7 @@ export class WorkflowService {
       if (!dates.has(key)) dates.set(key, ext.deadline);
     }
     const returned = allowReopened ? rows.filter(r => r.status === 'RETURNED' && r.revision > 0).map(r => r.studentId) : [];
-    const reopened = new Map<string, string>();
+    const correctionReopened = new Set<string>();
     const appealed = new Map<string, string[]>();
     const latest = new Map<string, number>();
     if (returned.length) {
@@ -131,15 +153,16 @@ export class WorkflowService {
       for (const a of correctionOnly ? [] : appeals) {
         const key = a.studentId + ':' + a.publicationRevision;
         if (published.has(key) && latest.get(a.studentId) === a.publicationRevision) {
-          reopened.set(key, 'Đang xử lý phúc khảo');
-          const ids = appealed.get(a.studentId) ?? [];
+          const ids = appealed.get(key) ?? [];
           if (a.criterionAssessment) ids.push(a.criterionAssessment.criterionId);
-          appealed.set(a.studentId, ids);
+          appealed.set(key, ids);
         }
       }
       for (const c of corrections) {
         const key = c.handoff.studentId + ':' + c.sourceRevision;
-        if (published.has(key) && latest.get(c.handoff.studentId) === c.sourceRevision) reopened.set(key, 'Đang hiệu chỉnh sau công bố');
+        if (published.has(key) && latest.get(c.handoff.studentId) === c.sourceRevision) {
+          correctionReopened.add(key);
+        }
       }
     }
     const now = new Date();
@@ -148,9 +171,14 @@ export class WorkflowService {
         ?? dates.get(type + 'CLASS' + row.classId) ?? base;
       const deadline = effective('REVIEW', term.reviewDeadline);
       const submissionDeadline = effective('SUBMISSION', term.submissionDeadline);
-      const appealCriteria = appealed.get(row.studentId);
-      const label = row.status !== 'RETURNED' ? null : appealCriteria ? 'Đang xử lý phúc khảo'
-        : reopened.get(row.studentId + ':' + row.revision) ?? null;
+      const rowKey = row.studentId + ':' + row.revision;
+      const scope = resolveReopenedReviewScope({
+        isReturned: row.status === 'RETURNED',
+        appealCriterionIds: appealed.get(rowKey),
+        hasOpenCorrection: correctionReopened.has(rowKey),
+      });
+      const appealCriteria = scope.appealCriteria;
+      const label = scope.label;
       const reason = !['ACTIVE','REVIEWING'].includes(term.status) ? 'Kỳ không mở chấm điểm'
         : correctionOnly && !label ? 'Chỉ được chấm hồ sơ có yêu cầu hiệu chỉnh'
         : now > deadline && !label ? 'Đã hết hạn chấm. Vui lòng liên hệ CTSV để gia hạn.' : null;

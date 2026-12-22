@@ -171,7 +171,8 @@ export class EvidenceService {
         const supplementDeadline = open ? supplementLimit(
           await reviewLimit(item.studentId, item.termId), open.deadline) : null;
         const signed = { ...await this.withSignedFiles(item), supplementDeadline };
-        return assistActive ? { ...signed, aiMode: effectiveMode } : { ...signed, aiMode: effectiveMode, ocrResults: [], aiSuggestions: [], aiProcessingJobs: [] };
+        const result = assistActive ? { ...signed, aiMode: effectiveMode } : { ...signed, aiMode: effectiveMode, ocrResults: [], aiSuggestions: [], aiProcessingJobs: [] };
+        return user.role === Role.STUDENT ? this.sanitizeEvidenceForStudent(result) : result;
       })),
       total,
       page,
@@ -267,8 +268,55 @@ export class EvidenceService {
     const aiMode = getAiMode();
     const assistActive = isAiAssistActive(aiMode);
     const effectiveMode = assistActive ? 'ASSIST' : aiMode;
-    if (!assistActive) return { ...signed, supplementDeadline, permissions, aiMode: effectiveMode, aiSuggestions: [], ocrResults: [], aiProcessingJobs: [], aiAnalysisStatus: 'NOT_STARTED' };
-    return { ...signed, supplementDeadline, permissions, aiMode: effectiveMode, aiSuggestions: aiIsCurrent ? signed.aiSuggestions : [], aiAnalysisStatus: latestRun && !aiIsCurrent && latestRun.status === 'COMPLETED' ? 'STALE' : latestRun?.status ?? 'NOT_STARTED' };
+    const baseResult = !assistActive
+      ? { ...signed, supplementDeadline, permissions, aiMode: effectiveMode, aiSuggestions: [], ocrResults: [], aiProcessingJobs: [], aiAnalysisStatus: 'NOT_STARTED' }
+      : { ...signed, supplementDeadline, permissions, aiMode: effectiveMode, aiSuggestions: aiIsCurrent ? signed.aiSuggestions : [], aiAnalysisStatus: latestRun && !aiIsCurrent && latestRun.status === 'COMPLETED' ? 'STALE' : latestRun?.status ?? 'NOT_STARTED' };
+    return studentView ? this.sanitizeEvidenceForStudent(baseResult) : baseResult;
+  }
+
+  private sanitizeEvidenceForStudent<T extends Record<string, any>>(item: T): T {
+    const publicDecisions = new Set(['APPROVED', 'REJECTED', 'NEEDS_SUPPLEMENT', 'SUPPLEMENT_REQUESTED', 'SCORE_ADJUSTED']);
+    const sanitizedVerificationResults = Array.isArray(item.verificationResults)
+      ? item.verificationResults.map((v: any) => ({
+          id: v.id,
+          verificationLevel: v.verificationLevel,
+          status: v.status,
+          activityExistsVerified: v.activityExistsVerified,
+          studentParticipationVerified: v.studentParticipationVerified,
+          sourceDescription: v.sourceDescription,
+          createdAt: v.createdAt,
+        }))
+      : [];
+    const sanitizedJobs = Array.isArray(item.aiProcessingJobs)
+      ? item.aiProcessingJobs.map((j: any) => ({
+          id: j.id,
+          status: j.status,
+          createdAt: j.createdAt,
+          startedAt: j.startedAt,
+          completedAt: j.completedAt,
+        }))
+      : [];
+    const sanitizedReviews = Array.isArray(item.reviews)
+      ? item.reviews
+          .filter((r: any) => publicDecisions.has(r.decision))
+          .map((r: any) => ({
+            id: r.id,
+            decision: r.decision,
+            finalScore: r.finalScore,
+            reason: r.reason,
+            rejectBasis: r.rejectBasis,
+            createdAt: r.createdAt,
+          }))
+      : [];
+    return {
+      ...item,
+      lockedBy: undefined,
+      lockedById: null,
+      anomalyFlags: [],
+      verificationResults: sanitizedVerificationResults,
+      aiProcessingJobs: sanitizedJobs,
+      reviews: sanitizedReviews,
+    };
   }
 
   private async withSignedFiles<T extends { files?: Array<{ fileUrl: string; signedUrlAvailable?: boolean }> }>(value: T): Promise<T> {
@@ -993,94 +1041,8 @@ export class EvidenceService {
           data: { evidenceId: id, fileUrl: storageUrl, fileType: dto.fileType, fileName: dto.fileName, fileSize: buffer.length },
         });
 
-        // Lưu kết quả phân tích AI sơ bộ (từ Batch Upload) vào hồ sơ nháp để đồng bộ giữa Popup AI và trang Chi tiết minh chứng
-        if (dto.initialInspection && typeof dto.initialInspection === 'object') {
-          const insp = dto.initialInspection as Record<string, any>;
-          const ocr = insp.ocrExtraction || null;
-          const pred = insp.rubricPrediction || insp.criterionAssessment?.mlPrediction || null;
-          const criterionId = currentEvidence.criterionAssessment?.criterionId || null;
-          const rubricVersionId = currentEvidence.criterionAssessment?.criterion?.rubricVersionId || null;
-          const now = new Date();
-
-          if (ocr) {
-            const rawConf = typeof ocr.recognitionConfidence === 'number' ? ocr.recognitionConfidence : null;
-            const normConf = rawConf != null ? (rawConf > 1 ? rawConf / 100 : rawConf) : null;
-            await tx.ocrResult.create({
-              data: {
-                evidenceId: id,
-                evidenceFileId: created.id,
-                extractedText: String(ocr.rawText || ''),
-                studentNameExtracted: ocr.studentNameExtracted || null,
-                studentCodeExtracted: ocr.studentCodeExtracted || null,
-                activityNameExtracted: ocr.activityNameExtracted || null,
-                organizerExtracted: ocr.organizerExtracted || null,
-                dateExtracted: ocr.issuedDateExtracted || insp.exifData?.captureDate || null,
-                certificateCode: ocr.certificateNumber || null,
-                confidenceScore: normConf,
-                extractedFieldsJson: {
-                  topCandidates: Array.isArray(pred?.topCandidates) ? pred.topCandidates : [],
-                  qualityCheck: insp.qualityCheck || null,
-                  documentMarks: insp.documentMarks || null,
-                  nameMatchRatio: ocr.nameMatchRatio ?? null,
-                  processingTimeMs: ocr.processingTimeMs ?? null,
-                  aiConfidenceScore: insp.aiConfidenceScore ?? null,
-                  tier: insp.tier || null,
-                },
-              },
-            });
-          }
-
-          await tx.verificationResult.deleteMany({ where: { evidenceId: id } });
-          await tx.verificationResult.create({
-            data: {
-              evidenceId: id,
-              verificationLevel: 1,
-              status: insp.tier === 'RED' ? 'SUSPICIOUS' : 'PLAUSIBLE',
-              activityExistsVerified: Boolean(ocr?.activityNameExtracted || currentEvidence.declaredActivityName),
-              studentParticipationVerified: Boolean(ocr?.codeMatched || Number(ocr?.nameMatchRatio || 0) >= 75),
-              sourceDescription: 'Phân tích AI & OCR khi tải lên (hồ sơ nháp — chờ nộp phiếu để Cán bộ Khoa xác minh chính thức).',
-            },
-          });
-
-          await tx.aiSuggestion.deleteMany({ where: { evidenceId: id } });
-          const predConf = typeof pred?.confidence === 'number' ? (pred.confidence > 1 ? pred.confidence / 100 : pred.confidence) : null;
-          await tx.aiSuggestion.create({
-            data: {
-              evidenceId: id,
-              criterionId,
-              suggestedScore: null,
-              confidenceScore: predConf,
-              reasoning: pred?.predictedLabelName
-                ? `PhoBERT dự đoán: ${pred.predictedLabelName}${predConf != null ? ` (${Math.round(predConf * 100)}%)` : ''}. ${insp.recommendation || ''}`.trim()
-                : String(insp.recommendation || 'Đã phân tích AI & OCR khi tải lên.'),
-            },
-          });
-
-          const precheckJob = await tx.aiProcessingJob.create({
-            data: {
-              evidenceId: id,
-              status: 'COMPLETED',
-              attempts: 1,
-              startedAt: now,
-              completedAt: now,
-            },
-          });
-          await tx.aiPipelineRun.create({
-            data: {
-              jobId: precheckJob.id,
-              evidenceId: id,
-              attempt: 1,
-              status: 'COMPLETED',
-              inputVersion: currentEvidence.version,
-              inputHash: String(insp.forensicCheck?.sha256 || `precheck-${created.id}`),
-              rubricVersionId,
-              modelName: String(pred?.modelName || 'phobert_fp32_onnx'),
-              modelVersion: String(pred?.modelVersion || '1.0'),
-              startedAt: now,
-              completedAt: now,
-            },
-          });
-        } else if (process.env.AI_ALLOW_DRAFT_PROCESSING === 'true' && getAiMode() !== 'OFF') {
+        // Không tin dto.initialInspection từ client; kết quả AI chính thức chỉ do server worker ghi nhận.
+        if (process.env.AI_ALLOW_DRAFT_PROCESSING === 'true' && getAiMode() !== 'OFF') {
           const pending = await tx.aiProcessingJob.count({ where: { evidenceId: id, status: { in: ['QUEUED', 'PROCESSING'] } } });
           if (!pending) await tx.aiProcessingJob.create({ data: { evidenceId: id } });
         }

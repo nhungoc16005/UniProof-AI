@@ -18,7 +18,39 @@ export const ReviewQueue: React.FC = () => {
   const query = params.get('q') || '';
   const page = Math.max(1, Number(params.get('page')) || 1);
   const [search, setSearch] = useState(query);
+  const [aiFilter, setAiFilter] = useState<'ALL' | 'ALERT' | 'DUPLICATE' | 'GREEN'>('ALL');
   const [items, setItems] = useState<Evidence[]>([]);
+
+  const getAiSignal = (e: any): { key: 'DUPLICATE' | 'FAILED' | 'RED' | 'YELLOW' | 'GREEN'; label: string; badgeClass: string } | null => {
+    const flags = Array.isArray(e?.anomalyFlags) ? e.anomalyFlags : [];
+    if (flags.some((f: any) => f.flagType === 'DUPLICATE')) {
+      return { key: 'DUPLICATE', label: 'Trùng lặp (DUPLICATE)', badgeClass: 'bg-purple-50 text-purple-700 border-purple-200' };
+    }
+    const latestJob = e?.aiProcessingJobs?.[0];
+    if (latestJob?.status === 'FAILED' || latestJob?.status === 'UNAVAILABLE') {
+      return { key: 'FAILED', label: 'AI lỗi (Cần duyệt tay)', badgeClass: 'bg-orange-50 text-orange-700 border-orange-200' };
+    }
+    const tier = latestJob?.pipelineRuns?.[0]?.output?.tier;
+    if (tier === 'RED' || e?.status === 'INVALID') {
+      return { key: 'RED', label: 'Nghi vấn (RED)', badgeClass: 'bg-rose-50 text-rose-700 border-rose-200' };
+    }
+    if (tier === 'YELLOW_STRONG' || tier === 'YELLOW') {
+      return { key: 'YELLOW', label: 'Cần xem kỹ (YELLOW)', badgeClass: 'bg-amber-50 text-amber-800 border-amber-200' };
+    }
+    if (tier === 'GREEN') {
+      return { key: 'GREEN', label: 'Đạt chuẩn (GREEN)', badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
+    }
+    return null;
+  };
+
+  const visibleItems = items.filter((e) => {
+    if (aiFilter === 'ALL') return true;
+    const sig = getAiSignal(e);
+    if (aiFilter === 'ALERT') return sig?.key === 'RED' || sig?.key === 'FAILED' || sig?.key === 'YELLOW' || sig?.key === 'DUPLICATE';
+    if (aiFilter === 'DUPLICATE') return sig?.key === 'DUPLICATE';
+    if (aiFilter === 'GREEN') return sig?.key === 'GREEN';
+    return true;
+  });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [total, setTotal] = useState(0);
@@ -233,6 +265,21 @@ export const ReviewQueue: React.FC = () => {
           <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
         </div>
 
+        <div className="relative">
+          <select
+            aria-label="Lọc tín hiệu AI"
+            value={aiFilter}
+            onChange={(e) => setAiFilter(e.target.value as any)}
+            className="h-9 appearance-none rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] pl-3 pr-8 text-xs font-semibold text-[#0F172A] focus:bg-white focus:border-[#1D6FC2] focus:outline-none transition-colors cursor-pointer"
+          >
+            <option value="ALL">Tất cả tín hiệu AI</option>
+            <option value="ALERT">Cần chú ý (RED / Lỗi / Trùng / Vàng)</option>
+            <option value="DUPLICATE">Chỉ hồ sơ trùng lặp</option>
+            <option value="GREEN">Đạt chuẩn (GREEN)</option>
+          </select>
+          <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+        </div>
+
         <button
           type="button"
           onClick={() => { void load(); void loadSummary(); }}
@@ -256,7 +303,7 @@ export const ReviewQueue: React.FC = () => {
             <RefreshCw className="mx-auto h-6 w-6 animate-spin text-[#1D6FC2] mb-2" />
             Đang tải danh sách minh chứng…
           </div>
-        ) : items.length === 0 ? (
+        ) : visibleItems.length === 0 ? (
           <div className="p-12 text-center">
             <FileCheck className="mx-auto h-10 w-10 text-[#94A3B8] mb-2" />
             <p className="font-heading font-bold text-sm text-[#0F172A]">Không có minh chứng phù hợp</p>
@@ -275,15 +322,24 @@ export const ReviewQueue: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E2E8F0]">
-                {items.map((e) => (
+                {visibleItems.map((e) => {
+                  const aiSignal = getAiSignal(e);
+                  return (
                   <tr key={e.id} className="hover:bg-[#F8FAFC]/80 transition-colors">
                     <td className="py-3.5 px-4">
                       <p className="font-bold text-[#0F172A] line-clamp-2">{e.declaredActivityName}</p>
-                      {e.criterionAssessment?.criterion && (
-                        <p className="text-xs text-[#64748B] mt-0.5">
-                          Tiêu chí {e.criterionAssessment.criterion.code}
-                        </p>
-                      )}
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                        {e.criterionAssessment?.criterion && (
+                          <span className="text-xs text-[#64748B]">
+                            Tiêu chí {e.criterionAssessment.criterion.code}
+                          </span>
+                        )}
+                        {aiSignal && (
+                          <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold ${aiSignal.badgeClass}`}>
+                            {aiSignal.label}
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="py-3.5 px-4">
                       <div className="flex items-center gap-2.5">
@@ -331,7 +387,8 @@ export const ReviewQueue: React.FC = () => {
                       </div>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>

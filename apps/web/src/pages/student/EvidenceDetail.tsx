@@ -305,7 +305,7 @@ export const EvidenceDetail: React.FC = () => {
           />
 
           {/* Evidence Gap (Còn thiếu gì?) */}
-          {verif?.evidenceGap && (
+          {verif?.evidenceGap && evidence.permissions?.canSupplement && (
             <EvidenceGapBox
               gap={verif.evidenceGap}
               onSupplementClick={() => navigate(`/student/evidence/${evidence.id}/supplement`)}

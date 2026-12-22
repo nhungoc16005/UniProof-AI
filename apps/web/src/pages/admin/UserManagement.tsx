@@ -23,7 +23,9 @@ import {
   Layers,
   School,
   FileSpreadsheet,
+  AlertCircle,
 } from 'lucide-react';
+import { ProfileDataIssues } from './ProfileDataIssues';
 import { toast } from '../../components/ui/Toast';
 import {
   ClassModal,
@@ -42,7 +44,7 @@ export const UserManagement: React.FC = () => {
   const [loadError, setLoadError] = useState('');
   const [userPage, setUserPage] = useState(1);
 
-  const [viewMode, setViewMode] = useState<'HIERARCHY' | 'FLAT'>('HIERARCHY');
+  const [viewMode, setViewMode] = useState<'HIERARCHY' | 'FLAT' | 'ISSUES'>('HIERARCHY');
 
   // Drilldown state
   const [drillLevel, setDrillLevel] = useState<'FACULTIES' | 'CLASSES' | 'STUDENTS'>('FACULTIES');
@@ -208,24 +210,6 @@ export const UserManagement: React.FC = () => {
     } catch (err) {
       console.error('Lỗi cập nhật trạng thái người dùng', err);
       toast.error('Không thể cập nhật trạng thái tài khoản.');
-    }
-  };
-
-  const handleDeleteUser = async (userToDelete: User) => {
-    if (
-      !window.confirm(
-        `Bạn có chắc chắn muốn khóa tài khoản "${userToDelete.fullName}" (${userToDelete.email})?\nLưu ý: Tài khoản sẽ bị khóa; lịch sử đánh giá được giữ lại.`
-      )
-    ) {
-      return;
-    }
-    try {
-      await apiClient.updateUser(userToDelete.id, { isActive: false });
-      setUsers((prev) => prev.filter((u) => u.id !== userToDelete.id));
-      toast.success('Đã khóa tài khoản và giữ nguyên lịch sử.');
-    } catch (err: any) {
-      console.error('Lỗi xóa người dùng', err);
-      toast.error(err.response?.data?.message || 'Không thể xóa người dùng này.');
     }
   };
 
@@ -545,14 +529,6 @@ export const UserManagement: React.FC = () => {
       >
         <KeyRound className="w-3.5 h-3.5" />
       </button>
-      <button
-        type="button"
-        onClick={() => handleDeleteUser(u)}
-        className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
-        title="Khóa & ẩn tài khoản"
-      >
-        <Trash2 className="w-3.5 h-3.5" />
-      </button>
     </div>
   );
 
@@ -696,6 +672,19 @@ export const UserManagement: React.FC = () => {
           >
             <Layers className="w-3.5 h-3.5" />
             <span>Tra cứu toàn trường ({users.length})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setViewMode('ISSUES')}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+              viewMode === 'ISSUES'
+                ? 'bg-white text-[#1D6FC2] shadow-2xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <AlertCircle className="w-3.5 h-3.5" />
+            <span>Báo sai hồ sơ</span>
           </button>
         </div>
       </div>
@@ -1073,6 +1062,8 @@ export const UserManagement: React.FC = () => {
       )}
 
       {/* 5. TAB 2: TRA CỨU TOÀN TRƯỜNG */}
+      {viewMode === 'ISSUES' && <ProfileDataIssues embedded />}
+
       {viewMode === 'FLAT' && (
         <div className="space-y-3">
           {/* Search & Filters Bar đồng bộ chuẩn Safari */}

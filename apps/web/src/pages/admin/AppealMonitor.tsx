@@ -41,12 +41,14 @@ const blocks = (a: Appeal) => !!a.stage && !['REPUBLISHED', 'REJECTED'].includes
 
 export function AppealMonitor() {
   const [params] = useSearchParams();
-  const { activeTerm } = useAuth();
+  const { activeTerm, terms } = useAuth();
   const termId = params.get('termId') || activeTerm.id;
-  return <Monitor key={termId} termId={termId} />;
+  const currentTerm = terms.find((t) => t.id === termId) ?? (activeTerm?.id === termId ? activeTerm : undefined);
+  const isTermLocked = Boolean(currentTerm && (currentTerm.status === 'CLOSED' || currentTerm.correctionOnly));
+  return <Monitor key={termId} termId={termId} isTermLocked={isTermLocked} />;
 }
 
-function Monitor({ termId }: { termId: string }) {
+function Monitor({ termId, isTermLocked }: { termId: string; isTermLocked: boolean }) {
   const [rows, setRows] = useState<Appeal[]>();
   const [faculty, setFaculty] = useState('');
   const [stage, setStage] = useState('');
@@ -339,7 +341,7 @@ function Monitor({ termId }: { termId: string }) {
                           >
                             <Eye className="h-3.5 w-3.5" />
                           </button>
-                          {a.status === 'PENDING' && (
+                          {a.status === 'PENDING' && !isTermLocked && (
                             <button
                               type="button"
                               title="Nhắc Khoa xem xét"
@@ -491,7 +493,7 @@ function Monitor({ termId }: { termId: string }) {
                 Mở phiếu sinh viên
               </Link>
               <div className="flex items-center gap-2">
-                {detail.status === 'PENDING' && (
+                {detail.status === 'PENDING' && !isTermLocked && (
                   <button
                     type="button"
                     onClick={() => void handleRemind(detail)}

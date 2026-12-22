@@ -616,8 +616,10 @@ export class GroundingImportService {
           await tx.clubLeadershipGrounding.createMany({
             data: validClubItems.map((item) => ({ ...item, batchId: batch.id })),
           });
-          for (const studentId of affectedStudentIds) {
-            await this.assessmentsService.syncStudentGrounding(tx, studentId, dto.termId, rubric.id);
+          if (term.evidenceBasisWorkflowEnabled) {
+            for (const studentId of affectedStudentIds) {
+              await this.assessmentsService.syncStudentGrounding(tx, studentId, dto.termId, rubric.id);
+            }
           }
         }
 
@@ -660,11 +662,20 @@ export class GroundingImportService {
     this.assertStaffFacultyScope(actor);
     if (!termId) throw new BadRequestException('Thiếu mã kỳ đánh giá');
 
+    const term = await this.prisma.term.findUnique({
+      where: { id: termId },
+      select: { workflowEnabled: true },
+    });
+
     const allRows = await this.prisma.clubLeadershipGrounding.findMany({
       where: {
         termId,
         status: GroundingStatus.ACTIVE,
-        ...(actor.role === Role.STAFF ? { student: { class: { facultyId: actor.facultyId! } } } : {}),
+        ...(actor.role === Role.STAFF
+          ? term?.workflowEnabled
+            ? { student: { assessmentHandoffs: { some: { termId, facultyId: actor.facultyId! } } } }
+            : { student: { class: { facultyId: actor.facultyId! } } }
+          : {}),
       },
       include: {
         student: {
@@ -758,14 +769,21 @@ export class GroundingImportService {
       });
       if (!student) throw new NotFoundException(`Không tìm thấy sinh viên có MSSV ${studentCode}`);
 
-      if (actor.role === Role.STAFF && student.class?.facultyId !== actor.facultyId) {
-        throw new ForbiddenException('Sinh viên không thuộc Khoa bạn phụ trách');
-      }
-
       const handoff = await tx.assessmentHandoff.findFirst({
         where: { termId: dto.termId, studentId: student.id },
-        select: { status: true },
+        select: { status: true, facultyId: true },
       });
+      if (term.workflowEnabled && !handoff) {
+        throw new BadRequestException('Sinh viên chưa thuộc danh sách đánh giá của kỳ');
+      }
+      if (actor.role === Role.STAFF) {
+        const scopeFacultyId = term.workflowEnabled ? handoff?.facultyId : student.class?.facultyId;
+        if (scopeFacultyId !== actor.facultyId) {
+          throw new ForbiddenException('Sinh viên không thuộc Khoa bạn phụ trách');
+        }
+      }
+
+      await this.workflow.assertReviewWindow(tx, dto.termId, [student.id], false);
       const isLocked = await this.clubImportLocks(tx, dto.termId, [student.id]);
       if (['SENT', 'EXCLUDED'].includes(handoff?.status ?? '') || isLocked(student.id, '4')) {
         throw new BadRequestException('Phiếu của sinh viên đã khóa, đã chốt điểm hoặc đã công bố');
@@ -821,7 +839,9 @@ export class GroundingImportService {
         },
       });
 
-      await this.assessmentsService.syncStudentGrounding(tx, student.id, dto.termId);
+      if (term.evidenceBasisWorkflowEnabled) {
+        await this.assessmentsService.syncStudentGrounding(tx, student.id, dto.termId);
+      }
       await tx.auditLog.create({
         data: {
           userId: actor.id,
@@ -846,9 +866,6 @@ export class GroundingImportService {
       if (!existing || existing.status !== GroundingStatus.ACTIVE) {
         throw new NotFoundException('Không tìm thấy thành viên CLB đang hiệu lực');
       }
-      if (actor.role === Role.STAFF && existing.student.class?.facultyId !== actor.facultyId) {
-        throw new ForbiddenException('Không có quyền chỉnh sửa sinh viên thuộc Khoa khác');
-      }
 
       const term = await lockTerm(tx, existing.termId);
       if (term.correctionOnly) throw new BadRequestException('Kỳ chỉ mở để hiệu chỉnh kết quả');
@@ -856,8 +873,15 @@ export class GroundingImportService {
 
       const handoff = await tx.assessmentHandoff.findFirst({
         where: { termId: existing.termId, studentId: existing.studentId },
-        select: { status: true },
+        select: { status: true, facultyId: true },
       });
+      if (actor.role === Role.STAFF) {
+        const scopeFacultyId = term.workflowEnabled ? handoff?.facultyId : existing.student.class?.facultyId;
+        if (scopeFacultyId !== actor.facultyId) {
+          throw new ForbiddenException('Không có quyền chỉnh sửa sinh viên thuộc Khoa khác');
+        }
+      }
+      await this.workflow.assertReviewWindow(tx, existing.termId, [existing.studentId], false);
       const isLocked = await this.clubImportLocks(tx, existing.termId, [existing.studentId]);
       if (['SENT', 'EXCLUDED'].includes(handoff?.status ?? '') || isLocked(existing.studentId, existing.criterionCode)) {
         throw new BadRequestException('Phiếu của sinh viên đã khóa, đã chốt điểm hoặc đã công bố');
@@ -882,7 +906,9 @@ export class GroundingImportService {
         },
       });
 
-      await this.assessmentsService.syncStudentGrounding(tx, existing.studentId, existing.termId);
+      if (term.evidenceBasisWorkflowEnabled) {
+        await this.assessmentsService.syncStudentGrounding(tx, existing.studentId, existing.termId);
+      }
       await tx.auditLog.create({
         data: {
           userId: actor.id,
@@ -908,9 +934,6 @@ export class GroundingImportService {
       if (!existing || existing.status !== GroundingStatus.ACTIVE) {
         throw new NotFoundException('Không tìm thấy thành viên CLB đang hiệu lực');
       }
-      if (actor.role === Role.STAFF && existing.student.class?.facultyId !== actor.facultyId) {
-        throw new ForbiddenException('Không có quyền xóa sinh viên thuộc Khoa khác');
-      }
 
       const term = await lockTerm(tx, existing.termId);
       if (term.correctionOnly) throw new BadRequestException('Kỳ chỉ mở để hiệu chỉnh kết quả');
@@ -918,8 +941,15 @@ export class GroundingImportService {
 
       const handoff = await tx.assessmentHandoff.findFirst({
         where: { termId: existing.termId, studentId: existing.studentId },
-        select: { status: true },
+        select: { status: true, facultyId: true },
       });
+      if (actor.role === Role.STAFF) {
+        const scopeFacultyId = term.workflowEnabled ? handoff?.facultyId : existing.student.class?.facultyId;
+        if (scopeFacultyId !== actor.facultyId) {
+          throw new ForbiddenException('Không có quyền xóa sinh viên thuộc Khoa khác');
+        }
+      }
+      await this.workflow.assertReviewWindow(tx, existing.termId, [existing.studentId], false);
       const isLocked = await this.clubImportLocks(tx, existing.termId, [existing.studentId]);
       if (['SENT', 'EXCLUDED'].includes(handoff?.status ?? '') || isLocked(existing.studentId, existing.criterionCode)) {
         throw new BadRequestException('Phiếu của sinh viên đã khóa, đã chốt điểm hoặc đã công bố');
@@ -930,7 +960,9 @@ export class GroundingImportService {
         data: { status: GroundingStatus.REVOKED },
       });
 
-      await this.assessmentsService.syncStudentGrounding(tx, existing.studentId, existing.termId);
+      if (term.evidenceBasisWorkflowEnabled) {
+        await this.assessmentsService.syncStudentGrounding(tx, existing.studentId, existing.termId);
+      }
       await tx.auditLog.create({
         data: {
           userId: actor.id,
@@ -1267,8 +1299,10 @@ export class GroundingImportService {
               revokeReason: reason.trim(),
             },
           });
-          for (const studentId of studentIds) {
-            await this.assessmentsService.syncStudentGrounding(tx, studentId, batch.termId);
+          if (term.evidenceBasisWorkflowEnabled) {
+            for (const studentId of studentIds) {
+              await this.assessmentsService.syncStudentGrounding(tx, studentId, batch.termId);
+            }
           }
         }
 
