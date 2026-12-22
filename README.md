@@ -16,6 +16,11 @@ Tài liệu bắt đầu tại **[docs/README.md](docs/README.md)**. Hướng d�
 
 Script build/dev nằm trong package.json từng ứng dụng; root chưa có orchestration hoàn chỉnh. Backend khởi động worker poll DB/gọi AI, nên không start chỉ để audit hoặc xem tài liệu. Kiểm tra thuần được chỉ dẫn tại TEST_PLAN; không dùng `npm test` backend trong audit vì có integration ghi fixture.
 
-Docker local dùng PostgreSQL 17 với pgvector và volume riêng cho PG17. Để dựng DB mới từ baseline Prisma và chạy integration, xem [quy trình PostgreSQL cách ly](docs/TEST_PLAN.md#postgresql-17-local).
+Docker local dùng PostgreSQL 17 với volume riêng cho PG17 (đã gỡ extension `pgvector` và tính năng RAG quy chế ở Giai đoạn 2). Để dựng DB mới từ baseline Prisma và chạy integration, xem [quy trình PostgreSQL cách ly](docs/TEST_PLAN.md#postgresql-17-local).
 
-Bộ tài liệu khởi tạo2026-11-15 không sửa application code hoặc dữ liệu; các finding audit vẫn mở và cần xử lý theo công việc được giao.
+### Kiểm thử toàn trình với Mock AI & Dữ liệu kỳ test cô lập
+- Bật `AI_MODE=MOCK` (tuỳ chọn `AI_MOCK_DEFAULT_SCENARIO=GREEN`) trong `apps/backend/.env` để giả lập đầy đủ kết quả AI chuẩn `schemaVersion: '1.0'` mà không cần chạy `apps/ai-service`.
+- Đặt từ khóa trong tên tệp tải lên để kích hoạt kịch bản: `mock_green`, `mock_yellow`, `mock_red`, `mock_dup`, `mock_slow`, `mock_timeout`, `mock_error`.
+- Dữ liệu test cô lập theo kỳ (`TEST_MOCK_FLOW`): chạy `npm --prefix apps/backend run seed:mock-term` để bơm dữ liệu mẫu và `npm --prefix apps/backend run purge:mock-term` để xóa sạch toàn bộ dữ liệu có tiền tố `TEST_` theo đúng thứ tự ngược khóa ngoại.
+
+Bộ tài liệu khởi tạo 2026-11-15 được cập nhật đồng bộ qua các đợt hoàn thiện đến 2026-12-23 (Giai đoạn 1–4 dọn schema, AI Mock & script test cô lập).

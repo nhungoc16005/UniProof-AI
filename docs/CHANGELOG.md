@@ -1,5 +1,18 @@
 # Nhật ký công việc
 
+## 2026-12-23 — Giai đoạn 4: Bộ script Seed / Purge kỳ test cô lập & Đồng bộ tài liệu dự án
+
+- **Phạm vi:**
+  - **Prisma Scripts & Package:** [mock-term-guard.ts](../apps/backend/prisma/scripts/mock-term-guard.ts), [seed-mock-term.ts](../apps/backend/prisma/scripts/seed-mock-term.ts), [purge-mock-term.ts](../apps/backend/prisma/scripts/purge-mock-term.ts), [package.json](../apps/backend/package.json), [mock-term-guard.test.cjs](../apps/backend/test/mock-term-guard.test.cjs), [evidence-processing-worker.test.cjs](../apps/backend/test/evidence-processing-worker.test.cjs).
+  - **Tài liệu:** [README.md](../README.md), [PROJECT_OVERVIEW.md](PROJECT_OVERVIEW.md), [BACKLOG.md](BACKLOG.md), [CHANGELOG.md](CHANGELOG.md).
+- **Thay đổi thực tế:**
+  1. Tạo cặp script `seed:mock-term` và `purge:mock-term` cô lập dữ liệu kiểm thử dưới `termCode = "TEST_MOCK_FLOW"` (bơm đủ các case `GREEN`, `YELLOW_STRONG`, `RED`, cặp `DUPLICATE`, `TIMEOUT`, `HTTP_5XX`, `DRAFT`, `PROCESSING`, kèm `Activity`, `ImportBatch`, `Appeal`) và xóa theo đúng thứ tự ngược FK kèm khóa cứng `assertTestTermCode` chỉ cho phép `TEST_*`.
+  2. Đồng bộ `README.md`, `PROJECT_OVERVIEW.md` (36 models, 19 migrations, gỡ RAG/`pgvector`/điểm lớp, bổ sung proxy `/ai-lab` & `AI_MODE=MOCK`) và `BACKLOG.md`.
+- **Kiểm chứng:**
+  - `tsc --noEmit` (BE & FE), `nest build`, `vite build` (`✓ 1714 modules transformed.`, `✓ built in 2.67s`) -> **PASS**.
+  - `node --test` toàn bộ 12 bộ Backend pure tests (25 suites, gồm `mock-term-guard.test.cjs` và `ai-mock-adapter.test.cjs`) -> **196/196 PASS**.
+  - Đã bật `colima` + container `edupoint-postgres` (`127.0.0.1:5432/edupoint_db`), dọn 1 dòng lỗi lặp của baseline và đánh dấu `20261115000100` / `20261123000100` đã áp dụng (cột đã tồn tại từ trước), sau đó áp dụng thành công migration `20261223000100_schema_cleanup_and_ai_indexes` -> `prisma migrate status` báo **19 migrations — Database schema is up to date!**.
+
 ## 2026-12-23 — Giai đoạn 3: Xây dựng lớp Mock AI (`AI_MODE=MOCK`) trong Backend
 
 - **Phạm vi:**

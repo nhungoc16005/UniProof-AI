@@ -51,7 +51,7 @@ Frontend: React18, TypeScript5, Vite5, Tailwind3, React Router6, Axios, lucide-r
 
 Không có repository layer riêng: controller → service → Prisma trực tiếp. PostgreSQL/Storage được thiết kế dùng Supabase; chưa kiểm tra deployment hoặc connection thực. Auth hiện là JWT do backend phát, không phải Supabase Auth/SSO.
 
-Worker trong EvidenceModule được khởi tạo cùng backend, poll job DB mỗi 3 giây và gọi AI_PIPELINE_URL; không cần BullMQ/Redis cho đường chạy đang có. Khởi động backend có thể ghi persistent job và gọi pipeline.
+Worker trong EvidenceModule được khởi tạo cùng backend, poll job DB mỗi 3 giây và gọi `AI_PIPELINE_URL` (hoặc `AiMockAdapter` khi `AI_MODE=MOCK`); không cần BullMQ/Redis cho đường chạy đang có. Khởi động backend có thể ghi persistent job và gọi pipeline. Các endpoint `/ai-test` và `/ai-lab` đều đi qua Backend proxy (`/api/evidence/ai/*`, bảo vệ bằng JWT + `AI_PIPELINE_TOKEN`).
 
 ## Cấu trúc và phụ thuộc module
 
@@ -110,13 +110,15 @@ Một đường đi trọng tâm:
 
 ## Mô hình dữ liệu và ràng buộc
 
-[Schema Prisma](../apps/backend/prisma/schema.prisma) có 34 model. Các quan hệ quan trọng:
+[Schema Prisma](../apps/backend/prisma/schema.prisma) hiện có **36 model** (đã dọn bỏ `RegulationDocument`, `RegulationChunk` + `pgvector` và các cột đánh giá lớp `classScore*`/AI dư thừa ở đợt 2026-12-23). Các quan hệ quan trọng:
 
 - Faculty 1–n Class; User có class/faculty hiện tại. AssessmentHandoff giữ snapshot lịch sử, không dùng thay nhau.
 - Term 1–n RubricVersion; version có category/criterion; template/version mẫu là nguồn copy độc lập.
 - CriterionAssessment unique(studentId,termId,criterionId), tách selfScore/verifiedData/suggestedScore/officialScore.
 - Submission unique(student,term,rubric); Handoff unique(student,term); Publication unique(student,term,revision), snapshot JSON.
-- Evidence nối student/term/activity? và CriterionAssessment?, có files, review, nguồn xác minh, supplement, suggestion, jobs/runs/steps.
+- Evidence nối student/term/activity? và CriterionAssessment?, mặc định `DRAFT`, có files (lưu `sha256`/`pHash` có index), review, nguồn xác minh, supplement, suggestion, jobs/runs/steps (`AiPipelineStep.output` chỉ lưu metadata gọn `{ status, errorCode, latencyMs }`).
+- `Activity` đã có khóa ngoại (`termId`, `facultyId`, `criterionId`, `createdById`) và index `[termId, facultyId]`, `[termId, criterionId]`.
+- `ImportBatch`, `AcademicGrounding`, `ClubLeadershipGrounding` quản lý lô import Excel học vụ, hoạt động và CLB/Ban cán sự.
 - Appeal nối student và tùy loại evidence/criterion/publicationRevision; Correction giữ sourcePublication/revision và handoff.
 - DeadlineExtension dùng targetType/targetId đa hình; không có FK trực tiếp targetId đến cả User/Class, service cần kiểm hợp lệ.
 - Notification.dedupeKey unique; ProfileDataIssue giữ currentData/resolution; AuditLog lưu actor/action/entity/old/new.
@@ -179,21 +181,28 @@ Chỉ kiểm tra nguồn, không áp dụng hoặc reset database. Thứ tự:
 | [20261107000100_auth_session_version](../apps/backend/prisma/migrations/20261107000100_auth_session_version/migration.sql) | authVersion và thu hồi phiên |
 | [20261107000200_activity_participant_lifecycle](../apps/backend/prisma/migrations/20261107000200_activity_participant_lifecycle/migration.sql) | Vòng đời điểm danh |
 | [20261107000300_core_workflow_completion](../apps/backend/prisma/migrations/20261107000300_core_workflow_completion/migration.sql) | Profile issue, gia hạn, hiệu chỉnh và luồng lõi |
+| [20261115000100_ai_pipeline_actor_audit](../apps/backend/prisma/migrations/20261115000100_ai_pipeline_actor_audit/migration.sql) | Audit actorType và cấu hình pipeline AI |
+| [20261117000100_evidence_grounding_and_batch_finalize](../apps/backend/prisma/migrations/20261117000100_evidence_grounding_and_batch_finalize/migration.sql) | Căn cứ chấm điểm và chốt phiếu hàng loạt (F15) |
+| [20261117000200_academic_grounding_provenance](../apps/backend/prisma/migrations/20261117000200_academic_grounding_provenance/migration.sql) | Truy vết nguồn căn cứ học vụ |
+| [20261123000100_club_grounding_provenance](../apps/backend/prisma/migrations/20261123000100_club_grounding_provenance/migration.sql) | Truy vết nguồn căn cứ CLB/BTC |
+| [20261214000100_school_activity_batches](../apps/backend/prisma/migrations/20261214000100_school_activity_batches/migration.sql) | Cho phép ImportBatch.facultyId rỗng với ACTIVITY cấp Trường |
+| [20261214000200_appeal_attachments](../apps/backend/prisma/migrations/20261214000200_appeal_attachments/migration.sql) | Bảng AppealAttachment lưu tệp đính kèm phúc khảo |
+| [20261223000100_schema_cleanup_and_ai_indexes](../apps/backend/prisma/migrations/20261223000100_schema_cleanup_and_ai_indexes/migration.sql) | Gỡ RAG/pgvector, classScore*, cột AI thừa; thêm FK Activity & hash index EvidenceFile |
 
-Migrations là lịch sử repo, không chứng minh deployed database đã chạy đầy đủ. Seed định nghĩa dữ liệu đầu kỳ/mẫu và tài khoản thử; không chạy để xem kiến trúc.
+Tổng cộng **19 migrations**. Migrations là lịch sử repo, không chứng minh deployed database đã chạy đầy đủ. Seed định nghĩa dữ liệu đầu kỳ/mẫu (`seed.ts`) hoặc kỳ test cô lập (`seed:mock-term` / `purge:mock-term`).
 
-Compose dùng `pgvector/pgvector:pg17`, volume PG17 riêng và bật extension `vector` trong schema `public` khi khởi tạo volume mới. Quy trình [dựng PostgreSQL local](TEST_PLAN.md#postgresql-17-local) giữ nguyên các migration đã phát hành.
+Compose dùng PostgreSQL 17, volume PG17 riêng (đã gỡ `pgvector` từ `schema.prisma`). Quy trình [dựng PostgreSQL local](TEST_PLAN.md#postgresql-17-local) giữ nguyên các migration đã phát hành.
 
 ## Điều hướng và trách nhiệm màn hình
 
 Nguồn: [roleNavigation](../apps/web/src/lib/roleNavigation.ts), [routes](../apps/web/src/routes.tsx).
 
-| Vai trò | 5 nhóm chính hiện tại |
+| Vai trò | Nhóm điều hướng chính hiện tại |
 |---|---|
-| STAFF | Tổng quan Khoa (/officer); Thẩm định đánh giá (/officer/evaluations); Phúc khảo (/officer/appeals); Hoạt động & điểm danh (/officer/activities); Tiêu chí & quy chế (/officer/criteria) |
-| ADMIN | Bảng điều hành (/admin); Tiếp nhận & Công bố (/admin/results); Dữ liệu & Kỳ đánh giá (/admin/terms); Quản lý tài khoản (/admin/users); Giám sát & Nhật ký (/admin/monitoring) |
+| STAFF | Tổng quan Khoa (/officer); Thẩm định & Bàn giao (/officer/evaluations, /officer/queue); Hoạt động & Căn cứ Khoa (/officer/activities, /officer/grounding-import); Giải quyết phúc khảo (/officer/appeals) |
+| ADMIN | Bảng điều hành (/admin); Quản lý đánh giá (/admin/results, /admin/activities, /admin/clubs, /admin/appeals); Thiết lập kỳ & Tiêu chí (/admin/terms, /admin/criteria); Người dùng & Hệ thống (/admin/users, /admin/monitoring) |
 
-STUDENT vào bảng điểm /student/scores để tự đánh giá và gắn minh chứng; các route evidence/new, criteria, what-can-i-claim redirect tại đây. officer/external-activities→activities; officer/reports và students/legacy→phần kết quả Tổng quan. admin/rules→criteria; các AI-center/config/ground-truth/evaluation redirect về admin; audit-logs/health→monitoring. reset-password→forgot-password; organizer-confirm→login. File màn hình tồn tại nhưng route redirect không chứng minh tính năng đó đang dùng.
+STUDENT vào bảng điểm /student/scores để tự đánh giá và gắn minh chứng; các route evidence/new, criteria, what-can-i-claim redirect tại đây. Tính năng `/regulations` (Tra cứu Quy chế / RAG) và `recordClassAssessment` đã được gỡ bỏ hoàn toàn. officer/external-activities→activities; officer/reports và students/legacy→phần kết quả Tổng quan. admin/rules, admin/knowledge-base→criteria; admin/reports→results; các AI-center/config/ground-truth/evaluation redirect về admin; audit-logs/health→monitoring. reset-password→forgot-password; organizer-confirm→login.
 
 Navigation mang kỳ; returnTo nội bộ hợp lệ khôi phục bộ lọc; refresh/Back/Forward và active state cần nghiệm thu. Nhóm Thẩm định có tab Theo lớp và Hàng đợi minh chứng & AI; Phúc khảo là menu riêng. Student đang có gap đồng bộ kỳ URL/context (BL-024).
 

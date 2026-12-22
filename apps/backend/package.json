@@ -17,6 +17,8 @@
     "prisma:migrate": "prisma migrate dev",
     "prisma:studio": "prisma studio",
     "prisma:seed": "ts-node prisma/seed.ts",
+    "seed:mock-term": "ts-node prisma/scripts/seed-mock-term.ts",
+    "purge:mock-term": "ts-node prisma/scripts/purge-mock-term.ts",
     "prebuild": "prisma generate",
     "test": "node --test test/*.test.cjs",
     "test:integration": "node --test test/workflow.integration.test.cjs",

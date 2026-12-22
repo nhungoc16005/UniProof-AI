@@ -1,5 +1,14 @@
 # Backlog dự án
 
+## Đợt dọn kiến trúc, AI Mock & Test cô lập · 23/12/2026
+
+| Giai đoạn | Trạng thái | Nội dung chính |
+|---|---|---|
+| Giai đoạn 1 | Done | Gỡ tính năng Tra cứu Quy chế / RAG ở FE & BE, gỡ dead code `recordClassAssessment`, dọn file/thư mục rỗng, chuyển `/ai-lab` qua Backend proxy (`/evidence/ai/*`). |
+| Giai đoạn 2 | Done (chờ `prisma migrate deploy` khi bật DB) | Dọn `schema.prisma` còn 36 models (`20261223000100_schema_cleanup_and_ai_indexes`): xóa `RegulationChunk`, `RegulationDocument`, `pgvector`, `classScore*`, cột AI dư thừa; thêm FK/Index `Activity` và `EvidenceFile.sha256`/`pHash`; tối ưu `EvidenceProcessingWorker` bỏ `take: 1000` JSON và phân loại `errorCode`. |
+| Giai đoạn 3 | Done | Xây dựng `AiMockAdapter` (`AI_MODE=MOCK`) hỗ trợ 7 kịch bản theo tên file (`mock_green`, `mock_yellow`, `mock_red`, `mock_dup`, `mock_slow`, `mock_timeout`, `mock_error`) cho Worker, `/ai-test`, `/ai-lab` và health check. |
+| Giai đoạn 4 | Done | Tạo `seed-mock-term.ts` & `purge-mock-term.ts` cô lập kỳ `TEST_MOCK_FLOW` (có khóa bảo vệ tiền tố `TEST_`) và đồng bộ `README.md`, `PROJECT_OVERVIEW.md`, `CHANGELOG.md`. |
+
 ## Phần 5 · Chờ nghiệm thu tay
 
 | Đợt | Phạm vi | Kiểm chứng |

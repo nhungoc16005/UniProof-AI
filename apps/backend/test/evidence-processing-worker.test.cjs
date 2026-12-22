@@ -410,6 +410,7 @@ test('worker queries indexed EvidenceFile hashes, persists sha256/pHash, and wri
     assessmentSubmission: { findUnique: async () => ({ status: 'SUBMITTED' }) },
     assessmentHandoff: { findUnique: async () => ({ status: 'WORKING' }) },
     verificationResult: { create: async () => {} },
+    anomalyFlag: { create: async () => {} },
     aiSuggestion: { create: async () => {} },
     aiPipelineRun: { update: async (args) => { writes.push(['run', args]); } },
     aiPipelineStep: { update: async (args) => { writes.push(['step', args]); } },
