@@ -1,5 +1,22 @@
 # Nhật ký công việc
 
+## 2026-12-23 — Giai đoạn 1: Gỡ tính năng Quy chế/RAG, dọn Dead Code & chuyển `/ai-lab` sang Backend proxy
+
+- **Phạm vi:**
+  - **Frontend:** [routes.tsx](../apps/web/src/routes.tsx), [AppLayout.tsx](../apps/web/src/layouts/AppLayout.tsx), [apiClient.ts](../apps/web/src/lib/apiClient.ts), [types/index.ts](../apps/web/src/types/index.ts), [EvidenceDetail.tsx](../apps/web/src/pages/student/EvidenceDetail.tsx), [ScoreReport.tsx](../apps/web/src/pages/student/ScoreReport.tsx), [CriteriaRulesView.tsx](../apps/web/src/pages/officer/CriteriaRulesView.tsx), [AiOcrLab.tsx](../apps/web/src/pages/common/AiOcrLab.tsx); xóa [RegulationRAG.tsx](../apps/web/src/pages/common/RegulationRAG.tsx), [KnowledgeBase.tsx](../apps/web/src/pages/admin/KnowledgeBase.tsx), [SystemHealth.tsx](../apps/web/src/pages/admin/SystemHealth.tsx) và các thư mục rỗng.
+  - **Backend:** [criteria.controller.ts](../apps/backend/src/criteria/criteria.controller.ts), [criteria.service.ts](../apps/backend/src/criteria/criteria.service.ts), [criteria.dto.ts](../apps/backend/src/criteria/dto/criteria.dto.ts), [assessments.controller.ts](../apps/backend/src/assessments/assessments.controller.ts), [assessments.service.ts](../apps/backend/src/assessments/assessments.service.ts), [evidence.controller.ts](../apps/backend/src/evidence/evidence.controller.ts), [evidence.service.ts](../apps/backend/src/evidence/evidence.service.ts), [evidence.dto.ts](../apps/backend/src/evidence/dto/evidence.dto.ts), [workflow.integration.test.cjs](../apps/backend/test/workflow.integration.test.cjs); xóa `apps/backend/src/jobs/queue.module.ts` và các thư mục rỗng (`regulations`, `rule-engine`, `jobs`).
+  - **Schema DB:** Chưa sửa `schema.prisma` hay tạo migration trong Giai đoạn 1.
+- **Thay đổi thực tế:**
+  1. Gỡ bỏ hoàn toàn tính năng Tra cứu Quy chế / RAG ở FE (`/regulations`, modal quy chế trên `ScoreReport.tsx`, khối quy chế trên `CriteriaRulesView.tsx`, link ở `EvidenceDetail.tsx`, `apiClient.ts`, `types/index.ts`) và BE (4 endpoint `/regulations*`, 4 method + `regulationChunk.deleteMany` ở `CriteriaService`, `RegulationDto`/`RegulationStatusDto`).
+  2. Gỡ endpoint & hàm chết `recordClassAssessment` (`PUT /assessments/students/:studentId/:termId/:criterionId/class`) cùng `ClassAssessmentDto` và type `classScore`/`classNote`; dọn sạch 11 thư mục viết hoa rỗng trong `apps/web/src/pages/*`, `apps/web/src/mocks`, `apps/backend/src/regulations`, `apps/backend/src/rule-engine`, `apps/backend/src/jobs/queue.module.ts`, `KnowledgeBase.tsx`, `SystemHealth.tsx` (giữ nguyên `ProfileDataIssues.tsx` cho `BL-018`).
+  3. Bổ sung Backend proxy `GET /evidence/ai/health` và `POST /evidence/ai/compare-ocr` (`Role.STAFF`, `Role.ADMIN`) kèm `CompareOcrDto` và `AI_PIPELINE_TOKEN`; cập nhật `AiOcrLab.tsx` gọi toàn bộ qua `apiClient` thay vì `fetch` trực tiếp cổng 8000.
+- **Kiểm chứng:**
+  - `./apps/backend/node_modules/.bin/tsc -p apps/backend/tsconfig.json --noEmit` & `npm --prefix apps/backend run build` -> **PASS** (0 lỗi).
+  - `BROWSERSLIST="defaults" ./apps/web/node_modules/.bin/tsc -p apps/web/tsconfig.json --noEmit` & `BROWSERSLIST="defaults" npm --prefix apps/web run build` -> **PASS** (`✓ 1714 modules transformed.`, `✓ built in 2.68s`).
+  - `npm --prefix apps/web test -- --run` -> **5/5 PASS**.
+  - `node --test` (5 file Web scripts) -> **39/39 PASS** (8 suites).
+  - `node --test` (10 file Backend pure suites) -> **188/188 PASS** (25 suites).
+
 ## 2026-12-17 — Nâng cấp 5 biểu đồ thống kê & cân đối bố cục Tổng quan Khoa (`/officer`)
 
 - **Phạm vi:**

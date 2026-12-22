@@ -14,9 +14,8 @@ import {
   XCircle,
 } from 'lucide-react';
 import { AiResultPanel } from '../../components/AiResultPanel';
+import { apiClient } from '../../lib/apiClient';
 import { EvidenceInspectionResult } from '../../types';
-
-const DEFAULT_AI_URL = (import.meta.env.VITE_AI_URL as string | undefined) || 'http://127.0.0.1:8000';
 
 const EVIDENCE_TYPES = [
   { value: 'GIAY_KHEN', label: 'Giấy khen / bằng khen' },
@@ -98,7 +97,6 @@ const engineLabel = (engine: string) => {
 };
 
 export const AiOcrLab: React.FC = () => {
-  const [aiUrl, setAiUrl] = useState(DEFAULT_AI_URL);
   const [health, setHealth] = useState<HealthStatus | null>(null);
   const [healthError, setHealthError] = useState('');
   const [checkingHealth, setCheckingHealth] = useState(false);
@@ -130,17 +128,16 @@ export const AiOcrLab: React.FC = () => {
   }) | null>(null);
   const [compareResult, setCompareResult] = useState<CompareResponse | null>(null);
 
-  const checkHealth = async (url = aiUrl) => {
+  const checkHealth = async () => {
     setCheckingHealth(true);
     setHealthError('');
     try {
-      const res = await fetch(`${url.replace(/\/$/, '')}/health`);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = (await res.json()) as HealthStatus;
+      const data = (await apiClient.getAiServiceHealth()) as HealthStatus;
       setHealth(data);
     } catch (err: any) {
       setHealth(null);
-      setHealthError(`Không kết nối được AI Service tại ${url} (${err?.message || 'network error'}).`);
+      const message = err?.response?.data?.message || err?.message || 'network error';
+      setHealthError(`Không kết nối được AI Service qua Backend proxy (${Array.isArray(message) ? message.join(' ') : message}).`);
     } finally {
       setCheckingHealth(false);
     }
@@ -176,28 +173,24 @@ export const AiOcrLab: React.FC = () => {
     setCompareResult(null);
     try {
       const dataUrl = await readFileAsDataUrl(file);
-      const res = await fetch(`${aiUrl.replace(/\/$/, '')}/api/v1/evidence/inspect`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          evidenceId: `lab-${Date.now()}`,
-          activityName: activityName.trim() || null,
-          evidenceType,
-          ocrEngine,
-          declaredStudent: {
-            fullName: fullName.trim() || 'Sinh viên kiểm thử',
-            studentCode: studentCode.trim() || null,
-            citizenId: citizenId.trim() || null,
-          },
-          fileBytesBase64: dataUrl,
-          enableWebSearch,
-        }),
+      const json = await apiClient.inspectEvidenceAi({
+        activityName: activityName.trim() || '',
+        evidenceType,
+        ocrEngine,
+        declaredStudent: {
+          fullName: fullName.trim() || 'Sinh viên kiểm thử',
+          ...(studentCode.trim() ? { studentCode: studentCode.trim() } : {}),
+          ...(citizenId.trim() ? { citizenId: citizenId.trim() } : {}),
+        },
+        fileData: dataUrl,
+        fileName: file.name,
+        fileType: file.type || 'application/octet-stream',
+        enableWebSearch,
       });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json?.detail || `HTTP ${res.status}`);
-      setInspectResult(json);
+      setInspectResult(json as any);
     } catch (err: any) {
-      setError(err?.message || 'Lỗi khi chạy pipeline kiểm tra.');
+      const message = err?.response?.data?.message || err?.message || 'Lỗi khi chạy pipeline kiểm tra.';
+      setError(Array.isArray(message) ? message.join(' ') : message);
     } finally {
       setLoading(false);
     }
@@ -215,26 +208,21 @@ export const AiOcrLab: React.FC = () => {
     setCompareResult(null);
     try {
       const dataUrl = await readFileAsDataUrl(file);
-      const res = await fetch(`${aiUrl.replace(/\/$/, '')}/api/v1/evidence/compare-ocr`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          fileBytesBase64: dataUrl,
-          evidenceType,
-          activityName: activityName.trim() || null,
-          declaredStudent: {
-            fullName: fullName.trim() || 'Sinh viên kiểm thử',
-            studentCode: studentCode.trim() || null,
-            citizenId: citizenId.trim() || null,
-          },
-          engines: ['tesseract', 'rapidocr_vietocr'],
-        }),
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json?.detail || `HTTP ${res.status}`);
+      const json = (await apiClient.compareOcrAi({
+        fileData: dataUrl,
+        evidenceType,
+        activityName: activityName.trim() || undefined,
+        declaredStudent: {
+          fullName: fullName.trim() || 'Sinh viên kiểm thử',
+          ...(studentCode.trim() ? { studentCode: studentCode.trim() } : {}),
+          ...(citizenId.trim() ? { citizenId: citizenId.trim() } : {}),
+        },
+        engines: ['tesseract', 'rapidocr_vietocr'],
+      })) as CompareResponse;
       setCompareResult(json);
     } catch (err: any) {
-      setError(err?.message || 'Lỗi khi so sánh A/B các engine OCR.');
+      const message = err?.response?.data?.message || err?.message || 'Lỗi khi so sánh A/B các engine OCR.';
+      setError(Array.isArray(message) ? message.join(' ') : message);
     } finally {
       setLoading(false);
     }
@@ -262,21 +250,18 @@ export const AiOcrLab: React.FC = () => {
               Phòng kiểm thử OCR & Pipeline Minh chứng mới
             </h1>
             <p className="mt-1 text-sm text-slate-600">
-              Kiểm tra trực tiếp lõi <strong>RapidOCR (PP-OCRv4) + VietOCR</strong> chạy 100% nội bộ, xem khung nhận diện chữ và so sánh A/B với Tesseract cũ. Không cần đăng nhập, không lưu DB.
+              Kiểm tra trực tiếp lõi <strong>RapidOCR (PP-OCRv4) + VietOCR</strong> qua Backend proxy bảo mật (JWT + <code>AI_PIPELINE_TOKEN</code>), xem khung nhận diện chữ và so sánh A/B với Tesseract cũ. Không lưu DB.
             </p>
           </div>
 
           <div className="flex flex-col items-end gap-2">
             <div className="flex items-center gap-2">
-              <input
-                value={aiUrl}
-                onChange={(e) => setAiUrl(e.target.value)}
-                className="w-52 rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 font-mono text-xs"
-                title="AI Service Base URL"
-              />
+              <span className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 font-mono text-xs text-slate-600">
+                Backend Proxy (/api/evidence/ai/*)
+              </span>
               <button
                 type="button"
-                onClick={() => void checkHealth(aiUrl)}
+                onClick={() => void checkHealth()}
                 disabled={checkingHealth}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
               >

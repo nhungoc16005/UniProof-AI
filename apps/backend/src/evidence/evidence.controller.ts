@@ -1,7 +1,7 @@
 import { Controller, Get, Post, Patch, Delete, Body, Param, Query, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { EvidenceService } from './evidence.service';
-import { CreateEvidenceDto, UploadEvidenceFileDto, UploadFileDto, SubmitSupplementDto, InspectAiDto, UpdateEvidenceDto } from './dto/evidence.dto';
+import { CreateEvidenceDto, UploadEvidenceFileDto, UploadFileDto, SubmitSupplementDto, InspectAiDto, CompareOcrDto, UpdateEvidenceDto } from './dto/evidence.dto';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
@@ -95,11 +95,25 @@ export class EvidenceController {
     return this.evidenceService.uploadDraftFile(id, studentId, dto);
   }
 
+  @Get('ai/health')
+  @Roles(Role.STAFF, Role.ADMIN)
+  @ApiOperation({ summary: 'Kiểm tra trạng thái AI Service và các OCR engine qua Backend proxy' })
+  async getAiHealth() {
+    return this.evidenceService.getAiHealth();
+  }
+
   @Post('ai/inspect')
   @Roles(Role.STAFF, Role.ADMIN)
   @ApiOperation({ summary: 'Chạy thử AI trên một tệp minh chứng bất kỳ, không lưu kết quả (proxy AI Service — chỉ STAFF/ADMIN)' })
   async inspectAi(@Body() dto: InspectAiDto) {
     return this.evidenceService.inspectAi(dto);
+  }
+
+  @Post('ai/compare-ocr')
+  @Roles(Role.STAFF, Role.ADMIN)
+  @ApiOperation({ summary: 'So sánh A/B các engine OCR qua Backend proxy (chỉ STAFF/ADMIN)' })
+  async compareOcrAi(@Body() dto: CompareOcrDto) {
+    return this.evidenceService.compareOcrAi(dto);
   }
 
   @Post('ai/inspect-upload')

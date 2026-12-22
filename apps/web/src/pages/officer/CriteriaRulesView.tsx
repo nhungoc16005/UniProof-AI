@@ -25,7 +25,6 @@ export const CriteriaRulesView: React.FC = () => {
   const requestedTerm = params.get('termId');
   const activeTerm = terms.find(term => term.id === requestedTerm) || (requestedTerm ? { ...defaultTerm, id: requestedTerm } : defaultTerm);
   const [criteria, setCriteria] = useState<Criterion[]>([]);
-  const [regulations, setRegulations] = useState<any[]>([]);
   const [loadError, setLoadError] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -37,14 +36,10 @@ export const CriteriaRulesView: React.FC = () => {
     setLoadError('');
     setCriteria([]);
     if (!activeTerm.id) { setIsLoading(false); return; }
-    Promise.all([
-      apiClient.getRubric(activeTerm.id),
-      apiClient.getRegulations().catch(() => []),
-    ])
-      .then(([data, regs]) => {
+    apiClient.getRubric(activeTerm.id)
+      .then((data) => {
         if (!cancelled) {
           setCriteria(data.criteria || []);
-          setRegulations(Array.isArray(regs) ? regs.filter((r: any) => r.status === 'ACTIVE') : []);
         }
       })
       .catch((err) => {
@@ -102,21 +97,6 @@ export const CriteriaRulesView: React.FC = () => {
         <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
           {loadError}
         </div>
-      )}
-      {regulations.length > 0 && (
-        <details className="rounded-xl border border-slate-200 bg-white p-3.5 text-xs">
-          <summary className="cursor-pointer font-semibold text-slate-800">
-            Văn bản quy chế đang hiệu lực ({regulations.length})
-          </summary>
-          <ul className="mt-2.5 space-y-2 border-t border-slate-100 pt-2.5">
-            {regulations.map((doc) => (
-              <li key={doc.id} className="rounded-lg bg-slate-50 p-2.5">
-                <div className="font-semibold text-slate-900">{doc.title} {doc.documentNumber ? `(${doc.documentNumber})` : ''}</div>
-                {doc.content && <p className="mt-1 text-slate-600 line-clamp-3 whitespace-pre-line">{doc.content}</p>}
-              </li>
-            ))}
-          </ul>
-        </details>
       )}
       <div className="bg-white border border-slate-200 rounded-xl p-3 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-3">
         <div className="flex items-center gap-1.5 overflow-x-auto w-full sm:w-auto pb-1 sm:pb-0">

@@ -10,7 +10,6 @@ import { ConfidenceBar } from '../../components/ui/ConfidenceBar';
 import {
   ArrowLeft,
   Eye,
-  HelpCircle,
   Scale,
   AlertCircle,
   Sparkles,
@@ -151,14 +150,6 @@ export const EvidenceDetail: React.FC = () => {
               <Scale className="w-4 h-4" /> Phúc khảo điểm
             </Link>
           ) : <span className="text-xs text-slate-500">{evidence.permissions?.appealReason}</span>}
-
-          <Link
-            to="/regulations"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-sky-700 hover:bg-sky-50 border border-sky-200 rounded-lg transition"
-          >
-            <HelpCircle className="w-3.5 h-3.5" />
-            <span>Tra cứu quy chế</span>
-          </Link>
         </div>
       </div>
 

@@ -170,6 +170,33 @@ export class InspectAiDto {
   ocrEngine?: string;
 }
 
+export class CompareOcrDto {
+  @ApiProperty({ description: 'Data URL của tệp minh chứng (data:image/...;base64,...)' })
+  @IsString()
+  @IsNotEmpty()
+  fileData: string;
+
+  @ApiProperty({ example: 'GIAY_KHEN' })
+  @IsString()
+  @IsNotEmpty()
+  evidenceType: string;
+
+  @ApiPropertyOptional({ example: 'Ngày hội tình nguyện DUT 2025' })
+  @IsOptional()
+  @IsString()
+  activityName?: string;
+
+  @ApiProperty({ example: { fullName: 'Nguyễn Văn A', studentCode: '102210001' } })
+  @IsObject()
+  declaredStudent: { fullName: string; studentCode?: string; citizenId?: string };
+
+  @ApiPropertyOptional({ example: ['tesseract', 'rapidocr_vietocr'] })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  engines?: string[];
+}
+
 export class UpdateEvidenceDto {
   @ApiPropertyOptional({ example: 'Tham gia Cuộc thi Sinh viên NCKH 2026' })
   @IsOptional()

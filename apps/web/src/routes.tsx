@@ -9,7 +9,6 @@ import { Login } from './pages/Login';
 import { ForgotPassword } from './pages/ForgotPassword';
 import { Account } from './pages/Account';
 import { NotFound } from './pages/NotFound';
-import { RegulationRAG } from './pages/common/RegulationRAG';
 import { NotificationsCenter } from './pages/common/NotificationsCenter';
 import { AiTestConsole } from './pages/common/AiTestConsole';
 import { AiOcrLab } from './pages/common/AiOcrLab';
@@ -80,8 +79,6 @@ export const AppRoutes: React.FC = () => {
       >
         <Route index element={<RootRedirect />} />
         <Route path="account" element={<Account />} />
-        <Route path="regulations" element={<RegulationRAG />} />
-        <Route path="regulations/ask" element={<Navigate to="/regulations" replace />} />
         <Route
           path="ai-test"
           element={

@@ -622,6 +622,88 @@ export class EvidenceService {
     return await response.json();
   }
 
+  async getAiHealth() {
+    const pipelineUrl = process.env.AI_PIPELINE_URL;
+    if (!pipelineUrl) throw new ServiceUnavailableException('AI_PIPELINE_URL chưa được cấu hình cho Backend');
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10000);
+    try {
+      const response = await fetch(`${pipelineUrl.replace(/\/$/, '')}/health`, {
+        method: 'GET',
+        signal: controller.signal,
+        headers: process.env.AI_PIPELINE_TOKEN ? { Authorization: `Bearer ${process.env.AI_PIPELINE_TOKEN}` } : {},
+      });
+      if (!response.ok) {
+        const detail = (await response.text()).slice(0, 500);
+        throw new ServiceUnavailableException(`AI Service /health trả HTTP ${response.status}${detail ? `: ${detail}` : ''}`);
+      }
+      return await response.json();
+    } catch (error) {
+      if (error instanceof ServiceUnavailableException) throw error;
+      if (error instanceof Error && error.name === 'AbortError') {
+        throw new ServiceUnavailableException('AI Service /health quá thời gian chờ.');
+      }
+      const message = error instanceof Error ? error.message : 'Lỗi mạng không xác định';
+      throw new ServiceUnavailableException(`Không kết nối được AI Service: ${message}`);
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  async compareOcrAi(dto: {
+    fileData: string;
+    evidenceType: string;
+    activityName?: string;
+    declaredStudent: { fullName: string; studentCode?: string; citizenId?: string };
+    engines?: string[];
+  }) {
+    if (getAiMode() !== 'ASSIST') throw new BadRequestException('AI đang tắt hoặc chạy nền; không có kết quả kiểm tra để hiển thị.');
+    const pipelineUrl = process.env.AI_PIPELINE_URL;
+    if (!pipelineUrl) throw new ServiceUnavailableException('AI_PIPELINE_URL chưa được cấu hình cho Backend');
+
+    const fileBytesBase64 = dto.fileData.match(/^data:[^;]+;base64,(.+)$/)?.[1] || dto.fileData;
+    if (!fileBytesBase64) {
+      throw new BadRequestException('Cần tải tệp minh chứng (fileData) để so sánh OCR.');
+    }
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), Number(process.env.AI_PIPELINE_TIMEOUT_MS || 60000));
+    let response: Response;
+    try {
+      response = await fetch(`${pipelineUrl.replace(/\/$/, '')}/api/v1/evidence/compare-ocr`, {
+        method: 'POST',
+        signal: controller.signal,
+        headers: {
+          'Content-Type': 'application/json',
+          ...(process.env.AI_PIPELINE_TOKEN ? { Authorization: `Bearer ${process.env.AI_PIPELINE_TOKEN}` } : {}),
+        },
+        body: JSON.stringify({
+          fileBytesBase64,
+          evidenceType: dto.evidenceType,
+          activityName: dto.activityName || null,
+          declaredStudent: dto.declaredStudent,
+          engines: dto.engines?.length ? dto.engines : ['tesseract', 'rapidocr_vietocr'],
+        }),
+      });
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') {
+        throw new ServiceUnavailableException('So sánh OCR quá thời gian chờ. Hãy thử lại sau.');
+      }
+      const message = error instanceof Error ? error.message : 'Lỗi mạng không xác định';
+      throw new ServiceUnavailableException(`Không kết nối được AI để so sánh OCR: ${message}`);
+    } finally {
+      clearTimeout(timeout);
+    }
+
+    if (!response.ok) {
+      const detail = (await response.text()).slice(0, 1000);
+      throw new ServiceUnavailableException(`AI compare-ocr trả HTTP ${response.status}${detail ? `: ${detail}` : ''}`);
+    }
+
+    return await response.json();
+  }
+
   async create(studentId: string, dto: CreateEvidenceDto) {
     // 1. Tìm kỳ học (mặc định lấy kỳ ACTIVE)
     let termId = dto.termId;

@@ -33,7 +33,6 @@ const navIconMap: Record<string, React.ComponentType<{ className?: string }>> = 
   '/student/scores': ClipboardCheck,
   '/student/evidence': FileCheck2,
   '/student/appeals': MessageSquareWarning,
-  '/regulations': BookOpen,
   '/officer': LayoutDashboard,
   '/officer/evaluations': ClipboardCheck,
   '/officer/appeals': MessageSquareWarning,
@@ -207,8 +206,6 @@ export const AppLayout: React.FC = () => {
       else if (p === '/admin/monitoring' || p === '/admin/audit-logs' || p === '/admin/health') crumbs.push({ label: 'Giám sát & Kiểm toán' });
     } else if (p === '/ai-test') {
       crumbs.push({ label: 'Chạy thử AI minh chứng' });
-    } else if (p.startsWith('/regulations')) {
-      crumbs.push({ label: 'Hỗ trợ quy chế' });
     } else if (p === '/account') {
       crumbs.push({ label: 'Hồ sơ & Tài khoản' });
     }

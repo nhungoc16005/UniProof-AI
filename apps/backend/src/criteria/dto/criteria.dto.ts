@@ -154,12 +154,3 @@ export class UpdateClassDto {
   @IsOptional() @IsString() @IsNotEmpty() cohort?: string;
   @IsOptional() @IsString() @IsNotEmpty() facultyId?: string;
 }
-export class RegulationDto {
-  @IsString() @IsNotEmpty() title: string;
-  @IsString() @IsNotEmpty() version: string;
-  @IsString() @IsNotEmpty() @IsUrl({ protocols: ['http','https'], require_protocol: true }) fileUrl: string;
-  @IsOptional() @IsDateString() effectiveDate?: string;
-}
-export class RegulationStatusDto {
-  @IsIn(['ACTIVE','EXPIRED']) status: 'ACTIVE' | 'EXPIRED';
-}

@@ -1,7 +1,7 @@
 import { Controller, Get, Post, Patch, Put, Delete, Body, Param, Query, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { CriteriaService } from './criteria.service';
-import { CreateTermDto, UpdateTermDto, CreateCriterionDto, UpdateCriterionDto, FacultyDto, UpdateFacultyDto, ClassDto, UpdateClassDto, RegulationDto, RegulationStatusDto } from './dto/criteria.dto';
+import { CreateTermDto, UpdateTermDto, CreateCriterionDto, UpdateCriterionDto, FacultyDto, UpdateFacultyDto, ClassDto, UpdateClassDto } from './dto/criteria.dto';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
@@ -256,42 +256,5 @@ export class CriteriaController {
   @ApiOperation({ summary: 'Xóa Lớp sinh hoạt (Admin, Cán bộ)' })
   async deleteClass(@Param('id') id: string, @CurrentUser('id') actorId: string) {
     return this.criteriaService.deleteClass(id, actorId);
-  }
-
-  // --- REGULATION DOCUMENTS (KNOWLEDGE BASE) ---
-  @Get('regulations')
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth()
-  @ApiOperation({ summary: 'Lấy danh mục văn bản quy chế (Knowledge Base)' })
-  async getRegulations() {
-    return this.criteriaService.getRegulations();
-  }
-
-  @Post('regulations')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(Role.ADMIN)
-  @ApiBearerAuth()
-  @ApiOperation({ summary: 'Tải lên / Tạo mới tài liệu quy chế (Admin)' })
-  async createRegulation(
-    @CurrentUser('id') userId: string,
-    @Body() dto: RegulationDto,
-  ) {
-    return this.criteriaService.createRegulation({ ...dto, uploadedById: userId });
-  }
-
-  @Patch('regulations/:id/status')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(Role.ADMIN)
-  async setRegulationStatus(@Param('id') id: string, @Body() dto: RegulationStatusDto, @CurrentUser('id') actorId: string) {
-    return this.criteriaService.setRegulationStatus(id, dto.status, actorId);
-  }
-
-  @Delete('regulations/:id')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(Role.ADMIN)
-  @ApiBearerAuth()
-  @ApiOperation({ summary: 'Xóa tài liệu quy chế (Admin)' })
-  async deleteRegulation(@Param('id') id: string, @CurrentUser('id') actorId: string) {
-    return this.criteriaService.deleteRegulation(id, actorId);
   }
 }

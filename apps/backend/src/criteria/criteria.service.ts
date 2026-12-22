@@ -851,7 +851,7 @@ export class CriteriaService {
     });
   }
 
-  private async auditMaster<T extends { id: string }>(actorId: string, entityType: 'Faculty' | 'Class' | 'Term' | 'RegulationDocument' | 'RubricTemplateVersion' | 'RubricVersion', entityId: string | null, action: string, write: (tx: Prisma.TransactionClient) => Promise<T>) {
+  private async auditMaster<T extends { id: string }>(actorId: string, entityType: 'Faculty' | 'Class' | 'Term' | 'RubricTemplateVersion' | 'RubricVersion', entityId: string | null, action: string, write: (tx: Prisma.TransactionClient) => Promise<T>) {
     return this.prisma.$transaction(async tx => {
       let previous: unknown = null;
       if (entityId) {
@@ -961,53 +961,5 @@ export class CriteriaService {
       throw new BadRequestException('Không thể xóa lớp sinh hoạt đang có sinh viên. Vui lòng chuyển sinh viên sang lớp khác trước.');
     }
     return this.auditMaster(actorId, 'Class', id, 'CLASS_DELETED', tx => tx.class.delete({ where: { id } }));
-  }
-
-  // ==========================================
-  // REGULATION DOCUMENTS (KNOWLEDGE BASE A06)
-  // ==========================================
-  async getRegulations() {
-    return this.prisma.regulationDocument.findMany({
-      include: {
-        uploadedBy: { select: { id: true, fullName: true, email: true } },
-        _count: { select: { chunks: true, criteria: true } },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
-  }
-
-  async createRegulation(dto: { title: string; version: string; fileUrl?: string; effectiveDate?: string; uploadedById: string }) {
-    if (!dto.fileUrl?.trim()) throw new BadRequestException('Cần cung cấp đường dẫn tài liệu thật');
-    return this.auditMaster(dto.uploadedById, 'RegulationDocument', null, 'REGULATION_CREATED', tx => tx.regulationDocument.create({
-      data: {
-        title: dto.title.trim(),
-        version: dto.version.trim(),
-        fileUrl: dto.fileUrl || '/docs/quy-che.pdf',
-        effectiveDate: dto.effectiveDate ? new Date(dto.effectiveDate) : new Date(),
-        uploadedById: dto.uploadedById,
-        status: 'ACTIVE',
-      },
-      include: {
-        uploadedBy: { select: { id: true, fullName: true, email: true } },
-        _count: { select: { chunks: true, criteria: true } },
-      },
-    }));
-  }
-
-  async setRegulationStatus(id: string, status: 'ACTIVE' | 'EXPIRED', actorId: string) {
-    return this.auditMaster(actorId, 'RegulationDocument', id, 'REGULATION_STATUS_CHANGED', tx => tx.regulationDocument.update({ where: { id }, data: { status, expiryDate: status === 'EXPIRED' ? new Date() : null } }));
-  }
-
-  async deleteRegulation(id: string, actorId: string) {
-    const doc = await this.prisma.regulationDocument.findUnique({ where: { id } });
-    if (!doc) throw new NotFoundException('Không tìm thấy tài liệu quy chế');
-
-    if (await this.prisma.criterion.count({ where: { regulationDocumentId: id } })) throw new BadRequestException('Tài liệu đang là căn cứ tiêu chí; cần giữ lại để truy vết');
-    await this.auditMaster(actorId, 'RegulationDocument', id, 'REGULATION_DELETED', async tx => {
-      await tx.regulationChunk.deleteMany({ where: { regulationDocumentId: id } });
-      return tx.regulationDocument.delete({ where: { id } });
-    });
-
-    return { success: true, message: 'Đã xóa tài liệu quy chế thành công' };
   }
 }

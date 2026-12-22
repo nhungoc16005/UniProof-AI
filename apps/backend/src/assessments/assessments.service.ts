@@ -604,28 +604,6 @@ export class AssessmentsService {
     };
   }
 
-  async recordClassAssessment(
-    staff: { id: string; role: Role; facultyId?: string | null },
-    studentId: string,
-    termId: string,
-    criterionId: string,
-    body: { score: number; note: string },
-  ) {
-    await this.workflow.scope(staff, studentId, termId);
-    await this.ensureWritable(termId);
-    const criterion = await this.getCriterion(termId, criterionId);
-    this.validateScore(body.score, criterion.maxScore, 'Điểm đánh giá của lớp');
-    if (!body.note?.trim()) throw new BadRequestException('Cần ghi căn cứ/xác nhận của tập thể lớp');
-    throw new BadRequestException('Đánh giá lớp đã ngừng sử dụng; hãy xác minh và chấm điểm tại phiếu rèn luyện');
-    const assessment = await this.prisma.criterionAssessment.upsert({
-      where: { studentId_termId_criterionId: { studentId, termId, criterionId } },
-      create: { studentId, termId, criterionId, classScore: body.score, classNote: body.note.trim(), classEvaluatorId: staff.id },
-      update: { classScore: body.score, classNote: body.note.trim(), classEvaluatorId: staff.id },
-      include: { criterion: true },
-    });
-    return assessment;
-  }
-
   async reopenCriterion(staff:{id:string;role:Role;facultyId?:string},studentId:string,termId:string,criterionId:string,body:{reason:string;updatedAt:string}){
     if(staff.role!==Role.STAFF)throw new ForbiddenException('Chỉ Khoa phụ trách được mở lại');
     const reason=body.reason.trim();

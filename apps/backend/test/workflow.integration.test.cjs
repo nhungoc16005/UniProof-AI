@@ -87,14 +87,6 @@ if (!url) {
       assert.equal((await request(admin,'POST','/users/import',{users:[{fullName:123,email:'bad'}]})).status,400);
       assert.equal((await request(admin,'PATCH','/criteria/'+criterion.id,{name:'Sửa rubric đã ban hành'})).status,400);
       assert.ok(await prisma.auditLog.count({where:{userId:admin.id,action:'CLASS_UPDATED'}}));
-      const regulation=await okay(admin,'POST','/regulations',{title:'Quy chế kiểm thử',version:'test-'+suffix,fileUrl:'https://example.edu/regulation.pdf',effectiveDate:new Date().toISOString()});
-      await prisma.criterion.update({where:{id:criterion.id},data:{regulationDocumentId:regulation.id}});
-      assert.equal((await request(admin,'DELETE','/regulations/'+regulation.id)).status,400);
-      await okay(admin,'PATCH',`/regulations/${regulation.id}/status`,{status:'EXPIRED'});
-      assert.equal((await prisma.regulationDocument.findUnique({where:{id:regulation.id}})).status,'EXPIRED');
-      await okay(admin,'PATCH',`/regulations/${regulation.id}/status`,{status:'ACTIVE'});
-      await prisma.criterion.update({where:{id:criterion.id},data:{regulationDocumentId:null}});
-      await okay(admin,'DELETE','/regulations/'+regulation.id);
       const logs=await request(admin,'GET','/audit-logs?search=CLASS_UPDATED');
       assert.equal(logs.status,200);
     });

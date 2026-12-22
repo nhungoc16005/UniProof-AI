@@ -376,11 +376,6 @@ export const apiClient = {
     return res.data.data;
   },
 
-  async recordClassAssessment(studentId: string, termId: string, criterionId: string, data: { score: number; note: string }): Promise<CriterionAssessment> {
-    const res = await http.put(`/assessments/students/${studentId}/${termId}/${criterionId}/class`, data);
-    return res.data.data;
-  },
-
   async reopenCriterion(studentId:string,termId:string,id:string,reason:string,updatedAt:string){
     return http.post('/assessments/students/'+studentId+'/'+termId+'/'+id+'/reopen',{reason,updatedAt})
   },
@@ -593,8 +588,24 @@ export const apiClient = {
   },
 
   // Chạy AI trên một tệp minh chứng bất kỳ (không cần tạo hồ sơ). Backend proxy sang AI Service.
+  async getAiServiceHealth(): Promise<any> {
+    const res = await http.get('/evidence/ai/health', { timeout: 15_000 });
+    return res.data.data;
+  },
+
   async inspectEvidenceAi(payload: EvidenceInspectRequest): Promise<EvidenceInspectionResult> {
     const res = await http.post('/evidence/ai/inspect', payload, { timeout: 120_000 });
+    return res.data.data;
+  },
+
+  async compareOcrAi(payload: {
+    fileData: string;
+    evidenceType: string;
+    activityName?: string;
+    declaredStudent: { fullName: string; studentCode?: string; citizenId?: string };
+    engines?: string[];
+  }): Promise<any> {
+    const res = await http.post('/evidence/ai/compare-ocr', payload, { timeout: 120_000 });
     return res.data.data;
   },
 
@@ -896,27 +907,6 @@ export const apiClient = {
   async getFacultyReports(termId?: string): Promise<any[]> {
     const res = await http.get('/reports/faculties', { params: { termId } });
     return extractArray<any>(res.data.data);
-  },
-
-  // ==========================================
-  // KNOWLEDGE BASE (REGULATION DOCUMENTS)
-  // ==========================================
-  async getRegulations(): Promise<any[]> {
-    const res = await http.get('/regulations');
-    return extractArray<any>(res.data.data);
-  },
-
-  async createRegulation(data: { title: string; version: string; fileUrl?: string; effectiveDate?: string }): Promise<any> {
-    const res = await http.post('/regulations', data);
-    return res.data.data;
-  },
-
-  async setRegulationStatus(id: string, status: 'ACTIVE' | 'EXPIRED') {
-    return (await http.patch(`/regulations/${id}/status`, { status })).data.data;
-  },
-  async deleteRegulation(id: string): Promise<any> {
-    const res = await http.delete(`/regulations/${id}`);
-    return res.data.data;
   },
 
   // ==========================================

@@ -6,7 +6,7 @@ import { useAuth } from '../../context/AuthContext';
 import { apiClient } from '../../lib/apiClient';
 import { getCriterionEvidencePolicy, type EvidenceRequirementPolicy } from '../../lib/criterionEvidencePolicy';
 import { Criterion, Evidence, EvidenceAiTestResult, RubricCategory, RubricPayload } from '../../types';
-import { BarChart3, Check, Eye, FilePlus2, FileText, Printer, Save, ScanText, Search, Trash2, X, BookOpen, Sparkles, ZoomIn } from 'lucide-react';
+import { BarChart3, Check, Eye, FilePlus2, FileText, Printer, Save, ScanText, Search, Trash2, X, Sparkles, ZoomIn } from 'lucide-react';
 import { BatchEvidenceUploadModal } from '../../components/student/BatchEvidenceUploadModal';
 import { toast } from '../../components/ui/Toast';
 
@@ -116,8 +116,6 @@ export const ScoreReport: React.FC = () => {
   const [evidences, setEvidences] = useState<Evidence[]>([]);
   const [draftScores, setDraftScores] = useState<Record<string, string>>({});
   const [showBatchModal, setShowBatchModal] = useState(false);
-  const [showRegsModal, setShowRegsModal] = useState(false);
-  const [regulations, setRegulations] = useState<any[]>([]);
   const [evidenceCriterion, setEvidenceCriterion] = useState<Criterion | null>(null);
   const [expandedAiEvidenceId, setExpandedAiEvidenceId] = useState<string | null>(null);
   const [previewEvidenceImage, setPreviewEvidenceImage] = useState<{ url: string; name: string } | null>(null);
@@ -473,19 +471,6 @@ export const ScoreReport: React.FC = () => {
           <p className="mt-1 text-sm text-slate-600">Tự đánh giá theo từng tiêu chí và nộp minh chứng để cán bộ xác minh, chốt điểm.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              setShowRegsModal(true);
-              if (!regulations.length) {
-                apiClient.getRegulations().then((docs) => setRegulations(Array.isArray(docs) ? docs.filter((d: any) => d.status === 'ACTIVE') : [])).catch(() => {});
-              }
-            }}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-          >
-            <BookOpen className="h-4 w-4 text-[#1D6FC2]" />
-            <span>Quy chế</span>
-          </button>
           {canWrite && (
             <button
               type="button"
@@ -1272,42 +1257,6 @@ export const ScoreReport: React.FC = () => {
         criteria={categories.flatMap((c) => c.criteria)}
         onSaved={() => load(true)}
       />
-
-      {/* Regulations Modal */}
-      {showRegsModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
-          <div role="dialog" aria-modal="true" className="w-full max-w-2xl max-h-[80vh] flex flex-col rounded-2xl bg-white shadow-2xl border border-slate-200 overflow-hidden">
-            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5 bg-slate-50">
-              <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                <BookOpen className="h-4 w-4 text-[#1D6FC2]" />
-                Văn bản quy chế đánh giá ĐRL
-              </h2>
-              <button type="button" onClick={() => setShowRegsModal(false)} className="rounded-lg p-1 text-slate-400 hover:bg-slate-200">
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            <div className="flex-1 overflow-y-auto p-5 space-y-3">
-              {regulations.length === 0 ? (
-                <p className="text-sm text-slate-500 text-center py-6">Chưa có văn bản quy chế nào được ban hành.</p>
-              ) : (
-                regulations.map((doc) => (
-                  <article key={doc.id} className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-1.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h3 className="font-semibold text-sm text-slate-900">{doc.title}</h3>
-                      {doc.version && <span className="rounded bg-white border border-slate-200 px-2 py-0.5 text-xs font-mono text-slate-600">{doc.version}</span>}
-                    </div>
-                    {doc.fileUrl && (
-                      <a href={doc.fileUrl} target="_blank" rel="noreferrer" className="inline-block text-xs font-semibold text-[#1D6FC2] hover:underline">
-                        Mở văn bản đính kèm →
-                      </a>
-                    )}
-                  </article>
-                ))
-              )}
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

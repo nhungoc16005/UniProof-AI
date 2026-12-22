@@ -20,11 +20,6 @@ class SelfAssessmentDto {
   @IsOptional() @IsString() note?: string;
 }
 
-class ClassAssessmentDto {
-  @IsNumber() @Min(0) score: number;
-  @IsString() note: string;
-}
-
 class VerificationDto {
   @IsObject() data: Record<string, unknown>;
   @IsString() note: string;
@@ -99,18 +94,6 @@ export class AssessmentsController {
     @Query('termId') termId: string,
   ) {
     return this.assessments.getStudentAssessments(staff, studentId, termId);
-  }
-
-  @Put('students/:studentId/:termId/:criterionId/class')
-  @Roles(Role.STAFF, Role.ADMIN)
-  recordClass(
-    @CurrentUser() staff: { id: string; role: Role; facultyId?: string },
-    @Param('studentId') studentId: string,
-    @Param('termId') termId: string,
-    @Param('criterionId') criterionId: string,
-    @Body() body: ClassAssessmentDto,
-  ) {
-    return this.assessments.recordClassAssessment(staff, studentId, termId, criterionId, body);
   }
 
   @Post('students/:studentId/:termId/:criterionId/reopen')

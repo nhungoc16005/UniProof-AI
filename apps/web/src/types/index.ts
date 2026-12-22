@@ -306,10 +306,8 @@ export interface Criterion {
   category?: string; // "KHUNG_I", "KHUNG_II", "KHUNG_III", "KHUNG_IV", "KHUNG_V"
   subRules?: string[]; // Các dòng quy định chi tiết/trừ điểm/cộng điểm
   selfScore?: number; // Điểm sinh viên tự đánh giá
-  classScore?: number; // Điểm tập thể lớp đánh giá
   notes?: string;
   rolesScore?: Record<string, number>;
-  regulationDocumentId?: string;
   createdAt?: string;
   rubricVersionId?: string | null;
   categoryId?: string | null;
@@ -333,8 +331,6 @@ export interface CriterionAssessment {
   criterionId: string;
   selfScore?: number | null;
   selfNote?: string | null;
-  classScore?: number | null;
-  classNote?: string | null;
   verificationNote?: string | null;
   verifiedData?: Record<string, any> | null;
   suggestedScore?: number | null;
@@ -819,18 +815,6 @@ export interface AuditLog {
   newValue?: Record<string, any>;
   ipAddress?: string;
   createdAt: string;
-}
-
-export interface RegulationDocument {
-  id: string;
-  title: string;
-  version: string;
-  effectiveDate: string;
-  expiryDate?: string;
-  fileUrl: string;
-  status: DocumentStatus;
-  uploadedById: string;
-  createdAt?: string;
 }
 
 // Full Evidence object used across FE
