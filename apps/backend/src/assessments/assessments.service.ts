@@ -565,7 +565,6 @@ export class AssessmentsService {
     const assessments = await this.prisma.criterionAssessment.findMany({
       where: { studentId, termId },
       include: {
-        classEvaluator: { select: { id: true, fullName: true } },
         finalReviewer: { select: { id: true, fullName: true } },
         evidences: {
           select: {

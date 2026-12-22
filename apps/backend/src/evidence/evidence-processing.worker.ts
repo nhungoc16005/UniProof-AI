@@ -6,6 +6,30 @@ import { EvidenceService } from './evidence.service';
 import { getAiMode } from './ai-mode';
 
 type PipelineSuggestion = { criterionId: string; suggestedScore?: number | null; reasoning: string; confidenceScore?: number | null };
+type PipelineErrorCode = 'TIMEOUT' | 'HTTP_5XX' | 'CONTRACT_MISMATCH' | 'NETWORK_ERROR' | 'UNKNOWN';
+
+function classifyPipelineError(error: unknown): PipelineErrorCode {
+  const msg = error instanceof Error ? error.message : String(error ?? '');
+  if ((error instanceof Error && error.name === 'AbortError') || msg.includes('quá thời gian chờ')) return 'TIMEOUT';
+  if (/AI pipeline trả HTTP 5\d\d/.test(msg)) return 'HTTP_5XX';
+  if (
+    msg.includes('thiếu') ||
+    msg.includes('không hợp lệ') ||
+    msg.includes('vượt trần') ||
+    msg.includes('không hỗ trợ') ||
+    msg.includes('trong khoảng 0–1') ||
+    msg.includes('ngoài rubric')
+  ) {
+    return 'CONTRACT_MISMATCH';
+  }
+  if (
+    (error instanceof TypeError) ||
+    /fetch failed|ECONNREFUSED|ENOTFOUND|ECONNRESET|ETIMEDOUT|network/i.test(msg)
+  ) {
+    return 'NETWORK_ERROR';
+  }
+  return 'UNKNOWN';
+}
 
 @Injectable()
 export class EvidenceProcessingWorker implements OnModuleInit, OnModuleDestroy {
@@ -108,6 +132,7 @@ export class EvidenceProcessingWorker implements OnModuleInit, OnModuleDestroy {
       return;
     }
 
+    const stepStartedAt = Date.now();
     try {
       const rubricCriterion = job.evidence.criterionAssessment?.criterion;
       const files = await Promise.all(job.evidence.files.map(async (file) => ({
@@ -116,26 +141,24 @@ export class EvidenceProcessingWorker implements OnModuleInit, OnModuleDestroy {
         fileType: file.fileType,
       })));
 
-      // SR-12: Fetch previous forensic hashes across terms (including previous terms) to catch cross-term reuse
-      const previousRuns = await this.prisma.aiPipelineRun.findMany({
-        where: {
-          evidenceId: { not: job.evidenceId },
-          status: 'COMPLETED',
-          evidence: {
-            status: { notIn: ['DRAFT', 'WITHDRAWN', 'REJECTED'] },
-          },
-        },
-        select: { output: true },
-        take: 1000,
-        orderBy: { completedAt: 'desc' },
-      });
-      const previousHashes = previousRuns
-        .map((run) => {
-          const output = run.output as Record<string, unknown> | null;
-          const forensic = output?.forensicCheck as { sha256?: string; pHash?: string } | null;
-          return forensic?.sha256 ? { sha256: forensic.sha256, pHash: forensic.pHash ?? '' } : null;
-        })
-        .filter((h): h is { sha256: string; pHash: string } => h !== null);
+      // SR-12: Query indexed sha256/pHash columns on EvidenceFile instead of loading 1000 full JSON blobs from AiPipelineRun
+      const existingFileHashes = this.prisma.evidenceFile?.findMany
+        ? await this.prisma.evidenceFile.findMany({
+            where: {
+              evidenceId: { not: job.evidenceId },
+              sha256: { not: null },
+              evidence: {
+                status: { notIn: ['DRAFT', 'WITHDRAWN', 'REJECTED'] },
+              },
+            },
+            select: { sha256: true, pHash: true },
+            take: 1000,
+            orderBy: { uploadedAt: 'desc' },
+          })
+        : [];
+      const previousHashes = existingFileHashes
+        .filter((f): f is { sha256: string; pHash: string | null } => Boolean(f.sha256))
+        .map((f) => ({ sha256: f.sha256, pHash: f.pHash ?? '' }));
 
       const rawTimeoutMs = Number(process.env.AI_PIPELINE_TIMEOUT_MS || 60000);
       const effectiveTimeoutMs = Number.isFinite(rawTimeoutMs) && rawTimeoutMs > 0 ? rawTimeoutMs : 60000;
@@ -309,11 +332,19 @@ export class EvidenceProcessingWorker implements OnModuleInit, OnModuleDestroy {
           && Boolean(ocr?.studentNameExtracted)
           && (ocr?.nameMatchRatio ?? 0) < 70;
         const termDateMismatch = analysis?.breakdown?.termDateMismatch === true;
-        const citizenIdMismatch = analysis?.pipelineMode === 'DOCUMENT_PIPELINE'
-          && analysis?.breakdown?.citizenIdMismatch === true;
+        // TODO: Bổ sung đối chiếu citizenIdMismatch khi model User có cột citizenId
         const syntheticGraphicMismatch = analysis?.breakdown?.syntheticGraphicMismatch === true;
-        const identityMismatch = studentCodeMismatch || studentNameMismatch || citizenIdMismatch;
+        const identityMismatch = studentCodeMismatch || studentNameMismatch;
         const documentMismatch = identityMismatch || termDateMismatch || isDuplicate || syntheticGraphicMismatch;
+        if (firstFile && (analysis?.forensicCheck?.sha256 || analysis?.forensicCheck?.pHash) && tx.evidenceFile?.update) {
+          await tx.evidenceFile.update({
+            where: { id: firstFile.id },
+            data: {
+              ...(analysis.forensicCheck.sha256 ? { sha256: analysis.forensicCheck.sha256 } : {}),
+              ...(analysis.forensicCheck.pHash ? { pHash: analysis.forensicCheck.pHash } : {}),
+            },
+          });
+        }
         if (firstFile && ocr) {
           await tx.ocrResult.create({
             data: {
@@ -361,7 +392,6 @@ export class EvidenceProcessingWorker implements OnModuleInit, OnModuleDestroy {
               studentCodeMatched: ocr?.codeMatched ?? false,
               studentCodeMismatch,
               studentNameMismatch,
-              citizenIdMismatch,
               termDateMismatch,
               syntheticGraphicMismatch,
               needsHumanReview: !studentCodeMismatch,
@@ -403,9 +433,7 @@ export class EvidenceProcessingWorker implements OnModuleInit, OnModuleDestroy {
                     ? 'MSSV đọc được trên minh chứng không khớp hồ sơ sinh viên; hệ thống tự động đánh dấu minh chứng không hợp lệ (ĐỎ).'
                     : studentNameMismatch
                       ? 'Tên đọc được trên minh chứng khác đáng kể với hồ sơ sinh viên; hệ thống tự động đánh dấu cần xác minh (ĐỎ).'
-                      : citizenIdMismatch
-                        ? 'Số CCCD đọc được trên giấy hiến máu không khớp hồ sơ sinh viên; hệ thống tự động đánh dấu minh chứng không hợp lệ (ĐỎ).'
-                        : 'Ngày cấp trên minh chứng nằm ngoài khoảng ngày học kỳ đang xét; hồ sơ cần xác minh (ĐỎ).',
+                      : 'Ngày cấp trên minh chứng nằm ngoài khoảng ngày học kỳ đang xét; hồ sơ cần xác minh (ĐỎ).',
                 severity: 'HIGH',
               },
             });
@@ -426,9 +454,7 @@ export class EvidenceProcessingWorker implements OnModuleInit, OnModuleDestroy {
                     ? 'MSSV đọc được trên giấy không khớp hồ sơ sinh viên. Minh chứng đã được đánh dấu cần xác minh; nếu OCR nhận diện nhầm, vui lòng liên hệ cán bộ phụ trách.'
                     : studentNameMismatch
                       ? 'Tên đọc được trên giấy khác đáng kể với hồ sơ sinh viên. Minh chứng đã được đánh dấu cần xác minh; vui lòng liên hệ cán bộ phụ trách nếu OCR nhận diện nhầm.'
-                      : citizenIdMismatch
-                        ? 'Số CCCD đọc được trên giấy hiến máu không khớp hồ sơ sinh viên. Minh chứng đã được đánh dấu cần xác minh; vui lòng liên hệ cán bộ phụ trách nếu OCR nhận diện nhầm.'
-                        : 'Ngày cấp trên giấy nằm ngoài khoảng ngày học kỳ đang xét. Minh chứng đã được đánh dấu cần xác minh; vui lòng liên hệ cán bộ phụ trách nếu thông tin học kỳ chưa chính xác.',
+                      : 'Ngày cấp trên giấy nằm ngoài khoảng ngày học kỳ đang xét. Minh chứng đã được đánh dấu cần xác minh; vui lòng liên hệ cán bộ phụ trách nếu thông tin học kỳ chưa chính xác.',
               targetPath: `/student/scores?termId=${job.evidence.termId}`,
               metadata: {
                 evidenceId: job.evidenceId,
@@ -441,9 +467,7 @@ export class EvidenceProcessingWorker implements OnModuleInit, OnModuleDestroy {
                       ? 'STUDENT_CODE_MISMATCH'
                       : studentNameMismatch
                         ? 'STUDENT_NAME_MISMATCH'
-                        : citizenIdMismatch
-                          ? 'CITIZEN_ID_MISMATCH'
-                          : 'TERM_DATE_MISMATCH',
+                        : 'TERM_DATE_MISMATCH',
               },
             },
           });
@@ -520,10 +544,19 @@ export class EvidenceProcessingWorker implements OnModuleInit, OnModuleDestroy {
           templateMatch: analysis?.templateMatch ?? null,
         };
         await tx.aiPipelineRun.update({ where: { id: run.id }, data: { status: 'COMPLETED', output: runOutput as Prisma.InputJsonValue, completedAt: new Date() } });
-        await tx.aiPipelineStep.update({ where: { id: pipelineStep.id }, data: { status: 'COMPLETED', output: runOutput as Prisma.InputJsonValue, completedAt: new Date() } });
+        await tx.aiPipelineStep.update({
+          where: { id: pipelineStep.id },
+          data: {
+            status: 'COMPLETED',
+            output: { status: 'COMPLETED', errorCode: null, latencyMs: Date.now() - stepStartedAt } as Prisma.InputJsonValue,
+            completedAt: new Date(),
+          },
+        });
       });
     } catch (error: any) {
       // Do not persist provider response bodies or OCR-derived values in job/run errors.
+      const errorCode = classifyPipelineError(error);
+      const latencyMs = Date.now() - stepStartedAt;
       const message = 'AI chưa xử lý được phản hồi; hồ sơ được giữ để cán bộ kiểm tra.';
       await this.prisma.$transaction(async (tx) => {
         if (!(await this.acceptResult(tx, job, run, pipelineStep.id))) return;
@@ -534,7 +567,15 @@ export class EvidenceProcessingWorker implements OnModuleInit, OnModuleDestroy {
         } });
         if (!retry && getAiMode() === 'ASSIST') await tx.evidence.update({ where: { id: job.evidenceId }, data: { status: EvidenceStatus.NEEDS_HUMAN_REVIEW } });
         await tx.aiPipelineRun.update({ where: { id: run.id }, data: { status: retry ? 'RETRYING' : 'FAILED', error: message, completedAt: new Date() } });
-        await tx.aiPipelineStep.update({ where: { id: pipelineStep.id }, data: { status: 'FAILED', error: message, completedAt: new Date() } });
+        await tx.aiPipelineStep.update({
+          where: { id: pipelineStep.id },
+          data: {
+            status: 'FAILED',
+            error: message,
+            output: { status: retry ? 'RETRYING' : 'FAILED', errorCode, latencyMs } as Prisma.InputJsonValue,
+            completedAt: new Date(),
+          },
+        });
       });
     }
   }

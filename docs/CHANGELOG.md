@@ -1,5 +1,28 @@
 # Nhật ký công việc
 
+## 2026-12-23 — Giai đoạn 2: Dọn dẹp Database Schema & Tối ưu Worker AI
+
+- **Phạm vi:**
+  - **Database / Prisma:** [schema.prisma](../apps/backend/prisma/schema.prisma), [20261223000100_schema_cleanup_and_ai_indexes/migration.sql](../apps/backend/prisma/migrations/20261223000100_schema_cleanup_and_ai_indexes/migration.sql).
+  - **Backend Services & Worker:** [assessments.service.ts](../apps/backend/src/assessments/assessments.service.ts), [criteria.service.ts](../apps/backend/src/criteria/criteria.service.ts), [evidence-processing.worker.ts](../apps/backend/src/evidence/evidence-processing.worker.ts), [evidence-processing-worker.test.cjs](../apps/backend/test/evidence-processing-worker.test.cjs).
+- **Thay đổi thực tế:**
+  1. **Dọn sạch schema & migration an toàn (`20261223000100_schema_cleanup_and_ai_indexes`):**
+     - Xóa `RegulationChunk`, `RegulationDocument`, `DocumentStatus`, `Criterion.regulationDocumentId` và gỡ extension `pgvector` (`DROP EXTENSION IF EXISTS vector;`).
+     - Xóa `CriterionAssessment.classScore`, `classNote`, `classEvaluatorId` (+ `classEvaluator` ở `assessments.service.ts`) và `regulationDocumentId` còn sót trong `criteria.service.ts`.
+     - Xóa 4 cột AI không dùng (`OcrResult.locationExtracted`, `OcrResult.reviewedByHuman`, `AnomalyFlag.resolvedByHuman`, `AiSuggestion.suggestedRole`).
+     - Thêm `EvidenceFile.sha256`, `EvidenceFile.pHash` + `@@index([sha256])`; đổi mặc định `Evidence.status` thành `DRAFT`; bổ sung 4 FK (`termId`, `facultyId`, `criterionId`, `createdById`) + 2 index trên `Activity` (kèm lệnh SQL dọn bản ghi mồ côi trước khi tạo constraint).
+  2. **Tối ưu `EvidenceProcessingWorker`:**
+     - Thay query `take: 1000` full JSON `AiPipelineRun.output` bằng query nhẹ trực tiếp 2 cột `sha256`, `pHash` trên `EvidenceFile`, đồng thời lưu hash sau khi AI phân tích xong.
+     - Không nhân bản `runOutput` sang `AiPipelineStep.output`; chỉ lưu `{ status, errorCode, latencyMs }`.
+     - Bổ sung `classifyPipelineError` phân loại lỗi `TIMEOUT`, `HTTP_5XX`, `CONTRACT_MISMATCH`, `NETWORK_ERROR`, `UNKNOWN` vào `AiPipelineStep.output`.
+     - Gỡ nhánh chết `citizenIdMismatch` trong worker (kèm TODO chờ cột `User.citizenId`).
+- **Kiểm chứng:**
+  - `prisma validate`, `prisma generate`, Backend `tsc --noEmit` & `nest build` -> **PASS**.
+  - Frontend `tsc --noEmit` & `vite build` -> **PASS** (`✓ 1714 modules transformed.`, `✓ built in 9.58s`).
+  - Web Vitest (`5/5 PASS`) & Web Node tests (`39/39 PASS`).
+  - Backend pure unit tests (`10` file, `25` suites) -> **190/190 PASS** (bao gồm 2 test mới cho `EvidenceFile` hash index, `AiPipelineStep` compact metadata & `classifyPipelineError`).
+  - **Giới hạn apply DB:** DB cấu hình trong `.env` đang trỏ tới Supabase remote không kết nối được từ môi trường sandbox (`P1001`), nên file SQL migration đã được tạo và kiểm tra cú pháp/quan hệ nhưng **chưa apply** lên DB thực tế.
+
 ## 2026-12-23 — Giai đoạn 1: Gỡ tính năng Quy chế/RAG, dọn Dead Code & chuyển `/ai-lab` sang Backend proxy
 
 - **Phạm vi:**

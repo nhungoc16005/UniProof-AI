@@ -4,15 +4,13 @@
 // =========================================================================
 
 generator client {
-  provider        = "prisma-client-js"
-  previewFeatures = ["postgresqlExtensions"]
+  provider = "prisma-client-js"
 }
 
 datasource db {
-  provider   = "postgresql"
-  url        = env("DATABASE_URL")
-  directUrl  = env("DIRECT_URL")
-  extensions = [vector] // pgvector cho RAG tra cứu điều khoản quy chế
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 // =========================================================================
@@ -34,6 +32,7 @@ model Faculty {
   createdAt DateTime @default(now())
   assessmentHandoffs AssessmentHandoff[]
   importBatches ImportBatch[]
+  activities    Activity[]
 }
 
 model Class {
@@ -78,10 +77,9 @@ model User {
   resolvedAppeals  Appeal[]              @relation("OfficerResolvedAppeals")
   notifications    Notification[]
   auditLogs        AuditLog[]
-  uploadedDocs     RegulationDocument[]
+  createdActivities Activity[]           @relation("ActivityCreator")
   participations   ActivityParticipant[]
   criterionAssessments CriterionAssessment[] @relation("StudentCriterionAssessments")
-  recordedClassAssessments CriterionAssessment[] @relation("ClassAssessmentRecorder")
   finalizedCriterionAssessments CriterionAssessment[] @relation("OfficialAssessmentReviewer")
   selfAssessmentSubmissions AssessmentSubmission[] @relation("SelfAssessmentSubmissionStudent")
   returnedAssessmentSubmissions AssessmentSubmission[] @relation("SelfAssessmentSubmissionReturner")
@@ -134,6 +132,7 @@ model Term {
   importBatches ImportBatch[]
   academicGroundings AcademicGrounding[]
   clubLeadershipGroundings ClubLeadershipGrounding[]
+  activities Activity[]
 }
 
 enum ActivityType {
@@ -153,9 +152,13 @@ model Activity {
   type        ActivityType
   organizer   String        // Đơn vị tổ chức
   termId      String?
+  term        Term?         @relation(fields: [termId], references: [id], onDelete: SetNull)
   facultyId   String?
+  faculty     Faculty?      @relation(fields: [facultyId], references: [id], onDelete: SetNull)
   criterionId String?
+  criterion   Criterion?    @relation(fields: [criterionId], references: [id], onDelete: SetNull)
   createdById String?
+  createdBy   User?         @relation("ActivityCreator", fields: [createdById], references: [id], onDelete: SetNull)
   startDate   DateTime?
   endDate     DateTime?
   location    String?
@@ -164,6 +167,9 @@ model Activity {
 
   participants ActivityParticipant[]
   evidences    Evidence[]
+
+  @@index([termId, facultyId])
+  @@index([termId, criterionId])
 }
 
 model ActivityParticipant {
@@ -191,40 +197,8 @@ model ActivityParticipant {
 }
 
 // =========================================================================
-// 3. TÀI LIỆU QUY ĐỊNH (RAG), TIÊU CHÍ & RULE ENGINE
+// 3. TIÊU CHÍ & RULE ENGINE
 // =========================================================================
-
-enum DocumentStatus {
-  ACTIVE
-  EXPIRED
-}
-
-model RegulationDocument {
-  id            String         @id @default(uuid())
-  title         String         
-  version       String         
-  effectiveDate DateTime
-  expiryDate    DateTime?
-  fileUrl       String         
-  status        DocumentStatus @default(ACTIVE)
-  uploadedById  String
-  uploadedBy    User           @relation(fields: [uploadedById], references: [id])
-  createdAt     DateTime       @default(now())
-
-  criteria Criterion[]
-  chunks   RegulationChunk[]
-}
-
-model RegulationChunk {
-  id                   String              @id @default(uuid())
-  regulationDocumentId String
-  regulationDocument   RegulationDocument  @relation(fields: [regulationDocumentId], references: [id])
-  content              String
-  chunkIndex           Int
-  embedding            Unsupported("vector(1536)")
-
-  @@index([regulationDocumentId])
-}
 
 model Criterion {
   id                   String              @id @default(uuid())
@@ -240,13 +214,12 @@ model Criterion {
   rubricCategory       RubricCategory?     @relation(fields: [categoryId], references: [id])
   scoringConfig        Json?
   rolesScore           Json?               // {"ORGANIZER": 4.0, "PARTICIPANT": 2.0}
-  regulationDocumentId String?
-  regulationDocument   RegulationDocument? @relation(fields: [regulationDocumentId], references: [id])
   createdAt            DateTime            @default(now())
 
   aiSuggestions AiSuggestion[]
   reviews       Review[]
   assessments   CriterionAssessment[]
+  activities    Activity[]
 
   @@unique([rubricVersionId, code])
   @@index([rubricVersionId, category])
@@ -427,10 +400,6 @@ model CriterionAssessment {
   criterion        Criterion                 @relation(fields: [criterionId], references: [id])
   selfScore        Float?
   selfNote         String?
-  classScore       Float?
-  classNote        String?
-  classEvaluatorId String?
-  classEvaluator   User?                     @relation("ClassAssessmentRecorder", fields: [classEvaluatorId], references: [id])
   verifiedData     Json?
   academicGroundingId String?
   clubGroundingIds String[]                  @default([])
@@ -484,7 +453,7 @@ model Evidence {
   description          String?
   declaredRole         String?        // "PARTICIPANT", "ORGANIZER", "CHEERLEADER"
   evidenceType         String         // GIAY_KHEN, GIAY_XAC_NHAN, VE_CHECKIN
-  status               EvidenceStatus @default(PROCESSING)
+  status               EvidenceStatus @default(DRAFT)
   participationDate    DateTime?      
   submittedAt          DateTime       @default(now())
   updatedAt            DateTime       @updatedAt
@@ -519,9 +488,13 @@ model EvidenceFile {
   fileType   String     
   fileName   String?
   fileSize   Int?
+  sha256     String?
+  pHash      String?
   uploadedAt DateTime   @default(now())
 
   ocrResults OcrResult[]
+
+  @@index([sha256])
 }
 
 enum AiProcessingJobStatus {
@@ -607,11 +580,9 @@ model OcrResult {
   activityNameExtracted  String?
   organizerExtracted     String?       
   dateExtracted          String?
-  locationExtracted      String?
   certificateCode        String?       
   extractedFieldsJson    Json?         
   confidenceScore        Float?
-  reviewedByHuman        Boolean       @default(false)
   createdAt              DateTime      @default(now())
 
   @@index([evidenceId])
@@ -655,7 +626,6 @@ model AnomalyFlag {
   flagType         AnomalyFlagType
   description      String
   severity         String          // LOW | MEDIUM | HIGH
-  resolvedByHuman  Boolean         @default(false)
   createdAt        DateTime        @default(now())
 
   @@index([evidenceId])
@@ -668,7 +638,6 @@ model AiSuggestion {
   criterionId     String?
   criterion       Criterion? @relation(fields: [criterionId], references: [id])
   suggestedScore  Float?     // Điểm gợi ý kiểu Float
-  suggestedRole   String?    
   reasoning       String     
   confidenceScore Float?
   createdAt       DateTime   @default(now())

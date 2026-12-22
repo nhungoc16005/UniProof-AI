@@ -378,3 +378,146 @@ test('BL-022: ReviewsService.addSource cancels active AI job and moves PROCESSIN
   assert.equal(evUpdate[1].data.status, 'NEEDS_HUMAN_REVIEW', 'Evidence PROCESSING phải chuyển sang NEEDS_HUMAN_REVIEW khi hủy job AI');
   assert.equal(jobUpdate[1].data.status, 'CANCELLED');
 });
+
+test('worker queries indexed EvidenceFile hashes, persists sha256/pHash, and writes compact step metadata', async () => {
+  const writes = [];
+  let queriedEvidenceFile = false;
+  let queriedAiPipelineRunFindMany = false;
+  const evidence = {
+    id: 'evidence',
+    studentId: 'student',
+    termId: 'term',
+    version: 2,
+    status: 'PROCESSING',
+    declaredActivityName: 'DUT activity',
+    description: null,
+    declaredRole: 'PARTICIPANT',
+    evidenceType: 'GIAY_XAC_NHAN',
+    participationDate: new Date('2026-01-01'),
+    files: [{ id: 'file-1', fileUrl: 'evidence/file.png', fileType: 'image/png' }],
+    student: { id: 'student', fullName: 'Nguyen Van A', studentCode: '102210002' },
+    term: { id: 'term', status: 'ACTIVE' },
+    criterionAssessment: {
+      criterion: { id: 'criterion', code: '1', name: 'Activity', maxScore: 4, scoringConfig: {}, rubricVersionId: 'rubric' },
+    },
+  };
+  const run = { id: 'run', attempt: 1, inputVersion: 2, rubricVersionId: 'rubric', steps: [{ id: 'step' }] };
+  const tx = {
+    $queryRaw: async () => {},
+    evidence: { findUniqueOrThrow: async () => evidence, update: async (args) => { writes.push(['evidence', args]); } },
+    evidenceFile: { update: async (args) => { writes.push(['evidenceFile', args]); } },
+    aiProcessingJob: { findUnique: async () => ({ status: 'PROCESSING', attempts: 1 }), update: async () => {} },
+    assessmentSubmission: { findUnique: async () => ({ status: 'SUBMITTED' }) },
+    assessmentHandoff: { findUnique: async () => ({ status: 'WORKING' }) },
+    verificationResult: { create: async () => {} },
+    aiSuggestion: { create: async () => {} },
+    aiPipelineRun: { update: async (args) => { writes.push(['run', args]); } },
+    aiPipelineStep: { update: async (args) => { writes.push(['step', args]); } },
+  };
+  const prisma = {
+    evidenceFile: {
+      findMany: async () => {
+        queriedEvidenceFile = true;
+        return [{ sha256: 'existing-sha', pHash: 'existing-phash' }];
+      },
+    },
+    aiProcessingJob: {
+      findUnique: async (args) => (args && args.include ? { id: 'job', attempts: 1, evidenceId: 'evidence', evidence } : { status: 'PROCESSING' }),
+      updateMany: async () => {},
+    },
+    aiPipelineRun: {
+      create: async () => run,
+      findMany: async () => { queriedAiPipelineRunFindMany = true; return []; },
+    },
+    assessmentSubmission: { findUnique: async () => ({ status: 'SUBMITTED' }) },
+    criterion: { findMany: async () => [{ id: 'criterion', maxScore: 4 }] },
+    $transaction: async (cb) => cb(tx),
+  };
+  const originalFetch = global.fetch;
+  const originalUrl = process.env.AI_PIPELINE_URL;
+  process.env.AI_PIPELINE_URL = 'http://ai-service.test';
+  global.fetch = async () => ({
+    ok: true,
+    json: async () => ({
+      suggestions: [{ criterionId: 'criterion', suggestedScore: 4, reasoning: 'Hợp lệ', confidenceScore: 0.95 }],
+      analysis: {
+        schemaVersion: '1.0',
+        aiConfidenceScore: 95,
+        tier: 'GREEN',
+        pipelineMode: 'DOCUMENT_PIPELINE',
+        recommendation: 'Hợp lệ',
+        forensicCheck: { isTampered: false, sha256: 'new-sha256', pHash: 'new-phash', warnings: [] },
+        documentChecks: [{ key: 'quality', status: 'PASS', details: 'OK', message_vi: 'OK', score_delta: 0, evidence: {} }],
+        scoreBreakdown: [],
+      },
+    }),
+    text: async () => '',
+  });
+  try {
+    const worker = new EvidenceProcessingWorker(prisma, { getFileUrl: async () => 'https://storage.test/file.png' });
+    await worker.processClaimed('job');
+    assert.equal(queriedEvidenceFile, true);
+    assert.equal(queriedAiPipelineRunFindMany, false);
+    const fileUpdate = writes.find(([k]) => k === 'evidenceFile');
+    assert.deepEqual(fileUpdate[1], { where: { id: 'file-1' }, data: { sha256: 'new-sha256', pHash: 'new-phash' } });
+    const stepUpdate = writes.find(([k]) => k === 'step')[1].data;
+    assert.equal(stepUpdate.output.status, 'COMPLETED');
+    assert.equal(stepUpdate.output.errorCode, null);
+    assert.equal(typeof stepUpdate.output.latencyMs, 'number');
+    assert.equal('checkerResults' in stepUpdate.output, false);
+  } finally {
+    global.fetch = originalFetch;
+    if (originalUrl === undefined) delete process.env.AI_PIPELINE_URL;
+    else process.env.AI_PIPELINE_URL = originalUrl;
+  }
+});
+
+test('worker classifies HTTP_5XX and CONTRACT_MISMATCH error codes into AiPipelineStep.output', async () => {
+  for (const [mockResp, expectedCode] of [
+    [{ ok: false, status: 503 }, 'HTTP_5XX'],
+    [{ ok: true, json: async () => ({ suggestions: [] }) }, 'CONTRACT_MISMATCH'],
+  ]) {
+    const writes = [];
+    const evidence = {
+      id: 'evidence', studentId: 'student', termId: 'term', version: 2, status: 'PROCESSING',
+      files: [], student: { id: 'student', fullName: 'A', studentCode: '1' }, term: { id: 'term', status: 'ACTIVE' },
+      criterionAssessment: { criterion: { id: 'c1', rubricVersionId: 'rubric' } },
+    };
+    const run = { id: 'run', attempt: 1, inputVersion: 2, rubricVersionId: 'rubric', steps: [{ id: 'step' }] };
+    const tx = {
+      $queryRaw: async () => {},
+      evidence: { findUniqueOrThrow: async () => evidence, update: async () => {} },
+      aiProcessingJob: { findUnique: async () => ({ status: 'PROCESSING', attempts: 1 }), update: async () => {} },
+      assessmentSubmission: { findUnique: async () => ({ status: 'SUBMITTED' }) },
+      assessmentHandoff: { findUnique: async () => ({ status: 'WORKING' }) },
+      aiPipelineRun: { update: async () => {} },
+      aiPipelineStep: { update: async (args) => { writes.push(['step', args]); } },
+    };
+    const prisma = {
+      evidenceFile: { findMany: async () => [] },
+      aiProcessingJob: {
+        findUnique: async (args) => (args && args.include ? { id: 'job', attempts: 1, evidenceId: 'evidence', evidence } : { status: 'PROCESSING' }),
+        updateMany: async () => {},
+      },
+      aiPipelineRun: { create: async () => run },
+      assessmentSubmission: { findUnique: async () => ({ status: 'SUBMITTED' }) },
+      $transaction: async (cb) => cb(tx),
+    };
+    const originalFetch = global.fetch;
+    const originalUrl = process.env.AI_PIPELINE_URL;
+    process.env.AI_PIPELINE_URL = 'http://ai-service.test';
+    global.fetch = async () => mockResp;
+    try {
+      const worker = new EvidenceProcessingWorker(prisma, { getFileUrl: async () => '' });
+      await worker.processClaimed('job');
+      const stepOut = writes.find(([k]) => k === 'step')[1].data.output;
+      assert.equal(stepOut.status, 'RETRYING');
+      assert.equal(stepOut.errorCode, expectedCode);
+      assert.equal(typeof stepOut.latencyMs, 'number');
+    } finally {
+      global.fetch = originalFetch;
+      if (originalUrl === undefined) delete process.env.AI_PIPELINE_URL;
+      else process.env.AI_PIPELINE_URL = originalUrl;
+    }
+  }
+});

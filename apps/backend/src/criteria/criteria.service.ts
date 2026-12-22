@@ -19,7 +19,6 @@ type RubricDefinition = {
       scoringConfig: Record<string, unknown>;
       rolesScore?: Record<string, number> | null;
       minScore?: number;
-      regulationDocumentId?: string | null;
     }>;
   }>;
 };
@@ -407,7 +406,7 @@ export class CriteriaService {
     const term = await this.prisma.term.findUnique({ where: { id: termId }, select: { id: true, name: true, code: true, status: true } });
     if (!term) throw new NotFoundException('Không tìm thấy kỳ đánh giá');
     const version = await this.prisma.rubricVersion.findFirst({ where: { termId }, orderBy: { version: 'desc' }, include: { sourceTemplateVersion: { select: { id: true, version: true, status: true } }, categories: { orderBy: { position: 'asc' }, include: { criteria: true } } } });
-    return { term, rubricVersion: version, definition: version ? { categories: version.categories.map((category) => ({ code: category.code, name: category.name, maxScore: category.maxScore, position: category.position, criteria: compareCriterionCodes(category.criteria).map((criterion) => ({ code: criterion.code, name: criterion.name, description: criterion.description, maxScore: criterion.maxScore, minScore: criterion.minScore, regulationDocumentId: criterion.regulationDocumentId, scoringConfig: criterion.scoringConfig, rolesScore: !isPrismaNull((criterion as any).rolesScore) ? (criterion as any).rolesScore : null })) })) } : null };
+    return { term, rubricVersion: version, definition: version ? { categories: version.categories.map((category) => ({ code: category.code, name: category.name, maxScore: category.maxScore, position: category.position, criteria: compareCriterionCodes(category.criteria).map((criterion) => ({ code: criterion.code, name: criterion.name, description: criterion.description, maxScore: criterion.maxScore, minScore: criterion.minScore, scoringConfig: criterion.scoringConfig, rolesScore: !isPrismaNull((criterion as any).rolesScore) ? (criterion as any).rolesScore : null })) })) } : null };
   }
 
   async createTermRubricDraft(termId: string, source: { type: 'DEFAULT' | 'TERM'; sourceTermId?: string }, actorId: string) {
@@ -451,7 +450,6 @@ export class CriteriaService {
             description: criterion.description,
             maxScore: criterion.maxScore,
             minScore: criterion.minScore,
-            regulationDocumentId: criterion.regulationDocumentId,
             scoringConfig: criterion.scoringConfig,
             rolesScore: !isPrismaNull((criterion as any).rolesScore) ? (criterion as any).rolesScore : null,
           })),
@@ -508,7 +506,6 @@ export class CriteriaService {
           minScore: criterion.minScore ?? 0,
           maxScore: criterion.maxScore,
           category: category.code,
-          regulationDocumentId: criterion.regulationDocumentId ?? null,
           scoringConfig: criterion.scoringConfig as Prisma.InputJsonValue,
           rolesScore: criterion.rolesScore ? (criterion.rolesScore as Prisma.InputJsonValue) : Prisma.JsonNull,
         })),
@@ -539,7 +536,6 @@ export class CriteriaService {
             return {
               ...criterion,
               minScore: previous?.minScore ?? 0,
-              regulationDocumentId: previous?.regulationDocumentId ?? null,
             };
           }),
         })),
@@ -705,7 +701,7 @@ export class CriteriaService {
       const sourceTerm = await this.prisma.term.findUnique({ where: { id: dto.sourceTermId } });
       const sourceVersion = await this.prisma.rubricVersion.findFirst({ where: { termId: dto.sourceTermId, status: RubricVersionStatus.PUBLISHED }, orderBy: { version: 'desc' }, include: { categories: { orderBy: { position: 'asc' }, include: { criteria: { orderBy: { code: 'asc' } } } } } });
       if (!sourceTerm || !sourceVersion) throw new NotFoundException('Kỳ nguồn chưa có rubric đã ban hành');
-      definition = { categories: sourceVersion.categories.map((category) => ({ code: category.code, name: category.name, maxScore: category.maxScore, position: category.position, criteria: category.criteria.map((criterion) => ({ code: criterion.code, name: criterion.name, description: criterion.description, maxScore: criterion.maxScore, minScore: criterion.minScore, regulationDocumentId: criterion.regulationDocumentId, scoringConfig: criterion.scoringConfig, rolesScore: !isPrismaNull((criterion as any).rolesScore) ? (criterion as any).rolesScore : null })) })) };
+      definition = { categories: sourceVersion.categories.map((category) => ({ code: category.code, name: category.name, maxScore: category.maxScore, position: category.position, criteria: category.criteria.map((criterion) => ({ code: criterion.code, name: criterion.name, description: criterion.description, maxScore: criterion.maxScore, minScore: criterion.minScore, scoringConfig: criterion.scoringConfig, rolesScore: !isPrismaNull((criterion as any).rolesScore) ? (criterion as any).rolesScore : null })) })) };
       sourceTermCode = sourceTerm.code;
       sourceLabel = `Kế thừa kỳ ${sourceTerm.code} · phiên bản ${sourceVersion.version}`;
     }
