@@ -1,5 +1,17 @@
 # Nhật ký công việc
 
+## 2026-12-23 — Bổ sung khối Ghi nhận từ Nhà trường & Khoa trên Trang chủ Sinh viên (`/student`)
+
+- **Phạm vi:**
+  - **Frontend:** [Dashboard.tsx](../apps/web/src/pages/student/Dashboard.tsx).
+  - **Backend (Seed):** [seed-mock-term.ts](../apps/backend/prisma/scripts/seed-mock-term.ts).
+- **Thay đổi thực tế:**
+  1. **Trang chủ Sinh viên ([Dashboard.tsx](file:///Users/nguyenthanhhuyen/Pictures/tai_lieu/PBL6/apps/web/src/pages/student/Dashboard.tsx)):** Tận dụng dữ liệu từ `GET /assessments/me` (`access.assessment`, không gọi thêm API) để hiển thị khối **"Ghi nhận từ Nhà trường & Khoa trong kỳ này"** gồm thanh tóm tắt nhanh, danh sách CLB / Ban cán sự (`TC4` vs `TC14` + ghi chú đã tự động tính gợi ý), tối đa 5 hoạt động `CONFIRMED` mới nhất (cấp Trường/Khoa, ngày, vai trò, mã TC), tóm tắt căn cứ học vụ công khai (`TC1/TC3/TC7`), empty state và nút `Xem chi tiết trên Phiếu rèn luyện`.
+  2. **Seed kỳ kiểm thử ([seed-mock-term.ts](file:///Users/nguyenthanhhuyen/Pictures/tai_lieu/PBL6/apps/backend/prisma/scripts/seed-mock-term.ts)):** Bổ sung idempotent cả hoạt động cấp Khoa & cấp Trường (`CONFIRMED`), `ClubLeadershipGrounding` cho `TC4` (CLB cấp Trường) & `TC14` (Ban cán sự lớp cấp Khoa) kèm `CriterionAssessment.suggestedScore`, khớp luồng xóa của `purge-mock-term.ts`.
+- **Kiểm chứng:**
+  - Backend: `npx tsc --noEmit && npm run build` (0 lỗi), 16 bộ pure unit tests (gồm `mock-term-guard.test.cjs`) -> **217/217 PASS (25 suites)**.
+  - Frontend: `npx tsc --noEmit && npm run build` (`vite build` ✓ `1716 modules`), `npm test` (`vitest`: **5/5 PASS**), `node --test scripts/*.test.cjs` (**39/39 PASS**, 8 suites).
+
 ## 2026-12-23 — Đợt C2: Vá hệ thống Thông báo, Chặn minh chứng AI thừa, Cảnh báo AI lệch tiêu chí & Chuẩn hóa phân vai Trường/Khoa
 
 - **Phạm vi:**

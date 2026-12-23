@@ -176,6 +176,89 @@ export const StudentDashboard: React.FC = () => {
     return 2;
   }, [access, isOfficialScore]);
 
+  const recognizedSummary = useMemo(() => {
+    const categories = access.assessment?.categories ?? [];
+    const clubItems: Array<{
+      id: string;
+      organizationName: string;
+      roleTitle: string;
+      source?: string | null;
+      criterionCode: string;
+      suggestedScore?: number | null;
+      maxScore: number;
+    }> = [];
+    const activityItems: Array<{
+      id: string;
+      name: string;
+      organizer: string;
+      startDate?: string | null;
+      facultyId?: string | null;
+      formRole?: string | null;
+      criterionCode: string;
+    }> = [];
+    const academicItems: Array<{
+      criterionCode: string;
+      criterionName: string;
+      summaryItems: string[];
+      source?: string | null;
+      suggestedScore?: number | null;
+      maxScore: number;
+    }> = [];
+
+    for (const category of categories) {
+      for (const criterion of category.criteria ?? []) {
+        for (const club of criterion.clubGroundings ?? []) {
+          clubItems.push({
+            id: club.id,
+            organizationName: club.organizationName,
+            roleTitle: club.roleTitle,
+            source: club.source,
+            criterionCode: criterion.code,
+            suggestedScore: criterion.assessment?.suggestedScore ?? null,
+            maxScore: criterion.maxScore,
+          });
+        }
+        for (const act of criterion.confirmedActivities ?? []) {
+          activityItems.push({
+            id: act.id,
+            name: act.name,
+            organizer: act.organizer,
+            startDate: act.startDate,
+            facultyId: act.facultyId,
+            formRole: act.formRole,
+            criterionCode: criterion.code,
+          });
+        }
+        for (const acad of criterion.academicGroundings ?? []) {
+          academicItems.push({
+            criterionCode: criterion.code,
+            criterionName: criterion.name,
+            summaryItems: acad.summaryItems ?? [],
+            source: acad.source,
+            suggestedScore: criterion.assessment?.suggestedScore ?? null,
+            maxScore: criterion.maxScore,
+          });
+        }
+      }
+    }
+
+    activityItems.sort((a, b) => {
+      const ta = a.startDate ? new Date(a.startDate).getTime() : 0;
+      const tb = b.startDate ? new Date(b.startDate).getTime() : 0;
+      return tb - ta;
+    });
+
+    return { clubItems, activityItems, academicItems };
+  }, [access.assessment]);
+
+  const formatActivityRoleLabel = (role?: string | null) => {
+    if (role === 'CONSOLATION_OR_HIGHER') return 'Đạt giải từ KK trở lên';
+    if (role === 'PARTICIPATED') return 'Tham gia';
+    if (['BAN_TO_CHUC', 'BTC', 'ORGANIZER'].includes(role || '')) return 'Ban tổ chức / CTV';
+    if (['CO_VU', 'CHEERLEADER'].includes(role || '')) return 'Cổ vũ';
+    return 'Tham gia chính';
+  };
+
   return (
     <div className="space-y-6 pb-12 font-sans">
       {loadError && (
@@ -489,6 +572,210 @@ export const StudentDashboard: React.FC = () => {
                 </div>
               );
             })}
+          </div>
+        )}
+      </div>
+
+      {/* 6.8 GHI NHẬN TỪ NHÀ TRƯỜNG & KHOA TRONG KỲ NÀY */}
+      <div className="rounded-[12px] border border-[#E8E8EC] bg-[#FFFFFF] p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E8E8EC]">
+          <div>
+            <h2 className="text-xs sm:text-sm font-bold font-heading text-[#0A0A0A] uppercase tracking-wider">
+              Ghi nhận từ Nhà trường &amp; Khoa trong kỳ này
+            </h2>
+            <p className="text-xs text-[#6B6B6B] mt-0.5">
+              Hoạt động, CLB/Đoàn thể và căn cứ học vụ đã đồng bộ trực tiếp vào phiếu rèn luyện của bạn.
+            </p>
+          </div>
+          <Link
+            to={`/student/scores?termId=${activeTerm.id}`}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] border border-[#C2DBF2] bg-[#F0F6FC] hover:bg-[#E1EDF9] text-[#1D6FC2] font-semibold text-xs transition"
+          >
+            <FileText className="w-3.5 h-3.5" />
+            <span>Xem chi tiết trên Phiếu rèn luyện</span>
+          </Link>
+        </div>
+
+        {/* Thanh tóm tắt nhanh */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="p-3 rounded-[8px] border border-[#E8E8EC] bg-[#FAFAFA] flex items-center justify-between">
+            <div>
+              <span className="text-[11px] text-[#6B6B6B] block">Hoạt động đã xác nhận</span>
+              <strong className="text-base font-bold text-[#0A0A0A]">
+                {recognizedSummary.activityItems.length} hoạt động
+              </strong>
+            </div>
+            <Calendar className="w-4 h-4 text-[#1D6FC2]" />
+          </div>
+          <div className="p-3 rounded-[8px] border border-[#E8E8EC] bg-[#FAFAFA] flex items-center justify-between">
+            <div>
+              <span className="text-[11px] text-[#6B6B6B] block">CLB / Ban cán sự đã ghi nhận</span>
+              <strong className="text-base font-bold text-[#0A0A0A]">
+                {recognizedSummary.clubItems.length} vai trò
+              </strong>
+            </div>
+            <Award className="w-4 h-4 text-[#10B981]" />
+          </div>
+          <div className="p-3 rounded-[8px] border border-[#E8E8EC] bg-[#FAFAFA] flex items-center justify-between">
+            <div>
+              <span className="text-[11px] text-[#6B6B6B] block">Căn cứ học vụ &amp; quy chế</span>
+              <strong className="text-base font-bold text-[#0A0A0A]">
+                {recognizedSummary.academicItems.length > 0
+                  ? `${recognizedSummary.academicItems.length} mục đã đồng bộ`
+                  : 'Chưa đồng bộ'}
+              </strong>
+            </div>
+            <Building2 className="w-4 h-4 text-[#6B6B6B]" />
+          </div>
+        </div>
+
+        {recognizedSummary.clubItems.length === 0 &&
+        recognizedSummary.activityItems.length === 0 &&
+        recognizedSummary.academicItems.length === 0 ? (
+          <div className="p-6 rounded-[8px] border border-dashed border-[#E8E8EC] bg-[#FAFAFA] text-center space-y-1.5">
+            <p className="text-xs font-semibold text-[#0A0A0A]">
+              Chưa có ghi nhận tự động nào từ Nhà trường hoặc Khoa trong kỳ này
+            </p>
+            <p className="text-xs text-[#6B6B6B]">
+              Khi Khoa hoặc CTSV xác nhận điểm danh hoạt động, danh sách CLB/Ban cán sự hoặc dữ liệu học vụ, thông tin sẽ tự động hiển thị tại đây để bạn khỏi nộp minh chứng thừa.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {/* Danh sách CLB / Ban cán sự lớp */}
+            {recognizedSummary.clubItems.length > 0 && (
+              <div className="space-y-2">
+                <h3 className="text-xs font-bold text-[#0A0A0A] uppercase tracking-wider">
+                  CLB &amp; Ban cán sự / Đoàn thể
+                </h3>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                  {recognizedSummary.clubItems.map((club) => {
+                    const isTc4 = club.criterionCode === '4';
+                    const isTc14 = club.criterionCode === '14';
+                    return (
+                      <div
+                        key={club.id}
+                        className="p-3 rounded-[8px] border border-[#A7F3D0] bg-[#ECFDF5]/60 space-y-1 text-xs"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="font-semibold text-[#065F46]">
+                            {club.organizationName}
+                          </div>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap border ${
+                              isTc4
+                                ? 'bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE]'
+                                : isTc14
+                                ? 'bg-[#F5F3FF] text-[#6D28D9] border-[#DDD6FE]'
+                                : 'bg-[#FFFFFF] text-[#065F46] border-[#A7F3D0]'
+                            }`}
+                          >
+                            {isTc4 ? 'TC4 (CLB)' : isTc14 ? 'TC14 (Ban cán sự / Đoàn thể)' : `TC${club.criterionCode}`}
+                          </span>
+                        </div>
+                        <div className="text-[#047857]">
+                          Vai trò: <strong className="font-semibold">{club.roleTitle}</strong>
+                          {club.source ? ` · ${club.source}` : ''}
+                          {club.suggestedScore != null ? ` · Gợi ý ${club.suggestedScore}/${club.maxScore}đ` : ''}
+                        </div>
+                        <div className="text-[11px] text-[#065F46]/80 flex items-center gap-1">
+                          <CheckCircle2 className="w-3 h-3 shrink-0" />
+                          <span>Đã tự động tính gợi ý — không cần nộp thêm minh chứng</span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Danh sách Hoạt động đã xác nhận */}
+            {recognizedSummary.activityItems.length > 0 && (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-bold text-[#0A0A0A] uppercase tracking-wider">
+                    Hoạt động đã xác nhận tham gia
+                  </h3>
+                  {recognizedSummary.activityItems.length > 5 && (
+                    <Link
+                      to={`/student/scores?termId=${activeTerm.id}`}
+                      className="text-xs font-semibold text-[#1D6FC2] hover:underline"
+                    >
+                      Xem tất cả ({recognizedSummary.activityItems.length}) →
+                    </Link>
+                  )}
+                </div>
+                <div className="divide-y divide-[#E8E8EC] rounded-[8px] border border-[#E8E8EC] overflow-hidden">
+                  {recognizedSummary.activityItems.slice(0, 5).map((act) => (
+                    <div
+                      key={act.id}
+                      className="p-3 bg-[#FFFFFF] hover:bg-[#FAFAFA] flex flex-wrap items-center justify-between gap-2 text-xs"
+                    >
+                      <div className="space-y-0.5 min-w-0">
+                        <div className="font-semibold text-[#0A0A0A] truncate">
+                          {act.name}
+                        </div>
+                        <div className="text-[11px] text-[#6B6B6B]">
+                          {act.organizer} ·{' '}
+                          {act.startDate
+                            ? new Date(act.startDate).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })
+                            : 'Chưa rõ ngày'}{' '}
+                          · {formatActivityRoleLabel(act.formRole)}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                            act.facultyId
+                              ? 'bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]'
+                              : 'bg-[#F0F6FC] text-[#1D6FC2] border-[#C2DBF2]'
+                          }`}
+                        >
+                          {act.facultyId ? 'Cấp Khoa' : 'Cấp Trường'}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-[4px] bg-[#FAFAFA] border border-[#E8E8EC] font-mono text-[11px] font-bold text-[#0A0A0A]">
+                          TC{act.criterionCode}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Tóm tắt Căn cứ học vụ & quy chế (chỉ dữ liệu công khai) */}
+            {recognizedSummary.academicItems.length > 0 && (
+              <div className="space-y-2">
+                <h3 className="text-xs font-bold text-[#0A0A0A] uppercase tracking-wider">
+                  Căn cứ học vụ &amp; quy chế
+                </h3>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                  {recognizedSummary.academicItems.map((acad, idx) => (
+                    <div
+                      key={`${acad.criterionCode}-${idx}`}
+                      className="p-3 rounded-[8px] border border-[#BAE6FD] bg-[#F0F9FF]/80 space-y-1 text-xs text-[#0C4A6E]"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold">
+                          TC{acad.criterionCode}: {acad.criterionName}
+                        </span>
+                        {acad.suggestedScore != null && (
+                          <span className="font-mono font-bold shrink-0">
+                            {acad.suggestedScore}/{acad.maxScore}đ
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px]">
+                        {acad.summaryItems.length > 0
+                          ? acad.summaryItems.join(' · ')
+                          : 'Đã tiếp nhận dữ liệu học vụ'}
+                        {acad.source ? ` (Nguồn: ${acad.source})` : ''}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>

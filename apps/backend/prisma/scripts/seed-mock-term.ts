@@ -530,16 +530,21 @@ async function main() {
     aiScenario: 'QUEUED',
   });
 
-  // Auxiliary data: Activity + Participant, ImportBatch + AcademicGrounding, Appeal
-  const existingActivity = await prisma.activity.findFirst({
+  // Auxiliary data: Activities (School + Faculty CONFIRMED), Club/Class Groundings (TC4 + TC14), AcademicGrounding, Appeal
+  const criterionCommunity =
+    rubricVersion.criteria.find((c) => c.code === '12') || criterionEvidence;
+  const criterionClub = rubricVersion.criteria.find((c) => c.code === '4');
+  const criterionClassOfficer = rubricVersion.criteria.find((c) => c.code === '14');
+
+  const existingFacultyActivity = await prisma.activity.findFirst({
     where: { termId: term.id, name: '[TEST] Ngày hội Hiến máu Nhân đạo' },
   });
-  if (!existingActivity) {
+  if (!existingFacultyActivity) {
     await prisma.activity.create({
       data: {
         name: '[TEST] Ngày hội Hiến máu Nhân đạo',
         type: 'INTERNAL',
-        organizer: 'Đoàn Trường ĐHBK',
+        organizer: 'Đoàn Khoa CNTT',
         termId: term.id,
         facultyId: faculty.id,
         criterionId: criterionEvidence.id,
@@ -554,6 +559,161 @@ async function main() {
             confirmedAt: now,
           },
         },
+      },
+    });
+  }
+
+  const existingSchoolActivity = await prisma.activity.findFirst({
+    where: { termId: term.id, name: '[TEST] Chiến dịch Mùa hè Xanh cấp Trường' },
+  });
+  if (!existingSchoolActivity) {
+    await prisma.activity.create({
+      data: {
+        name: '[TEST] Chiến dịch Mùa hè Xanh cấp Trường',
+        type: 'INTERNAL',
+        organizer: 'Đoàn Thanh niên ĐHBK',
+        termId: term.id,
+        facultyId: null,
+        criterionId: criterionCommunity.id,
+        createdById: admin.id,
+        startDate: new Date(now.getTime() - 2 * dayMs),
+        participants: {
+          create: {
+            studentId: student.id,
+            formRole: 'PARTICIPATED',
+            status: 'CONFIRMED',
+            confirmedById: admin.id,
+            confirmedAt: now,
+          },
+        },
+      },
+    });
+  }
+
+  const clubBatchKey = `${DEFAULT_MOCK_TERM_CODE}_CLUB_TC4_BATCH_1`;
+  const existingClubBatch = await prisma.importBatch.findUnique({ where: { idempotencyKey: clubBatchKey } });
+  if (!existingClubBatch && criterionClub) {
+    await prisma.$transaction(async (tx) => {
+      const batch = await tx.importBatch.create({
+        data: {
+          termId: term.id,
+          facultyId: null,
+          type: ImportBatchType.CLUB_LEADERSHIP,
+          source: 'TEST_CLB_HocThuat.xlsx',
+          importedById: admin.id,
+          totalRows: 1,
+          validRows: 1,
+          status: ImportBatchStatus.ACTIVE,
+          idempotencyKey: clubBatchKey,
+        },
+      });
+      await tx.clubLeadershipGrounding.create({
+        data: {
+          batchId: batch.id,
+          termId: term.id,
+          studentId: student.id,
+          criterionCode: criterionClub.code,
+          organizationName: '[TEST] CLB Lập trình & AI DUT',
+          roleTitle: 'Thành viên tích cực',
+          source: 'Phòng CTSV (Mock)',
+        },
+      });
+    });
+  }
+  if (criterionClub) {
+    await prisma.criterionAssessment.upsert({
+      where: {
+        studentId_termId_criterionId: {
+          studentId: student.id,
+          termId: term.id,
+          criterionId: criterionClub.id,
+        },
+      },
+      update: {
+        suggestedScore: criterionClub.maxScore,
+        status: CriterionAssessmentStatus.READY_FOR_REVIEW,
+        verifiedData: {
+          source: 'CLUB_LEADERSHIP',
+          organizationName: '[TEST] CLB Lập trình & AI DUT',
+          roleTitle: 'Thành viên tích cực',
+        } as Prisma.InputJsonValue,
+      },
+      create: {
+        studentId: student.id,
+        termId: term.id,
+        criterionId: criterionClub.id,
+        selfScore: criterionClub.maxScore,
+        suggestedScore: criterionClub.maxScore,
+        status: CriterionAssessmentStatus.READY_FOR_REVIEW,
+        verifiedData: {
+          source: 'CLUB_LEADERSHIP',
+          organizationName: '[TEST] CLB Lập trình & AI DUT',
+          roleTitle: 'Thành viên tích cực',
+        } as Prisma.InputJsonValue,
+      },
+    });
+  }
+
+  const classOfficerBatchKey = `${DEFAULT_MOCK_TERM_CODE}_CLUB_TC14_BATCH_1`;
+  const existingClassOfficerBatch = await prisma.importBatch.findUnique({ where: { idempotencyKey: classOfficerBatchKey } });
+  if (!existingClassOfficerBatch && criterionClassOfficer) {
+    await prisma.$transaction(async (tx) => {
+      const batch = await tx.importBatch.create({
+        data: {
+          termId: term.id,
+          facultyId: faculty.id,
+          type: ImportBatchType.CLUB_LEADERSHIP,
+          source: 'TEST_BCS_Lop.xlsx',
+          importedById: staff.id,
+          totalRows: 1,
+          validRows: 1,
+          status: ImportBatchStatus.ACTIVE,
+          idempotencyKey: classOfficerBatchKey,
+        },
+      });
+      await tx.clubLeadershipGrounding.create({
+        data: {
+          batchId: batch.id,
+          termId: term.id,
+          studentId: student.id,
+          criterionCode: criterionClassOfficer.code,
+          organizationName: `[TEST] Ban cán sự lớp ${cls.code}`,
+          roleTitle: 'Lớp trưởng',
+          source: 'Khoa xác nhận (Mock)',
+        },
+      });
+    });
+  }
+  if (criterionClassOfficer) {
+    await prisma.criterionAssessment.upsert({
+      where: {
+        studentId_termId_criterionId: {
+          studentId: student.id,
+          termId: term.id,
+          criterionId: criterionClassOfficer.id,
+        },
+      },
+      update: {
+        suggestedScore: criterionClassOfficer.maxScore,
+        status: CriterionAssessmentStatus.READY_FOR_REVIEW,
+        verifiedData: {
+          source: 'CLUB_LEADERSHIP',
+          organizationName: `[TEST] Ban cán sự lớp ${cls.code}`,
+          roleTitle: 'Lớp trưởng',
+        } as Prisma.InputJsonValue,
+      },
+      create: {
+        studentId: student.id,
+        termId: term.id,
+        criterionId: criterionClassOfficer.id,
+        selfScore: criterionClassOfficer.maxScore,
+        suggestedScore: criterionClassOfficer.maxScore,
+        status: CriterionAssessmentStatus.READY_FOR_REVIEW,
+        verifiedData: {
+          source: 'CLUB_LEADERSHIP',
+          organizationName: `[TEST] Ban cán sự lớp ${cls.code}`,
+          roleTitle: 'Lớp trưởng',
+        } as Prisma.InputJsonValue,
       },
     });
   }
