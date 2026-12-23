@@ -4,8 +4,20 @@ export const classification = (score: number) => score >= 90 ? 'Xuất sắc' : 
 export function sendBlockers(submitted: boolean, complete: boolean, pendingEvidence: number, pendingAppeals: number) {
   return [!submitted && 'Sinh viên chưa nộp phiếu', !complete && 'Chưa xác minh và chốt đủ tiêu chí', pendingEvidence > 0 && `${pendingEvidence} minh chứng chưa xử lý`, pendingAppeals > 0 && `${pendingAppeals} phúc khảo chờ xử lý`].filter(Boolean) as string[];
 }
+export function roundScore(value: number): number {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+export function distributionBucketKey(score: number): 'XUAT_SAC' | 'TOT' | 'KHA' | 'TRUNG_BINH' | 'YEU' {
+  const label = classification(score);
+  if (label === 'Xuất sắc') return 'XUAT_SAC';
+  if (label === 'Tốt') return 'TOT';
+  if (label === 'Khá') return 'KHA';
+  if (label === 'Trung bình') return 'TRUNG_BINH';
+  return 'YEU';
+}
 export function sumCategory(maxScore: number, scores: Array<number | null | undefined>) {
-  return Math.min(maxScore, scores.reduce<number>((sum, score) => sum + (score ?? 0), 0));
+  const raw = scores.reduce<number>((sum, score) => sum + (score ?? 0), 0);
+  return roundScore(Math.min(maxScore, Math.max(0, raw)));
 }
 
 

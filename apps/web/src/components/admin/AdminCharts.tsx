@@ -152,7 +152,7 @@ export const AdminCharts: React.FC<{
     { key: 'TOT', label: 'Tốt (80–89)', count: dist.TOT || 0, color: '#1D6FC2' },
     { key: 'KHA', label: 'Khá (65–79)', count: dist.KHA || 0, color: '#0EA5E9' },
     { key: 'TRUNG_BINH', label: 'Trung bình (50–64)', count: dist.TRUNG_BINH || 0, color: '#F59E0B' },
-    { key: 'YEU', label: 'Yếu / Kém (<50)', count: dist.YEU || 0, color: '#EF4444' },
+    { key: 'YEU', label: 'Yếu (<50)', count: dist.YEU || 0, color: '#EF4444' },
   ];
   const totalEvaluated = reportData?.totalEvaluated || 0;
   const maxGradeCount = Math.max(1, ...gradeBars.map((g) => g.count));

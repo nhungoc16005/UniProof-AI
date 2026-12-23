@@ -99,10 +99,11 @@ const CATEGORY_CONFIGS: Record<
   },
   CLUB_LEADERSHIP: {
     backendType: 'CLUB_LEADERSHIP',
-    title: 'TC4: Ban cán sự lớp & Chi đoàn',
-    desc: 'Xác nhận chức vụ lớp trưởng, lớp phó, BCH Chi đoàn thuộc Khoa (CLB cấp Trường do CTSV quản lý)',
-    criteriaTag: 'Tiêu chí 4 (Ban cán sự lớp)',
-    templateFileName: 'Template_TC4_Ban_can_su_lop.xlsx',
+    criterionCode: '14',
+    title: 'TC14: Ban cán sự lớp & Chi đoàn',
+    desc: 'Xác nhận chức vụ lớp trưởng, lớp phó, BCH Chi đoàn, Liên chi thuộc Khoa (CLB học thuật TC4 do CTSV quản lý tại Quản lý CLB)',
+    criteriaTag: 'Tiêu chí 14 (Ban cán sự lớp — Tối đa 4đ)',
+    templateFileName: 'Template_TC14_Ban_can_su_lop.xlsx',
     sheetName: 'Can_cu_BCS_Lop',
   },
 };
@@ -124,6 +125,7 @@ export const ImportGroundingData: React.FC<{ mode?: 'ADMIN_SCHOOL' | 'FACULTY' }
       termId={termId}
       currentTerm={currentTerm}
       canImport={canImport}
+      mode={mode}
     />
   );
 };
@@ -139,10 +141,12 @@ function ImportGroundingWorkspace({
   termId,
   currentTerm,
   canImport,
+  mode,
 }: {
   termId: string;
   currentTerm?: Term;
   canImport: boolean;
+  mode: 'ADMIN_SCHOOL' | 'FACULTY';
 }) {
   const [activeTab, setActiveTab] = useState<'NEW_IMPORT' | 'BATCH_HISTORY'>('NEW_IMPORT');
 
@@ -294,7 +298,7 @@ function ImportGroundingWorkspace({
           MSSV: '102210001',
           Ho_va_ten: 'Nguyễn Văn An',
           Lop: '21TCLC_DT1',
-          Ma_tieu_chi: '4',
+          Ma_tieu_chi: '14',
           Ten_to_chuc: 'Lớp 21TCLC_DT1',
           Chuc_vu_vai_tro: 'Lớp trưởng',
           Can_cu_minh_chung: 'Quyết định công nhận BCS lớp',
@@ -304,7 +308,7 @@ function ImportGroundingWorkspace({
           MSSV: '102210002',
           Ho_va_ten: 'Trần Thị Bình',
           Lop: '21TCLC_DT1',
-          Ma_tieu_chi: '4',
+          Ma_tieu_chi: '14',
           Ten_to_chuc: 'Chi đoàn 21TCLC_DT1',
           Chuc_vu_vai_tro: 'Bí thư Chi đoàn',
           Can_cu_minh_chung: 'Danh sách BCH Chi đoàn Khoa',
@@ -587,7 +591,9 @@ function ImportGroundingWorkspace({
             </h2>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {(Object.keys(CATEGORY_CONFIGS) as GroundingCategory[]).map((cat) => {
+              {(Object.keys(CATEGORY_CONFIGS) as GroundingCategory[])
+                .filter((cat) => (mode === 'ADMIN_SCHOOL' ? cat !== 'CLUB_LEADERSHIP' : true))
+                .map((cat) => {
                 const info = CATEGORY_CONFIGS[cat];
                 const isSelected = selectedCategory === cat;
                 return (

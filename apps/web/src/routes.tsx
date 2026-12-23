@@ -155,6 +155,7 @@ export const AppRoutes: React.FC = () => {
           <Route path="users" element={<UserManagement />} />
           <Route path="activities" element={<InternalActivities />} />
           <Route path="clubs" element={<AdminClubsPage />} />
+          <Route path="grounding-import" element={<ImportGroundingData mode="ADMIN_SCHOOL" />} />
           <Route path="appeals" element={<AppealMonitor />} />
           <Route path="results" element={<ResultsReception />} />
           <Route path="evidence/:id" element={<EvidenceInspection />} />

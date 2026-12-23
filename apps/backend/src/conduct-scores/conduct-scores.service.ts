@@ -3,7 +3,7 @@ import { PrismaService } from '../common/prisma/prisma.service';
 import { WorkflowService } from '../evaluation-workflow/workflow.service';
 import { ReportsService } from '../reports/reports.service';
 import { WorkflowQueryDto } from '../evaluation-workflow/dto/workflow-query.dto';
-import { classification, sumCategory } from '../evaluation-workflow/evaluation-policy';
+import { classification, criterionComplete, roundScore, sumCategory } from '../evaluation-workflow/evaluation-policy';
 import { EvidenceStatus, TermStatus } from '@prisma/client';
 
 @Injectable()
@@ -78,8 +78,8 @@ export class ConductScoresService {
         let score = 0;
         const criteria = category.criteria.map((criterion) => {
           const assessment = byCriterion.get(criterion.id) || null;
-          if (assessment?.status === 'FINALIZED' && assessment.officialScore !== null) {
-            score += assessment.officialScore;
+          if (criterionComplete(assessment ?? undefined)) {
+            score += assessment!.officialScore!;
             finalizedCount++;
           }
           return { ...criterion, assessment };
@@ -88,9 +88,10 @@ export class ConductScoresService {
         totalScore += score;
         return { key: category.code, name: category.name, score, maxScore: category.maxScore, criteria };
       });
-      totalScore = Math.min(100, totalScore);
+      totalScore = roundScore(Math.min(100, totalScore));
       const totalCriteria = rubricVersion.categories.reduce((sum, category) => sum + category.criteria.length, 0);
-      const isComplete = totalCriteria > 0 && finalizedCount === totalCriteria;
+      const allCategoriesNonEmpty = rubricVersion.categories.length > 0 && rubricVersion.categories.every((c) => c.criteria.length > 0);
+      const isComplete = allCategoriesNonEmpty && totalCriteria > 0 && finalizedCount === totalCriteria;
       return {
         termId: activeTermId,
         rubricVersion: { id: rubricVersion.id, version: rubricVersion.version },

@@ -816,7 +816,31 @@ export class CriteriaService {
       if (await tx.term.count({ where: { status: TermStatus.ACTIVE, id: { not: id } } })) throw new BadRequestException('Đang có kỳ khác hoạt động');
       await tx.auditLog.create({ data: { userId: actorId, action: 'TERM_ACTIVATED', entityType: 'Term', entityId: id, oldValue: { status: current.status }, newValue: { status: 'ACTIVE', rubricVersionId: published.id } } });
       if (current.workflowEnabled) await this.workflow.initialize(tx, id);
-      return tx.term.update({ where: { id }, data: { status: TermStatus.ACTIVE } });
+      const activated = await tx.term.update({ where: { id }, data: { status: TermStatus.ACTIVE } });
+      if (tx.notification?.createMany && tx.user?.findMany) {
+        const recipients = await tx.user.findMany({
+          where: { isActive: true, role: { in: ['STAFF', 'STUDENT'] } },
+          select: { id: true, role: true },
+        });
+        if (recipients.length) {
+          await tx.notification.createMany({
+            data: recipients.map(u => ({
+              userId: u.id,
+              type: 'TERM_ACTIVATED',
+              eventKey: 'TERM_ACTIVATED',
+              dedupeKey: `term-activated:${id}:${u.id}`,
+              title: `${current.name} đã mở đánh giá`,
+              content: u.role === 'STAFF'
+                ? 'Kỳ đánh giá đã mở. Khoa có thể tạo hoạt động và theo dõi phiếu sinh viên.'
+                : 'Kỳ đánh giá đã mở. Bạn có thể tự chấm điểm và nộp minh chứng đúng hạn.',
+              targetPath: u.role === 'STAFF' ? `/officer?termId=${encodeURIComponent(id)}` : `/student/scores?termId=${encodeURIComponent(id)}`,
+              metadata: { termId: id },
+            })),
+            skipDuplicates: true,
+          });
+        }
+      }
+      return activated;
     });
   }
 

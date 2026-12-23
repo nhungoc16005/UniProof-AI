@@ -314,13 +314,20 @@ export interface Criterion {
   scoringConfig?: Record<string, any> | null;
   confirmedActivities?: {id:string;name:string;organizer:string;startDate?:string;formRole:string|null;facultyId:string|null}[];
   assessment?: CriterionAssessment | null;
+  academicGroundings?: Array<{
+    criterionCode: string;
+    source: string | null;
+    data: Record<string, any>;
+    summaryItems: string[];
+  }>;
   clubGroundings?: Array<{
     id: string;
-    batchId: string;
+    batchId?: string;
+    criterionCode?: string;
     organizationName: string;
     roleTitle: string;
     source: string | null;
-    note: string | null;
+    note?: string | null;
   }>;
 }
 

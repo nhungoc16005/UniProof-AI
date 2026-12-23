@@ -10,6 +10,23 @@ export class ProfileDataIssuesService {
     const currentData = { fullName: actor.fullName, email: actor.email, studentCode: actor.studentCode, classId: actor.classId, facultyId: actor.facultyId };
     return this.prisma.$transaction(async tx => {
       const issue = await tx.profileDataIssue.create({ data: { reporterId: actor.id, category: body.category.trim(), content: body.content.trim(), currentData: currentData as Prisma.InputJsonValue } });
+      if (tx.notification?.createMany && tx.user?.findMany) {
+        const admins = await tx.user.findMany({ where: { role: 'ADMIN', isActive: true }, select: { id: true } });
+        if (admins.length) {
+          await tx.notification.createMany({
+            data: admins.map(a => ({
+              userId: a.id,
+              type: 'PROFILE_DATA_ISSUE_REPORTED',
+              eventKey: 'PROFILE_DATA_ISSUE_REPORTED',
+              dedupeKey: `profile-issue-new:${issue.id}:${a.id}`,
+              title: 'Có yêu cầu báo sai thông tin hồ sơ',
+              content: `${actor.fullName || 'Người dùng'} (${issue.category}): ${issue.content.slice(0, 120)}`,
+              targetPath: '/admin/users',
+              metadata: { issueId: issue.id, category: issue.category },
+            })),
+          });
+        }
+      }
       await tx.auditLog.create({ data: { userId: actor.id, action: 'PROFILE_DATA_ISSUE_REPORTED', entityType: 'ProfileDataIssue', entityId: issue.id, newValue: { category: issue.category } } });
       return issue;
     });

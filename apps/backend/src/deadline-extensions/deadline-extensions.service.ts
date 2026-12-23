@@ -43,25 +43,55 @@ export class DeadlineExtensionsService {
       const base = body.type === 'SUBMISSION' ? term.submissionDeadline : body.type === 'REVIEW' ? term.reviewDeadline : term.appealDeadline;
       if (deadline <= base) throw new BadRequestException('Hạn mới phải sau hạn chung của kỳ');
       let userIds: string[] = [];
+      let staffIds: string[] = [];
       if (body.targetType === 'STUDENT') {
         const handoff = await tx.assessmentHandoff.findUnique({ where: { studentId_termId: { studentId: body.targetId, termId: body.termId } } });
         if (!handoff) throw new BadRequestException('Sinh viên không thuộc danh sách kỳ');
         userIds = [body.targetId];
+        if (body.type === 'REVIEW' && tx.user?.findMany) {
+          staffIds = (await tx.user.findMany({ where: { role: 'STAFF', facultyId: handoff.facultyId, isActive: true }, select: { id: true } })).map(u => u.id);
+        }
       } else {
         if (!await tx.assessmentHandoff.count({ where: { termId: body.termId, classId: body.targetId } })) throw new BadRequestException('Lớp không thuộc danh sách kỳ');
-        userIds = (await tx.assessmentHandoff.findMany({ where: { termId: body.termId, classId: body.targetId }, select: { studentId: true } })).map(row => row.studentId);
+        const classHandoffs = await tx.assessmentHandoff.findMany({ where: { termId: body.termId, classId: body.targetId }, select: { studentId: true, facultyId: true } });
+        userIds = classHandoffs.map(row => row.studentId);
+        if (body.type === 'REVIEW' && tx.user?.findMany) {
+          const facultyIds = [...new Set(classHandoffs.map(r => r.facultyId).filter(Boolean))];
+          if (facultyIds.length) {
+            staffIds = (await tx.user.findMany({ where: { role: 'STAFF', facultyId: { in: facultyIds }, isActive: true }, select: { id: true } })).map(u => u.id);
+          }
+        }
       }
       const extension = await tx.assessmentDeadlineExtension.create({ data: { ...body, reason: body.reason.trim(), deadline, createdById: actorId } });
-      if (userIds.length) await tx.notification.createMany({ data: userIds.map(userId => ({
-        userId,
-        type: 'DEADLINE_EXTENDED',
-        eventKey: 'DEADLINE_EXTENDED',
-        dedupeKey: `deadline:${extension.id}:${userId}`,
-        title: 'Đã gia hạn thời gian xử lý',
-        content: `${body.reason.trim()} · Hạn được cấp: ${deadline.toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}`,
-        targetPath: `/student/scores?termId=${encodeURIComponent(body.termId)}`,
-        metadata: { extensionId: extension.id, type: body.type, termId: body.termId },
-      })) });
+      if (body.type === 'REVIEW') {
+        if (staffIds.length && tx.notification?.createMany) {
+          await tx.notification.createMany({
+            data: staffIds.map(userId => ({
+              userId,
+              type: 'DEADLINE_EXTENDED',
+              eventKey: 'DEADLINE_EXTENDED',
+              dedupeKey: `deadline:${extension.id}:${userId}`,
+              title: 'Đã gia hạn thời gian chấm Khoa',
+              content: `${body.reason.trim()} · Hạn chấm mới: ${deadline.toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}`,
+              targetPath: `/officer/evaluations?termId=${encodeURIComponent(body.termId)}`,
+              metadata: { extensionId: extension.id, type: body.type, termId: body.termId },
+            })),
+          });
+        }
+      } else if (userIds.length && tx.notification?.createMany) {
+        await tx.notification.createMany({
+          data: userIds.map(userId => ({
+            userId,
+            type: 'DEADLINE_EXTENDED',
+            eventKey: 'DEADLINE_EXTENDED',
+            dedupeKey: `deadline:${extension.id}:${userId}`,
+            title: body.type === 'APPEAL' ? 'Đã gia hạn thời gian phúc khảo' : 'Đã gia hạn thời gian nộp phiếu',
+            content: `${body.reason.trim()} · Hạn được cấp: ${deadline.toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}`,
+            targetPath: body.type === 'APPEAL' ? `/student/appeals?termId=${encodeURIComponent(body.termId)}` : `/student/scores?termId=${encodeURIComponent(body.termId)}`,
+            metadata: { extensionId: extension.id, type: body.type, termId: body.termId },
+          })),
+        });
+      }
       await tx.auditLog.create({ data: { userId: actorId, action: 'DEADLINE_EXTENSION_CREATED', entityType: 'AssessmentDeadlineExtension', entityId: extension.id, newValue: { termId: body.termId, targetType: body.targetType, targetId: body.targetId, type: body.type, deadline: deadline.toISOString(), reason: body.reason.trim() } } });
       return extension;
     });
@@ -202,6 +232,40 @@ export class DeadlineExtensionsService {
         where: { id },
         data: { revokedAt: new Date(), revokedById: actorId }
       });
+      if (tx.notification?.createMany) {
+        let notifyIds: string[] = [];
+        if (freshRow.type === 'REVIEW' && tx.user?.findMany && tx.assessmentHandoff?.findMany) {
+          const handoffs = freshRow.targetType === 'STUDENT'
+            ? await tx.assessmentHandoff.findMany({ where: { termId: freshRow.termId, studentId: freshRow.targetId }, select: { facultyId: true } })
+            : await tx.assessmentHandoff.findMany({ where: { termId: freshRow.termId, classId: freshRow.targetId }, select: { facultyId: true } });
+          const facultyIds = [...new Set(handoffs.map(h => h.facultyId).filter(Boolean))];
+          if (facultyIds.length) {
+            notifyIds = (await tx.user.findMany({ where: { role: 'STAFF', facultyId: { in: facultyIds }, isActive: true }, select: { id: true } })).map(u => u.id);
+          }
+        } else if (tx.assessmentHandoff?.findMany) {
+          notifyIds = freshRow.targetType === 'STUDENT'
+            ? [freshRow.targetId]
+            : (await tx.assessmentHandoff.findMany({ where: { termId: freshRow.termId, classId: freshRow.targetId }, select: { studentId: true } })).map(r => r.studentId);
+        }
+        if (notifyIds.length) {
+          await tx.notification.createMany({
+            data: notifyIds.map(userId => ({
+              userId,
+              type: 'DEADLINE_EXTENSION_REVOKED',
+              eventKey: 'DEADLINE_EXTENSION_REVOKED',
+              dedupeKey: `deadline-revoke:${id}:${userId}`,
+              title: freshRow.type === 'REVIEW' ? 'Đã thu hồi gia hạn chấm Khoa' : 'Đã thu hồi gia hạn thời gian',
+              content: `Gia hạn (${freshRow.reason}) đã bị thu hồi; áp dụng lại hạn hiện hành của kỳ.`,
+              targetPath: freshRow.type === 'REVIEW'
+                ? `/officer/evaluations?termId=${encodeURIComponent(freshRow.termId)}`
+                : freshRow.type === 'APPEAL'
+                ? `/student/appeals?termId=${encodeURIComponent(freshRow.termId)}`
+                : `/student/scores?termId=${encodeURIComponent(freshRow.termId)}`,
+              metadata: { extensionId: id, type: freshRow.type, termId: freshRow.termId },
+            })),
+          });
+        }
+      }
       await tx.auditLog.create({
         data: {
           userId: actorId,

@@ -15,6 +15,7 @@ import {
   ZoomIn,
 } from 'lucide-react';
 import { apiClient } from '../../lib/apiClient';
+import { getCriterionEvidencePolicy } from '../../lib/criterionEvidencePolicy';
 import { Criterion, EvidenceInspectionResult } from '../../types';
 import { toast } from '../ui/Toast';
 
@@ -37,6 +38,7 @@ interface BatchItem {
   participationDate: string;
   declaredRole: string;
   criterionId: string;
+  activityId?: string;
   dateSource: 'OCR' | 'EXIF' | 'MANUAL' | 'NONE';
   aiStatus: 'IDLE' | 'ANALYZING' | 'DONE' | 'FAILED';
   aiConfidence: number | null;
@@ -98,9 +100,14 @@ export const BatchEvidenceUploadModal: React.FC<BatchEvidenceUploadModalProps> =
   const [previewImage, setPreviewImage] = useState<{ url: string; name: string; title: string } | null>(null);
   const [detailItemId, setDetailItemId] = useState<string | null>(null);
 
+  const selectableCriteria = useMemo(() => {
+    const filtered = criteria.filter((c) => getCriterionEvidencePolicy(c).required);
+    return filtered.length > 0 ? filtered : criteria;
+  }, [criteria]);
+
   const defaultCriterionId = useMemo(
-    () => criteria.find((c) => c.code === '12')?.id || criteria[0]?.id || '',
-    [criteria],
+    () => selectableCriteria.find((c) => c.code === '12')?.id || selectableCriteria[0]?.id || '',
+    [selectableCriteria],
   );
   const detailItem = useMemo(
     () => (detailItemId ? items.find((it) => it.localId === detailItemId) || null : null),
@@ -196,7 +203,7 @@ export const BatchEvidenceUploadModal: React.FC<BatchEvidenceUploadModalProps> =
         const pred = res.rubricPrediction || res.criterionAssessment?.mlPrediction;
         const predictedCode = pred?.predictedCriterionCode;
         const matchedCriterion = predictedCode
-          ? criteria.find((c) => String(c.code) === String(predictedCode))
+          ? selectableCriteria.find((c) => String(c.code) === String(predictedCode))
           : undefined;
         const ocrDate = normalizeDateForInput(ocr?.issuedDateExtracted);
         const exifDate = normalizeDateForInput(res.exifData?.captureDate);
@@ -257,6 +264,7 @@ export const BatchEvidenceUploadModal: React.FC<BatchEvidenceUploadModalProps> =
         const created = await apiClient.createEvidence({
           termId,
           criterionId: item.criterionId,
+          ...(item.activityId ? { activityId: item.activityId } : {}),
           declaredActivityName: item.declaredActivityName.trim(),
           declaredRole: item.declaredRole,
           evidenceType: item.evidenceType,
@@ -602,7 +610,7 @@ export const BatchEvidenceUploadModal: React.FC<BatchEvidenceUploadModalProps> =
                           </label>
                           <select
                             value={item.criterionId}
-                            onChange={(e) => updateItem(item.localId, { criterionId: e.target.value })}
+                            onChange={(e) => updateItem(item.localId, { criterionId: e.target.value, activityId: '' })}
                             className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-900 focus:border-[#1D6FC2] focus:outline-none"
                           >
                             {criteria.map((c) => (
@@ -612,6 +620,29 @@ export const BatchEvidenceUploadModal: React.FC<BatchEvidenceUploadModalProps> =
                             ))}
                           </select>
                         </div>
+                        {(() => {
+                          const selectedCrit = criteria.find((c) => c.id === item.criterionId);
+                          if (!selectedCrit?.confirmedActivities?.length) return null;
+                          return (
+                            <div className="rounded-lg border border-amber-200 bg-amber-50/80 p-2 text-[11px] text-amber-900 space-y-1">
+                              <p className="font-semibold">
+                                Mục này đã có {selectedCrit.confirmedActivities.length} hoạt động được điểm danh xác nhận (không cần nộp lại minh chứng).
+                              </p>
+                              <select
+                                value={item.activityId || ''}
+                                onChange={(e) => updateItem(item.localId, { activityId: e.target.value })}
+                                className="h-8 w-full rounded-md border border-amber-300 bg-white px-2 text-xs text-slate-900"
+                              >
+                                <option value="">— Minh chứng cho hoạt động khác (ngoài danh sách đã điểm danh) —</option>
+                                {selectedCrit.confirmedActivities.map((a) => (
+                                  <option key={a.id} value={a.id}>
+                                    Liên kết hoạt động đã điểm danh: {a.name} ({a.organizer}) — tránh cộng trùng
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                          );
+                        })()}
                       </div>
                     </div>
 

@@ -521,6 +521,22 @@ export class EvidenceProcessingWorker implements OnModuleInit, OnModuleDestroy {
             },
           });
         }
+        // C2: Create anomaly flag when AI predicts a different criterion than student selected (confidence >= 0.65)
+        const mlPred = (analysis as any)?.criterionAssessment?.mlPrediction || (analysis as any)?.rubricPrediction || null;
+        const predCode = mlPred?.predictedCriterionCode ? String(mlPred.predictedCriterionCode).trim() : '';
+        const predConf = typeof mlPred?.confidence === 'number' ? mlPred.confidence : 0;
+        const targetCode = rubricCriterion?.code ? String(rubricCriterion.code).trim() : '';
+        const criterionMismatch = Boolean(predCode && targetCode && predCode !== targetCode && predConf >= 0.65);
+        if (criterionMismatch && tx.anomalyFlag?.create) {
+          await tx.anomalyFlag.create({
+            data: {
+              evidenceId: job.evidenceId,
+              flagType: 'OTHER',
+              description: `[AI_CRITERION_MISMATCH] AI dự đoán minh chứng phù hợp với TC${predCode}${mlPred?.predictedLabelName ? ` (${mlPred.predictedLabelName})` : ''} (${Math.round(predConf * 100)}%) thay vì TC${targetCode} sinh viên đã chọn. Cần cán bộ đối chiếu.`,
+              severity: 'MEDIUM',
+            },
+          });
+        }
         for (const suggestion of suggestions) {
           const safeSuggestedScore = documentMismatch || tier === 'RED' ? 0 : (suggestion.suggestedScore ?? null);
           await tx.aiSuggestion.create({
@@ -566,6 +582,14 @@ export class EvidenceProcessingWorker implements OnModuleInit, OnModuleDestroy {
           duplicateMatchType,
           qualityCheck: analysis?.qualityCheck ?? null,
           criterionAssessment: analysis?.criterionAssessment ?? null,
+          criterionMismatch: criterionMismatch
+            ? {
+                predictedCode: predCode,
+                predictedLabelName: mlPred?.predictedLabelName ?? null,
+                confidence: predConf,
+                selectedCode: targetCode,
+              }
+            : null,
           webVerification: analysis?.webVerification ?? null,
           faceVerification: analysis?.faceVerification?.status === 'NOT_CHECKED' ? null : analysis?.faceVerification ?? null,
           forensicCheck: analysis?.forensicCheck ?? null,
@@ -612,6 +636,24 @@ export class EvidenceProcessingWorker implements OnModuleInit, OnModuleDestroy {
             completedAt: new Date(),
           },
         });
+        if (!retry && tx.notification?.createMany && tx.user?.findMany) {
+          const admins = await tx.user.findMany({ where: { role: 'ADMIN', isActive: true }, select: { id: true } });
+          if (admins.length) {
+            await tx.notification.createMany({
+              data: admins.map((a) => ({
+                userId: a.id,
+                relatedEvidenceId: job.evidenceId,
+                type: 'AI_JOB_FAILED',
+                eventKey: 'AI_JOB_FAILED',
+                dedupeKey: `ai-job-failed:${jobId}:${run.id}:${a.id}`,
+                title: 'AI xử lý minh chứng thất bại',
+                content: `Job ${jobId} thất bại sau 3 lần thử (${errorCode}); hồ sơ đã chuyển sang chờ cán bộ kiểm tra.`,
+                targetPath: '/admin/monitoring?tab=ai-jobs',
+                metadata: { jobId, runId: run.id, evidenceId: job.evidenceId, errorCode },
+              })),
+            });
+          }
+        }
       });
     }
   }

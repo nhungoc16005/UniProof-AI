@@ -27,11 +27,12 @@ export const roleNavigation: Record<string, NavigationItem[]> = {
     {
       label: 'Quản lý đánh giá',
       path: '/admin/results',
-      matches: ['/admin/results', '/admin/evidence', '/admin/activities', '/admin/clubs', '/admin/appeals', '/admin/reports', '/admin/historical-results'],
+      matches: ['/admin/results', '/admin/evidence', '/admin/activities', '/admin/clubs', '/admin/grounding-import', '/admin/appeals', '/admin/reports', '/admin/historical-results'],
       tabs: [
         { label: 'Tiếp nhận & Công bố', path: '/admin/results' },
         { label: 'Hoạt động cấp Trường', path: '/admin/activities' },
         { label: 'Quản lý CLB', path: '/admin/clubs' },
+        { label: 'Nhập dữ liệu Học vụ', path: '/admin/grounding-import' },
         { label: 'Giám sát phúc khảo', path: '/admin/appeals' },
       ],
     },

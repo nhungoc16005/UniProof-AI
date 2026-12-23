@@ -120,7 +120,8 @@ export const ScoreReport: React.FC = () => {
   const [expandedAiEvidenceId, setExpandedAiEvidenceId] = useState<string | null>(null);
   const [previewEvidenceImage, setPreviewEvidenceImage] = useState<{ url: string; name: string } | null>(null);
   const [editingEvidence, setEditingEvidence] = useState<Evidence | null>(null);
-  const [evidenceForm, setEvidenceForm] = useState({ declaredActivityName: '', description: '', declaredRole: 'PARTICIPANT', evidenceType: 'GIAY_XAC_NHAN', participationDate: new Date().toISOString().slice(0, 10) });
+  const [showNewEvidenceForm, setShowNewEvidenceForm] = useState(false);
+  const [evidenceForm, setEvidenceForm] = useState({ activityId: '', declaredActivityName: '', description: '', declaredRole: 'PARTICIPANT', evidenceType: 'GIAY_XAC_NHAN', participationDate: new Date().toISOString().slice(0, 10) });
   const [evidenceFormFiles, setEvidenceFormFiles] = useState<File[]>([]);
   const [evidenceBusy, setEvidenceBusy] = useState(false);
   const [aiTestingEvidenceId, setAiTestingEvidenceId] = useState<string | null>(null);
@@ -219,13 +220,21 @@ export const ScoreReport: React.FC = () => {
   const canWrite = Boolean(!loading && !termError && rubric?.rubricVersion && access.canEdit);
   const officialScore = summary?.officialScore;
 
+  const round2 = (val: number) => Math.round((val + Number.EPSILON) * 100) / 100;
+  const isActivityCriterion = (c?: Criterion | null) => {
+    if (!c) return false;
+    const kind = String(c.scoringConfig?.kind || '');
+    return ['activity_threshold', 'community_activity_tier', 'award_tier'].includes(kind) || ['5', '8', '9', '10', '12', '13'].includes(String(c.code || '').trim());
+  };
   const scoreValue = (criterion: Criterion) => {
     const raw = draftScores[criterion.id] ?? '';
     if (!raw.trim()) return null;
     const value = Number(raw);
     return Number.isFinite(value) && value >= 0 && value <= criterion.maxScore ? value : null;
   };
-  const selfTotal = categories.reduce((total, category) => total + category.criteria.reduce((subtotal, criterion) => subtotal + (scoreValue(criterion) ?? 0), 0), 0);
+  const categorySelfScore = (category: RubricCategory) =>
+    round2(Math.min(category.maxScore, category.criteria.reduce((subtotal, criterion) => subtotal + (scoreValue(criterion) ?? 0), 0)));
+  const selfTotal = round2(Math.min(100, categories.reduce((total, category) => total + categorySelfScore(category), 0)));
   const selfEnteredCount = categories.flatMap((category) => category.criteria).filter((criterion) => scoreValue(criterion) !== null).length;
 
   // BL-013: Ghép minh chứng theo liên kết trực tiếp, ưu tiên hơn review cũ và không ghép bằng criterion.code giữa các rubric
@@ -332,13 +341,16 @@ export const ScoreReport: React.FC = () => {
   const openEvidenceManager = (criterion: Criterion) => {
     setEvidenceCriterion(criterion);
     setEditingEvidence(null);
-    setEvidenceForm({ declaredActivityName: '', description: '', declaredRole: 'PARTICIPANT', evidenceType: 'GIAY_XAC_NHAN', participationDate: new Date().toISOString().slice(0, 10) });
+    setShowNewEvidenceForm(false);
+    setEvidenceForm({ activityId: '', declaredActivityName: '', description: '', declaredRole: 'PARTICIPANT', evidenceType: 'GIAY_XAC_NHAN', participationDate: new Date().toISOString().slice(0, 10) });
     setEvidenceFormFiles([]);
   };
 
   const editEvidence = (evidence: Evidence) => {
+    setShowNewEvidenceForm(false);
     setEditingEvidence(evidence);
     setEvidenceForm({
+      activityId: evidence.activityId || '',
       declaredActivityName: evidence.declaredActivityName || '', description: evidence.description || '',
       declaredRole: evidence.declaredRole || 'PARTICIPANT', evidenceType: evidence.evidenceType || 'GIAY_XAC_NHAN',
       participationDate: evidence.participationDate ? new Date(evidence.participationDate).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10),
@@ -364,6 +376,7 @@ export const ScoreReport: React.FC = () => {
     setEvidenceBusy(true); setLoadError(''); setNotice('');
     const payload = {
       termId: effectiveTermId, criterionId: evidenceCriterion.id, criterionCode: evidenceCriterion.code,
+      ...(editingEvidence ? { activityId: evidenceForm.activityId || null } : evidenceForm.activityId ? { activityId: evidenceForm.activityId } : {}),
       declaredActivityName: evidenceForm.declaredActivityName.trim(), description: evidenceForm.description.trim(),
       declaredRole: evidenceForm.declaredRole, evidenceType: evidenceForm.evidenceType,
       participationDate: evidenceForm.participationDate ? new Date(`${evidenceForm.participationDate}T00:00:00`).toISOString() : new Date().toISOString(),
@@ -378,7 +391,7 @@ export const ScoreReport: React.FC = () => {
         const uploadRes = await apiClient.uploadEvidenceDraftFile(record.id, await fileAsDataUrl(file), file.name, file.type || 'application/octet-stream');
         if (uploadRes?.signedUrlAvailable === false) unsignedCount++;
       }
-      setEditingEvidence(null); setEvidenceFormFiles([]);
+      setEditingEvidence(null); setShowNewEvidenceForm(false); setEvidenceFormFiles([]);
       await load(true);
       if (unsignedCount > 0) {
         setNotice(`Đã lưu hồ sơ và ${unsignedCount} tệp minh chứng an toàn. Liên kết xem tệp tạm thời chưa khởi tạo được, bạn có thể bấm "Tải lại" để thử lại.`);
@@ -538,16 +551,37 @@ export const ScoreReport: React.FC = () => {
               </thead>
               <tbody>
                 {filteredCategories.map((category, index) => <React.Fragment key={category.key}>
-                  <tr className="bg-blue-50/75 font-bold text-slate-900 border-y border-blue-100"><td className="border-r border-blue-100/80 px-2 py-2.5 text-center text-[#1D6FC2]">{['I', 'II', 'III', 'IV', 'V'][Math.max(0, (category.position || index + 1) - 1)] || category.position || index + 1}</td><td className="border-r border-blue-100/80 px-3 py-2.5">{category.name}</td><td className="border-r border-blue-100/80 px-2 py-2.5 text-center">{category.maxScore}</td><td className="border-r border-blue-100/80 px-2 py-2.5 text-center text-[#1D6FC2]">{category.criteria.reduce((sum, criterion) => sum + (scoreValue(criterion) ?? 0), 0)} / {category.maxScore}</td><td className="border-r border-blue-100/80 px-3 py-2.5 text-center text-xs font-semibold text-slate-600">{category.criteria.reduce((count, criterion) => count + evidenceFor(criterion).length, 0)} minh chứng</td><td className="border-r border-blue-100/80 px-2 py-2.5 text-center text-[11px] font-medium text-slate-500">Theo hồ sơ</td><td className="px-2 py-2.5 text-center text-[11px] font-semibold text-slate-700">{category.confirmedScore == null ? '—' : `${category.confirmedScore}/${category.maxScore} đ`}</td></tr>
+                  <tr className="bg-blue-50/75 font-bold text-slate-900 border-y border-blue-100"><td className="border-r border-blue-100/80 px-2 py-2.5 text-center text-[#1D6FC2]">{['I', 'II', 'III', 'IV', 'V'][Math.max(0, (category.position || index + 1) - 1)] || category.position || index + 1}</td><td className="border-r border-blue-100/80 px-3 py-2.5">{category.name}</td><td className="border-r border-blue-100/80 px-2 py-2.5 text-center">{category.maxScore}</td><td className="border-r border-blue-100/80 px-2 py-2.5 text-center text-[#1D6FC2]">{categorySelfScore(category)} / {category.maxScore}</td><td className="border-r border-blue-100/80 px-3 py-2.5 text-center text-xs font-semibold text-slate-600">{category.criteria.reduce((count, criterion) => count + evidenceFor(criterion).length, 0)} minh chứng</td><td className="border-r border-blue-100/80 px-2 py-2.5 text-center text-[11px] font-medium text-slate-500">Theo hồ sơ</td><td className="px-2 py-2.5 text-center text-[11px] font-semibold text-slate-700">{category.confirmedScore == null ? '—' : `${category.confirmedScore}/${category.maxScore} đ`}</td></tr>
                   {category.criteria.map((criterion) => {
                     const criterionEvidences = evidenceFor(criterion);
                     const assessment = criterion.assessment;
                     const evidencePolicy = getCriterionEvidencePolicy(criterion);
                     const currentSelfScore = scoreValue(criterion) ?? 0;
-                    const needsEvidenceReminder = !criterion.confirmedActivities?.length && evidencePolicy.required && currentSelfScore > 0 && criterionEvidences.length === 0 && assessment?.suggestedScore == null;
+                    const hasVerifiedGrounding = Boolean(criterion.confirmedActivities?.length || criterion.clubGroundings?.length);
+                    const needsEvidenceReminder = !hasVerifiedGrounding && evidencePolicy.required && currentSelfScore > 0 && criterionEvidences.length === 0 && assessment?.suggestedScore == null;
                     return <tr key={criterion.id} className="align-top border-b border-slate-100 hover:bg-slate-50/70 transition-colors">
                       <td className="border-r border-slate-100 px-2 py-3 text-center font-semibold text-slate-700">{criterion.code}</td>
                       <td className="border-r border-slate-100 px-3 py-3"><strong className="font-semibold text-slate-900">{criterion.name}</strong>{criterion.description && <p className="mt-1 whitespace-pre-line break-words text-[11px] leading-4 text-slate-500 sm:text-xs line-clamp-3" title={criterion.description}> {criterion.description}</p>}
+                        {!!criterion.academicGroundings?.length && <div className="mt-2 rounded-lg border border-sky-200 bg-sky-50/80 p-2 text-xs text-sky-950">
+                          <strong>Căn cứ học vụ & quy chế đã đồng bộ</strong>
+                          {criterion.academicGroundings.map((g, gIdx) => (
+                            <p key={`${g.criterionCode}-${gIdx}`} className="mt-1">
+                              {g.summaryItems?.length ? g.summaryItems.join(' · ') : 'Đã tiếp nhận dữ liệu học vụ'}
+                              {g.source ? ` (Nguồn: ${g.source})` : ''}
+                            </p>
+                          ))}
+                          {assessment?.suggestedScore != null && <p className="mt-0.5 font-semibold">Điểm gợi ý theo quy chế: {assessment.suggestedScore} / {criterion.maxScore} điểm</p>}
+                        </div>}
+                        {!!criterion.clubGroundings?.length && <div className="mt-2 rounded-lg border border-emerald-200 bg-emerald-50 p-2 text-xs text-emerald-900">
+                          <strong>Đã ghi nhận tham gia CLB / Đoàn thể ({criterion.clubGroundings.length})</strong>
+                          {criterion.clubGroundings.map((g) => (
+                            <p key={g.id} className="mt-1">
+                              {g.organizationName} · {g.roleTitle}{g.source ? ` · ${g.source}` : ''}
+                            </p>
+                          ))}
+                          {assessment?.suggestedScore != null && <p className="mt-0.5 font-semibold">Gợi ý theo rubric · {assessment.suggestedScore} điểm</p>}
+                          <p>Đã có danh sách xác nhận, không cần nộp thêm minh chứng cho mục này.</p>
+                        </div>}
                         {!!criterion.confirmedActivities?.length && <div className="mt-2 rounded-lg bg-emerald-50 p-2 text-xs text-emerald-900">
                           <strong>Đã xác nhận {criterion.confirmedActivities.length} hoạt động</strong>
                           {criterion.confirmedActivities.map(a=><p key={a.id} className="mt-1">{a.name} · {a.organizer} · {a.startDate&&new Date(a.startDate).toLocaleDateString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})} · {a.facultyId?'Khoa':'Trường'} · {a.formRole==='CONSOLATION_OR_HIGHER'?'Đạt giải từ KK trở lên':a.formRole==='PARTICIPATED'?'Tham gia':(['BAN_TO_CHUC','BTC','ORGANIZER'].includes(a.formRole||'')?'Ban tổ chức / CTV':['CO_VU','CHEERLEADER'].includes(a.formRole||'')?'Cổ vũ':'Tham gia chính')}</p>)}
@@ -559,7 +593,7 @@ export const ScoreReport: React.FC = () => {
                       <td className="border-r border-slate-100 px-2.5 py-3">
                         {evidencePolicy.required ? (
                           <div className="space-y-1.5">
-                            <span className="inline-block rounded-md border border-blue-200 bg-blue-100 px-1.5 py-0.5 text-[10px] font-semibold text-blue-800">{criterion.confirmedActivities?.length?'Đã có căn cứ':evidencePolicy.badgeLabel}</span>
+                            <span className="inline-block rounded-md border border-blue-200 bg-blue-100 px-1.5 py-0.5 text-[10px] font-semibold text-blue-800">{hasVerifiedGrounding ? 'Đã có căn cứ' : evidencePolicy.badgeLabel}</span>
                             <button
                               type="button"
                               disabled={!canWrite && criterionEvidences.length === 0}
@@ -573,7 +607,7 @@ export const ScoreReport: React.FC = () => {
                           </div>
                         ) : (
                           <div className="space-y-1">
-                            <span className={`inline-block rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${evidencePolicy.kind === 'AUTO_SYNC' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-slate-300 bg-slate-100 text-slate-700'}`}>{criterion.confirmedActivities?.length?'Đã có căn cứ':evidencePolicy.badgeLabel}</span>
+                            <span className={`inline-block rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${evidencePolicy.kind === 'AUTO_SYNC' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-slate-300 bg-slate-100 text-slate-700'}`}>{hasVerifiedGrounding ? 'Đã có căn cứ' : evidencePolicy.badgeLabel}</span>
                             <p className="text-[9px] leading-3 text-slate-500">{evidencePolicy.hint}</p>
                             {criterionEvidences.length > 0 && (
                               <button type="button" onClick={() => openEvidenceManager(criterion)} className="inline-flex w-full items-center justify-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[10px] font-semibold text-slate-700 hover:bg-slate-100">
@@ -699,12 +733,106 @@ export const ScoreReport: React.FC = () => {
                   <p className="mt-0.5 text-xs text-slate-600 line-clamp-2" title={evidenceCriterion.description || evidenceCriterion.name}>{evidenceCriterion.name}</p>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  <button type="button" disabled={!canWrite} onClick={() => { setEvidenceCriterion(null); setEditingEvidence(null); setExpandedAiEvidenceId(null); setShowBatchModal(true); }} className="inline-flex items-center gap-1.5 rounded-lg bg-[#1D6FC2] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#175A9E] disabled:opacity-50"><FilePlus2 className="h-3.5 w-3.5" />Tải thêm bằng AI</button>
-                  <button type="button" aria-label="Đóng popup" onClick={() => { setEvidenceCriterion(null); setEditingEvidence(null); setExpandedAiEvidenceId(null); }} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-200/70"><X className="h-5 w-5" /></button>
+                  {canWrite && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingEvidence(null);
+                        setEvidenceForm({ activityId: '', declaredActivityName: '', description: '', declaredRole: 'PARTICIPANT', evidenceType: 'GIAY_XAC_NHAN', participationDate: new Date().toISOString().slice(0, 10) });
+                        setEvidenceFormFiles([]);
+                        setShowNewEvidenceForm((v) => !v);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-[#1D6FC2] hover:bg-blue-100"
+                    >
+                      <FilePlus2 className="h-3.5 w-3.5" />
+                      {showNewEvidenceForm && !editingEvidence ? 'Đóng form thêm' : 'Thêm thủ công'}
+                    </button>
+                  )}
+                  <button type="button" disabled={!canWrite} onClick={() => { setEvidenceCriterion(null); setEditingEvidence(null); setShowNewEvidenceForm(false); setExpandedAiEvidenceId(null); setShowBatchModal(true); }} className="inline-flex items-center gap-1.5 rounded-lg bg-[#1D6FC2] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#175A9E] disabled:opacity-50"><Sparkles className="h-3.5 w-3.5" />Tải thêm bằng AI</button>
+                  <button type="button" aria-label="Đóng popup" onClick={() => { setEvidenceCriterion(null); setEditingEvidence(null); setShowNewEvidenceForm(false); setExpandedAiEvidenceId(null); }} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-200/70"><X className="h-5 w-5" /></button>
                 </div>
               </header>
               <div className="flex-1 overflow-y-auto space-y-2.5 p-4 sm:p-5">
                 {(!canWrite || access.error) && <StudentAssessmentNotice access={access} termId={effectiveTermId} />}
+                {showNewEvidenceForm && !editingEvidence && canWrite && (
+                  <form className="space-y-2.5 rounded-xl border border-blue-200 bg-blue-50/40 p-3.5" onSubmit={(event) => { event.preventDefault(); void saveEvidenceDraft(); }}>
+                    <p className="text-xs font-bold text-blue-950">Thêm minh chứng mới cho Tiêu chí {evidenceCriterion.code}</p>
+                    <fieldset disabled={!canWrite || evidenceBusy} className="space-y-2.5">
+                      {isActivityCriterion(evidenceCriterion) && !!evidenceCriterion.confirmedActivities?.length && (
+                        <div className="rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900 space-y-1.5">
+                          <p className="font-semibold">Lưu ý chống nộp trùng hoạt động đã điểm danh:</p>
+                          <p className="text-[11px]">Bạn đã có {evidenceCriterion.confirmedActivities.length} hoạt động được xác nhận ở mục này (không cần nộp lại minh chứng). Nếu vẫn muốn đính kèm minh chứng bổ sung cho đúng hoạt động đó, hãy chọn liên kết bên dưới để hệ thống không tính trùng.</p>
+                          <label className="block text-[11px] font-semibold text-amber-950">
+                            Liên kết hoạt động đã điểm danh (tùy chọn)
+                            <select
+                              value={evidenceForm.activityId}
+                              onChange={(event) => {
+                                const actId = event.target.value;
+                                const matched = evidenceCriterion.confirmedActivities?.find((a) => a.id === actId);
+                                setEvidenceForm((current) => ({
+                                  ...current,
+                                  activityId: actId,
+                                  declaredActivityName: matched && !current.declaredActivityName.trim() ? matched.name : current.declaredActivityName,
+                                }));
+                              }}
+                              className="mt-1 h-8 w-full rounded-md border border-amber-300 bg-white px-2 text-xs text-slate-900"
+                            >
+                              <option value="">— Hoạt động khác (ngoài danh sách đã điểm danh) —</option>
+                              {evidenceCriterion.confirmedActivities.map((a) => (
+                                <option key={a.id} value={a.id}>
+                                  Đã điểm danh: {a.name} ({a.organizer})
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        </div>
+                      )}
+                      <div className="grid gap-2.5 sm:grid-cols-2">
+                        <label className="text-[11px] font-semibold text-slate-700">
+                          Tên hoạt động / thành tích
+                          <input required value={evidenceForm.declaredActivityName} onChange={(event) => setEvidenceForm((current) => ({ ...current, declaredActivityName: event.target.value }))} className="mt-1 h-8 w-full rounded-md border border-slate-300 bg-white px-2.5 text-xs" />
+                        </label>
+                        <label className="text-[11px] font-semibold text-slate-700">
+                          Ngày tham gia
+                          <input type="date" value={evidenceForm.participationDate} onChange={(event) => setEvidenceForm((current) => ({ ...current, participationDate: event.target.value }))} className="mt-1 h-8 w-full rounded-md border border-slate-300 bg-white px-2.5 text-xs" />
+                        </label>
+                        <label className="text-[11px] font-semibold text-slate-700">
+                          Vai trò
+                          <select value={evidenceForm.declaredRole} onChange={(event) => setEvidenceForm((current) => ({ ...current, declaredRole: event.target.value }))} className="mt-1 h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs">
+                            <option value="PARTICIPANT">Người tham gia</option>
+                            <option value="ORGANIZER">Ban tổ chức / TNV</option>
+                            <option value="CHEERLEADER">Cổ vũ</option>
+                          </select>
+                        </label>
+                        <label className="text-[11px] font-semibold text-slate-700">
+                          Loại minh chứng
+                          <select value={evidenceForm.evidenceType} onChange={(event) => setEvidenceForm((current) => ({ ...current, evidenceType: event.target.value }))} className="mt-1 h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs">
+                            <option value="GIAY_KHEN">Giấy khen / Giấy chứng nhận</option>
+                            <option value="GIAY_XAC_NHAN">Giấy xác nhận có đóng dấu</option>
+                            <option value="GIAY_HIEN_MAU">Giấy chứng nhận hiến máu</option>
+                            <option value="VE_CHECKIN">Vé điện tử / check-in QR</option>
+                            <option value="ANH_SU_KIEN">Ảnh chụp tham gia sự kiện</option>
+                            <option value="OTHER">Minh chứng khác</option>
+                          </select>
+                        </label>
+                      </div>
+                      <label className="block text-[11px] font-semibold text-slate-700">
+                        Mô tả / căn cứ
+                        <textarea rows={2} value={evidenceForm.description} onChange={(event) => setEvidenceForm((current) => ({ ...current, description: event.target.value }))} className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs" placeholder="Mô tả thêm nếu cần..." />
+                      </label>
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <label className="text-[11px] font-semibold text-slate-600">
+                          <span className="mr-2">Đính kèm tệp:</span>
+                          <input type="file" multiple accept="image/*,application/pdf" onChange={(event) => setEvidenceFormFiles(Array.from(event.target.files || []))} className="text-[11px]" />
+                        </label>
+                        <div className="flex items-center gap-2">
+                          <button type="button" onClick={() => { setShowNewEvidenceForm(false); setEvidenceFormFiles([]); }} className="rounded-md border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50">Hủy</button>
+                          <button type="submit" disabled={evidenceBusy} className="rounded-md bg-[#1D6FC2] px-3 py-1 text-xs font-semibold text-white hover:bg-[#175A9E] disabled:opacity-50">{evidenceBusy ? 'Đang lưu…' : 'Lưu minh chứng'}</button>
+                        </div>
+                      </div>
+                    </fieldset>
+                  </form>
+                )}
                 <div className="flex items-center justify-between text-xs text-slate-500 pb-1">
                   <span>Danh sách minh chứng ({evidenceFor(evidenceCriterion).length})</span>
                   <span>Bấm vào ảnh để phóng to · Bấm Sửa để chỉnh trực tiếp</span>
@@ -872,6 +1000,23 @@ export const ScoreReport: React.FC = () => {
                       {isEditingThis && (
                         <form className="mt-3 space-y-2.5 rounded-lg border border-blue-200 bg-white p-3" onSubmit={(event) => { event.preventDefault(); void saveEvidenceDraft(); }}>
                           <fieldset disabled={!canWrite || evidenceBusy} className="space-y-2.5">
+                            {isActivityCriterion(evidenceCriterion) && !!evidenceCriterion.confirmedActivities?.length && (
+                              <label className="block text-[11px] font-semibold text-amber-900 rounded-md border border-amber-200 bg-amber-50 p-2">
+                                Liên kết hoạt động đã điểm danh (tránh cộng trùng nếu cùng 1 hoạt động)
+                                <select
+                                  value={evidenceForm.activityId}
+                                  onChange={(event) => setEvidenceForm((current) => ({ ...current, activityId: event.target.value }))}
+                                  className="mt-1 h-8 w-full rounded-md border border-amber-300 bg-white px-2 text-xs text-slate-900"
+                                >
+                                  <option value="">— Hoạt động khác (ngoài danh sách đã điểm danh) —</option>
+                                  {evidenceCriterion.confirmedActivities.map((a) => (
+                                    <option key={a.id} value={a.id}>
+                                      Đã điểm danh: {a.name} ({a.organizer})
+                                    </option>
+                                  ))}
+                                </select>
+                              </label>
+                            )}
                             <div className="grid gap-2.5 sm:grid-cols-2">
                               <label className="text-[11px] font-semibold text-slate-700">
                                 Tên hoạt động / thành tích

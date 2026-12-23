@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { apiClient } from '../../lib/apiClient';
+import { getClassificationBadge } from '../../lib/classification';
 import { getCriterionEvidencePolicy } from '../../lib/criterionEvidencePolicy';
 import { Criterion, CriterionAssessment, RubricPayload, User, PreviewFinalizeResult } from '../../types';
 import { useAuth } from '../../context/AuthContext';
@@ -63,13 +64,7 @@ const fieldLabels: Record<string, string> = {
 
 const isNumberField = (key: string) => /Count|Violations|Bans|Absences|Failures|Percent|Points|Locks|Warnings|Deadlines/i.test(key);
 
-const getGradeClassification = (score: number) => {
-  if (score >= 90) return { label: 'Xuất sắc', color: 'bg-emerald-50 text-emerald-800 border-emerald-200' };
-  if (score >= 80) return { label: 'Tốt', color: 'bg-blue-50 text-blue-800 border-blue-200' };
-  if (score >= 65) return { label: 'Khá', color: 'bg-sky-50 text-sky-800 border-sky-200' };
-  if (score >= 50) return { label: 'Trung bình', color: 'bg-amber-50 text-amber-800 border-amber-200' };
-  return { label: 'Yếu', color: 'bg-rose-50 text-rose-800 border-rose-200' };
-};
+const getGradeClassification = getClassificationBadge;
 
 export interface CardProps {
   studentId: string;

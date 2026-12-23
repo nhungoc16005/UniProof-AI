@@ -3,7 +3,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { DeadlineExtensionType, Prisma, Role } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { WorkflowQueryDto } from './dto/workflow-query.dto';
-import { studentWindowOpen, classification, sendBlockers, sumCategory, unresolvedEvidenceStatuses } from './evaluation-policy';
+import { studentWindowOpen, classification, sendBlockers, sumCategory, roundScore, unresolvedEvidenceStatuses } from './evaluation-policy';
 export { classification } from './evaluation-policy';
 import { PrismaService } from '../common/prisma/prisma.service';
 import { DeadlineExtensionsService } from '../deadline-extensions/deadline-extensions.service';
@@ -241,7 +241,7 @@ export class WorkflowService {
       return { key: cat.code, name: cat.name, maxScore: cat.maxScore, criteria, score: sumCategory(cat.maxScore, criteria.map(c => c.assessment?.status === 'FINALIZED' ? c.assessment.officialScore : null)) };
     });
     const complete = categories.length > 0 && categories.every(c => c.criteria.length > 0 && c.criteria.every(i => i.assessment?.status === 'FINALIZED' && i.assessment.officialScore !== null && !!i.assessment.verificationNote?.trim()));
-    const totalScore = Math.min(100, categories.reduce((n, c) => n + c.score, 0));
+    const totalScore = roundScore(Math.min(100, categories.reduce((n, c) => n + c.score, 0)));
     return { rubricVersionId, categories, totalScore, classification: classification(totalScore), complete };
   }
 
@@ -530,7 +530,7 @@ export class WorkflowService {
         const blockers = sendBlockers(!!sub, snapshot.complete, pendingEvidence, pendingAppeals);
         if (blockers.length) throw new BadRequestException({ message: blockers.join('; '), blockers, studentId });
         await tx.assessmentHandoff.update({ where: { id: row.id }, data: { status: 'SENT', revision: { increment: 1 }, snapshot: JSON.parse(JSON.stringify(snapshot)), sentAt: new Date(), sentById: actor.id, returnReason: null } });
-        await tx.publicationCorrectionRequest.updateMany({ where: { handoffId: row.id, status: 'OPEN' }, data: { status: 'FACULTY_RESUBMITTED' } });
+        const correctionResubmitted = await tx.publicationCorrectionRequest.updateMany({ where: { handoffId: row.id, status: 'OPEN' }, data: { status: 'FACULTY_RESUBMITTED' } });
         sent++;
         if (windows.get(studentId)?.appealCriteria) {
           const admins = await tx.user.findMany({where:{role:'ADMIN',isActive:true}, select:{id:true}});
@@ -541,13 +541,14 @@ export class WorkflowService {
             targetPath:'/admin/appeals?termId='+termId,metadata:{studentId,termId,revision:row.revision+1}
           }))});
         }
-        if (returned) {
+        if (returned || correctionResubmitted.count > 0) {
           const admins = await tx.user.findMany({where:{role:'ADMIN', isActive:true}, select:{id:true}});
           if (admins.length) await tx.notification.createMany({data:admins.map(({id}) => ({
             userId:id, type:'FACULTY_RESUBMITTED', eventKey:'FACULTY_RESUBMITTED',
             dedupeKey:`resend:${row.id}:${row.revision + 1}:${id}`,
-            title:'Khoa đã phản hồi CTSV', content:'Mở lịch sử đánh giá để xem phản hồi và thay đổi điểm.',
-            targetPath:`/admin/results/${studentId}?termId=${termId}`, metadata:{studentId,termId},
+            title: correctionResubmitted.count > 0 ? 'Khoa đã gửi lại kết quả đính chính' : 'Khoa đã phản hồi CTSV',
+            content: correctionResubmitted.count > 0 ? 'Kiểm tra kết quả Khoa vừa đính chính trước khi công bố lại.' : 'Mở lịch sử đánh giá để xem phản hồi và thay đổi điểm.',
+            targetPath:`/admin/results/${studentId}?termId=${termId}`, metadata:{studentId,termId,correctionResubmitted: correctionResubmitted.count > 0},
           }))});
         }
         const previous = row.snapshot as {totalScore: number; categories: {criteria: {id:string; assessment?: {officialScore:number}}[]}[]} | null;
@@ -810,7 +811,29 @@ export class WorkflowService {
       if (!rows.length || rows.some(r => r.status !== 'EXCLUDED' && (r.status !== 'SENT' || !publications.some(p => p.studentId === r.studentId && p.revision === r.revision)))) throw new BadRequestException('Còn phiếu chưa công bố phiên bản mới nhất');
       if (await tx.appeal.count({ where: { termId, status: 'PENDING' } })) throw new BadRequestException('Còn đơn phúc khảo chưa giải quyết');
       await this.audit(tx, actor.id, 'TERM_FINALIZED', termId, { termId, status: 'CLOSED', correctionOnly: term.correctionOnly }, { status: term.status });
-      return tx.term.update({ where: { id: termId }, data: { status: 'CLOSED' } });
+      const closedTerm = await tx.term.update({ where: { id: termId }, data: { status: 'CLOSED' } });
+      if (tx.notification?.createMany && tx.user?.findMany) {
+        const recipients = await tx.user.findMany({
+          where: { isActive: true, role: { in: ['STAFF', 'STUDENT'] } },
+          select: { id: true, role: true },
+        });
+        if (recipients.length) {
+          await tx.notification.createMany({
+            data: recipients.map(u => ({
+              userId: u.id,
+              type: 'TERM_CLOSED',
+              eventKey: 'TERM_CLOSED',
+              dedupeKey: `term-closed:${termId}:${u.id}`,
+              title: `${term.name} đã chốt sổ`,
+              content: 'Kỳ đánh giá đã chính thức chốt sổ và khóa chỉnh sửa.',
+              targetPath: u.role === 'STAFF' ? `/officer?termId=${encodeURIComponent(termId)}` : `/student/scores?termId=${encodeURIComponent(termId)}`,
+              metadata: { termId },
+            })),
+            skipDuplicates: true,
+          });
+        }
+      }
+      return closedTerm;
     });
   }
 

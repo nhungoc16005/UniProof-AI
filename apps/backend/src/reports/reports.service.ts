@@ -2,7 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../common/prisma/prisma.service';
 import { WorkflowActor, WorkflowService } from '../evaluation-workflow/workflow.service';
 import { WorkflowQueryDto } from '../evaluation-workflow/dto/workflow-query.dto';
-import { classification } from '../evaluation-workflow/evaluation-policy';
+import { classification, distributionBucketKey } from '../evaluation-workflow/evaluation-policy';
 
 @Injectable()
 export class ReportsService {
@@ -33,7 +33,7 @@ export class ReportsService {
     }));
     const completed = items.filter(r => r.officialScore !== null);
     const distribution = { XUAT_SAC: 0, TOT: 0, KHA: 0, TRUNG_BINH: 0, YEU: 0 };
-    for (const row of completed) { const n = row.officialScore!; distribution[n >= 90 ? 'XUAT_SAC' : n >= 80 ? 'TOT' : n >= 65 ? 'KHA' : n >= 50 ? 'TRUNG_BINH' : 'YEU']++; }
+    for (const row of completed) { distribution[distributionBucketKey(row.officialScore!)]++; }
     const classProgress = [...new Set(items.map(r => r.classId))].map(id => {
       const rows = items.filter(r => r.classId === id);
       const scored = rows.filter(r => r.officialScore !== null);
@@ -117,7 +117,7 @@ export class ReportsService {
         const score = latestPubByTermStudent.get(`${term.id}:${h.studentId}`);
         if (typeof score === 'number') {
           scores.push(score);
-          distribution[score >= 90 ? 'XUAT_SAC' : score >= 80 ? 'TOT' : score >= 65 ? 'KHA' : score >= 50 ? 'TRUNG_BINH' : 'YEU']++;
+          distribution[distributionBucketKey(score)]++;
         }
       }
 

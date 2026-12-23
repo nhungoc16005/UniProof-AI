@@ -21,10 +21,13 @@ export const ReviewQueue: React.FC = () => {
   const [aiFilter, setAiFilter] = useState<'ALL' | 'ALERT' | 'DUPLICATE' | 'GREEN'>('ALL');
   const [items, setItems] = useState<Evidence[]>([]);
 
-  const getAiSignal = (e: any): { key: 'DUPLICATE' | 'FAILED' | 'RED' | 'YELLOW' | 'GREEN'; label: string; badgeClass: string } | null => {
+  const getAiSignal = (e: any): { key: 'DUPLICATE' | 'MISMATCH' | 'FAILED' | 'RED' | 'YELLOW' | 'GREEN'; label: string; badgeClass: string } | null => {
     const flags = Array.isArray(e?.anomalyFlags) ? e.anomalyFlags : [];
     if (flags.some((f: any) => f.flagType === 'DUPLICATE')) {
       return { key: 'DUPLICATE', label: 'Trùng lặp (DUPLICATE)', badgeClass: 'bg-purple-50 text-purple-700 border-purple-200' };
+    }
+    if (flags.some((f: any) => typeof f.description === 'string' && f.description.includes('[AI_CRITERION_MISMATCH]'))) {
+      return { key: 'MISMATCH', label: 'AI cảnh báo lệch tiêu chí', badgeClass: 'bg-amber-50 text-amber-800 border-amber-300' };
     }
     const latestJob = e?.aiProcessingJobs?.[0];
     if (latestJob?.status === 'FAILED' || latestJob?.status === 'UNAVAILABLE') {
@@ -46,7 +49,7 @@ export const ReviewQueue: React.FC = () => {
   const visibleItems = items.filter((e) => {
     if (aiFilter === 'ALL') return true;
     const sig = getAiSignal(e);
-    if (aiFilter === 'ALERT') return sig?.key === 'RED' || sig?.key === 'FAILED' || sig?.key === 'YELLOW' || sig?.key === 'DUPLICATE';
+    if (aiFilter === 'ALERT') return sig?.key === 'RED' || sig?.key === 'FAILED' || sig?.key === 'YELLOW' || sig?.key === 'DUPLICATE' || sig?.key === 'MISMATCH';
     if (aiFilter === 'DUPLICATE') return sig?.key === 'DUPLICATE';
     if (aiFilter === 'GREEN') return sig?.key === 'GREEN';
     return true;

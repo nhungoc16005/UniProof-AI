@@ -853,6 +853,27 @@ export class EvidenceService {
         throw new BadRequestException('Tiêu chí không thuộc phiên bản quy chế đang áp dụng cho kỳ này');
       }
     }
+    if (targetCriterion) {
+      const kind = String((targetCriterion.scoringConfig as Record<string, unknown> | null)?.kind || '');
+      const autoSyncKinds = new Set(['attendance_penalty', 'academic_effort', 'conduct_penalty', 'all_conditions']);
+      const autoSyncCodes = new Set(['1', '3', '7', '11']);
+      if (autoSyncKinds.has(kind) || (!kind && autoSyncCodes.has(String(targetCriterion.code || '').trim()))) {
+        throw new BadRequestException('Tiêu chí này được đồng bộ tự động từ dữ liệu Nhà trường/Học vụ, không cần nộp minh chứng.');
+      }
+    }
+
+    if (dto.activityId) {
+      const linkedActivity = await this.prisma.activity.findUnique({
+        where: { id: dto.activityId },
+        select: { id: true, termId: true, criterionId: true },
+      });
+      if (!linkedActivity || (linkedActivity.termId && linkedActivity.termId !== termId)) {
+        throw new BadRequestException('Hoạt động liên kết không thuộc kỳ đánh giá này');
+      }
+      if (targetCriterion && linkedActivity.criterionId && linkedActivity.criterionId !== targetCriterion.id) {
+        throw new BadRequestException('Hoạt động liên kết không thuộc tiêu chí đã chọn');
+      }
+    }
 
     // 3. Tạo Evidence
     return this.workflow.studentEdit(studentId, termId, async (tx) => {
@@ -962,6 +983,35 @@ export class EvidenceService {
         await tx.evidence.update({ where: { id }, data: { status: isAiAssistActive(aiMode) ? 'PROCESSING' : 'NEEDS_HUMAN_REVIEW', version: { increment: 1 }, lockedById: null, lockedAt: null, description: [current.description, dto.explanation?.trim(), dto.verificationUrl?.trim()].filter(Boolean).join('\n') } });
         if (current.criterionAssessmentId) await tx.criterionAssessment.update({ where: { id: current.criterionAssessmentId }, data: { status: 'NEEDS_VERIFICATION', officialScore: null, officialReason: null, finalReviewerId: null, finalizedAt: null, suggestedScore: null, suggestionReason: null } });
         if (aiMode !== 'OFF') await tx.aiProcessingJob.create({ data: { evidenceId: id } });
+        if (tx.notification?.createMany && tx.user?.findMany) {
+          const handoff = await tx.assessmentHandoff?.findUnique?.({
+            where: { studentId_termId: { studentId, termId: evidence.termId } },
+            select: { facultyId: true },
+          });
+          let facultyId = handoff?.facultyId ?? null;
+          if (!facultyId) {
+            const stu = await tx.user.findUnique?.({ where: { id: studentId }, select: { class: { select: { facultyId: true } } } });
+            facultyId = stu?.class?.facultyId ?? null;
+          }
+          if (facultyId) {
+            const staffIds = (await tx.user.findMany({ where: { role: 'STAFF', facultyId, isActive: true }, select: { id: true } })).map(u => u.id);
+            if (staffIds.length) {
+              await tx.notification.createMany({
+                data: staffIds.map(userId => ({
+                  userId,
+                  relatedEvidenceId: id,
+                  type: 'EVIDENCE_SUPPLEMENTED',
+                  eventKey: 'EVIDENCE_SUPPLEMENTED',
+                  dedupeKey: `evidence-supplement:${id}:${current.version + 1}:${userId}`,
+                  title: 'Sinh viên đã nộp bổ sung minh chứng',
+                  content: `Hồ sơ "${current.declaredActivityName || 'Minh chứng'}" đã được sinh viên bổ sung và chờ Khoa xét duyệt lại.`,
+                  targetPath: `/officer/review/${id}?termId=${encodeURIComponent(evidence.termId)}`,
+                  metadata: { evidenceId: id, studentId, termId: evidence.termId, version: current.version + 1 },
+                })),
+              });
+            }
+          }
+        }
         await tx.auditLog.create({ data: { userId: studentId, action: 'EVIDENCE_SUPPLEMENTED', entityType: 'Evidence', entityId: id, newValue: { studentId, termId: evidence.termId, version: current.version + 1, explanation: dto.explanation ?? null, verificationUrl: dto.verificationUrl ?? null } } });
         return { submitted: true, version: current.version + 1 };
       });
@@ -1091,10 +1141,21 @@ export class EvidenceService {
       this.assertNotSupplement(currentEvidence.status);
       if (currentEvidence.status === EvidenceStatus.APPROVED) throw new BadRequestException('Hồ sơ đã được phê duyệt chính thức, không thể sửa');
 
+      if (dto.activityId) {
+        const linkedActivity = await tx.activity.findUnique({
+          where: { id: dto.activityId },
+          select: { id: true, termId: true },
+        });
+        if (!linkedActivity || (linkedActivity.termId && linkedActivity.termId !== currentEvidence.termId)) {
+          throw new BadRequestException('Hoạt động liên kết không thuộc kỳ đánh giá này');
+        }
+      }
+
       return tx.evidence.update({
         where: { id },
         data: {
           version: { increment: 1 },
+          activityId: dto.activityId !== undefined ? (dto.activityId || null) : undefined,
           declaredActivityName: dto.declaredActivityName !== undefined ? dto.declaredActivityName.trim() : undefined,
           description: dto.description !== undefined ? dto.description.trim() || null : undefined,
           declaredRole: dto.declaredRole !== undefined ? dto.declaredRole : undefined,

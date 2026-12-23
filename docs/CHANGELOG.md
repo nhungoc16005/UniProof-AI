@@ -1,5 +1,49 @@
 # Nhật ký công việc
 
+## 2026-12-23 — Đợt C2: Vá hệ thống Thông báo, Chặn minh chứng AI thừa, Cảnh báo AI lệch tiêu chí & Chuẩn hóa phân vai Trường/Khoa
+
+- **Phạm vi:**
+  - **Backend:** [deadline-extensions.service.ts](../apps/backend/src/deadline-extensions/deadline-extensions.service.ts), [evidence.service.ts](../apps/backend/src/evidence/evidence.service.ts), [workflow.service.ts](../apps/backend/src/evaluation-workflow/workflow.service.ts), [profile-data-issues.service.ts](../apps/backend/src/profile-data-issues/profile-data-issues.service.ts), [criteria.service.ts](../apps/backend/src/criteria/criteria.service.ts), [evidence-processing.worker.ts](../apps/backend/src/evidence/evidence-processing.worker.ts), [grounding-import.service.ts](../apps/backend/src/grounding-import/grounding-import.service.ts), [assessments.service.ts](../apps/backend/src/assessments/assessments.service.ts), [evaluation-policy.ts](../apps/backend/src/evaluation-workflow/evaluation-policy.ts), [reports.service.ts](../apps/backend/src/reports/reports.service.ts), [c2-notifications-and-rbac.test.cjs](../apps/backend/test/c2-notifications-and-rbac.test.cjs) (mới).
+  - **Frontend:** [classification.ts](../apps/web/src/lib/classification.ts) (mới), [StudentAssessment.tsx](../apps/web/src/pages/officer/StudentAssessment.tsx), [AdminCharts.tsx](../apps/web/src/components/admin/AdminCharts.tsx), [routes.tsx](../apps/web/src/routes.tsx), [roleNavigation.ts](../apps/web/src/lib/roleNavigation.ts), [ImportGroundingData.tsx](../apps/web/src/pages/officer/ImportGroundingData.tsx), [BatchEvidenceUploadModal.tsx](../apps/web/src/components/student/BatchEvidenceUploadModal.tsx), [ReviewQueue.tsx](../apps/web/src/pages/officer/ReviewQueue.tsx), [ReviewDetail.tsx](../apps/web/src/pages/officer/ReviewDetail.tsx), [score-report-and-evidence-list.test.cjs](../apps/web/scripts/score-report-and-evidence-list.test.cjs).
+- **Thay đổi thực tế:**
+  1. **Vá hệ thống `Notification`:**
+     - Gia hạn & thu hồi gia hạn `REVIEW` (`deadline-extensions.service.ts`): gửi thông báo cho `STAFF` thuộc Khoa tương ứng (link `/officer/evaluations?termId=...`) thay vì gửi nhầm cho SV.
+     - SV nộp bổ sung minh chứng (`evidence.service.ts`): thông báo cho `STAFF` Khoa vào duyệt lại (`/officer/review/:id`).
+     - Khoa gửi lại phiếu sau yêu cầu đính chính (`workflow.service.ts`): thông báo `ADMIN` (`/admin/results?termId=...`) ngay cả khi đã có `assessmentPublication`.
+     - SV báo sai thông tin hồ sơ (`profile-data-issues.service.ts`): thông báo `ADMIN` (`/admin/users`).
+     - AI `FAILED` sau tối đa retry (`evidence-processing.worker.ts`): thông báo `ADMIN` (`AI_JOB_FAILED`, `/admin/monitoring?tab=ai-jobs`).
+     - Nhập/thu hồi Học vụ & Thêm/sửa/xóa/thu hồi CLB (`grounding-import.service.ts`): thông báo SV bị ảnh hưởng kèm `dedupeKey`.
+     - Kích hoạt & đóng kỳ (`criteria.service.ts`, `workflow.service.ts`): thông báo `STAFF` và `STUDENT` (`TERM_ACTIVATED`, `TERM_CLOSED`).
+  2. **Chuẩn hóa phân vai Trường (`ADMIN`) vs Khoa (`STAFF`) & `DEFAULT_PASS`:**
+     - Tách dứt điểm **TC4 (3đ)** cho CLB/NCKH (`ADMIN` quản lý tại `/admin/clubs`, `listClubMembers` lọc `criterionCode: '4'`) khỏi **TC14 (4đ)** cho Ban cán sự lớp/Chi đoàn (`STAFF` nhập tại `/officer/grounding-import` với mặc định `criterionCode: '14'`).
+     - Mở route `/admin/grounding-import` (`ImportGroundingData` ở chế độ `ADMIN_SCHOOL`, ẩn tab `CLUB_LEADERSHIP`) cho `ADMIN` nhập dữ liệu học vụ/vi phạm toàn trường (TC1, TC3, TC7, TC11).
+     - `assessments.service.ts` (`syncStudentGrounding`): tự động điền `DEFAULT_PASS` đạt tối đa cho **TC2 (3đ), TC6 (5đ), TC11 (10đ)** khi chưa có xác minh thủ công.
+  3. **Chặn nộp minh chứng AI thừa & Cảnh báo AI lệch tiêu chí:**
+     - `BatchEvidenceUploadModal.tsx`: lọc bỏ các tiêu chí `AUTO_SYNC` / `DEFAULT_PASS` (`TC1, 2, 3, 6, 7, 11`) khỏi dropdown nộp minh chứng AI; `evidence.service.ts` (`create`) từ chối tạo minh chứng mới vào tiêu chí `AUTO_SYNC`.
+     - `evidence-processing.worker.ts`: tự động tạo `AnomalyFlag` (`[AI_CRITERION_MISMATCH]`, `severity: 'MEDIUM'`) khi AI dự đoán lệch tiêu chí SV chọn (`confidence >= 0.65`); `ReviewQueue.tsx` và `ReviewDetail.tsx` hiển thị badge/banner cảnh báo nổi bật.
+  4. **Gom bảng xếp loại về 1 nguồn:** Dùng chung `distributionBucketKey` từ `evaluation-policy.ts` ở `reports.service.ts`, đồng bộ `classification.ts` cho `StudentAssessment.tsx` và nhãn `'Yếu (<50)'` ở `AdminCharts.tsx`.
+- **Kiểm chứng:**
+  - Backend: `npx tsc --noEmit && npm run build` (0 lỗi), `node --test` trên 16 bộ pure unit tests (bao gồm `c2-notifications-and-rbac.test.cjs`) -> **217/217 PASS (25 suites)**.
+  - Frontend: `npx tsc --noEmit && npm run build` (`vite build` ✓ `1716 modules`), `npm test` (`vitest`: **5/5 PASS**), `node --test scripts/*.test.cjs` (**39/39 PASS**, 8 suites).
+
+## 2026-12-23 — Đợt C1: Khép kín liên thông CLB/Học vụ → Rubric SV & Chuẩn hóa công thức điểm ĐHBK
+
+- **Phạm vi:**
+  - **Backend:** [assessments.service.ts](../apps/backend/src/assessments/assessments.service.ts), [rubric-scoring.ts](../apps/backend/src/criteria/rubric-scoring.ts), [evaluation-policy.ts](../apps/backend/src/evaluation-workflow/evaluation-policy.ts), [workflow.service.ts](../apps/backend/src/evaluation-workflow/workflow.service.ts), [conduct-scores.service.ts](../apps/backend/src/conduct-scores/conduct-scores.service.ts), [grounding-import.service.ts](../apps/backend/src/grounding-import/grounding-import.service.ts), [evidence.service.ts](../apps/backend/src/evidence/evidence.service.ts), [c1-grounding-and-scoring.test.cjs](../apps/backend/test/c1-grounding-and-scoring.test.cjs) (mới).
+  - **Frontend:** [ScoreReport.tsx](../apps/web/src/pages/student/ScoreReport.tsx), [BatchEvidenceUploadModal.tsx](../apps/web/src/components/student/BatchEvidenceUploadModal.tsx), [types/index.ts](../apps/web/src/types/index.ts).
+- **Thay đổi thực tế:**
+  1. **Liên thông CLB (`ClubLeadershipGrounding`) → `CriterionAssessment`:** Trong `syncStudentGrounding`, tự động tính `suggestedScore`, điền `verifiedData` và chuyển `READY_FOR_REVIEW` cho TC4 (3đ), TC13 (5đ), TC14 (4đ); khi xóa thành viên hoặc thu hồi lô sẽ tự động reset điểm gợi ý về `NEEDS_VERIFICATION` (bảo toàn tiêu chí đã `FINALIZED` hoặc xác minh tay của cán bộ).
+  2. **Minh bạch Căn cứ Học vụ & CLB trên `/student/scores`:** `GET /assessments/me` trả thêm `academicGroundings` (tóm tắt công khai, ẩn ghi chú nội bộ) và `clubGroundings`; `ScoreReport.tsx` hiển thị gọn ngay dưới tiêu chí và tắt cảnh báo *"Cần nộp minh chứng"* khi đã có căn cứ CLB/hoạt động xác nhận.
+  3. **Chặn cộng đôi Hoạt động:** Thêm lựa chọn liên kết `activityId` (kèm cảnh báo chống nộp trùng) trên cả form thêm/sửa minh chứng của `ScoreReport.tsx` và `BatchEvidenceUploadModal.tsx`; `evidence.service.ts` validate và lưu `activityId` ở cả `create` lẫn `update` để `activity-aggregator.ts` khử trùng theo `activity:<activityId>`.
+  4. **Chuẩn hóa công thức điểm theo quy chế ĐHBK:**
+     - **TC3 (5đ):** Đổi `||` sang `&&` (`academicTier === 'BELOW_AVERAGE' && academicWarning` mới trừ về `0đ`).
+     - **TC9 (10đ):** Tính đóng góp cận biên phần cổ vũ `T(P) + m * (T(P + C) - T(P))`, xóa nghịch lý `1 tham gia + 1 cổ vũ (7.5đ) > 2 tham gia (7đ)` (nay `6đ < 7đ`), giữ nguyên `50%` khi chỉ cổ vũ và đơn điệu tăng.
+     - **TC12 (10đ):** Giữ & kiểm chứng điều kiện kép số HĐ **VÀ** điểm quy đổi HĐPVCĐ.
+     - **Kẹp trần & làm tròn 2 chữ số:** Dùng chung `sumCategory()`, `roundScore()`, kẹp trần nhóm & `100đ`, chỉ tính tiêu chí `FINALIZED` ở `previewFinalizeStudent` / `finalizeStudentAssessment` / `ScoreReport.tsx`; đồng bộ check `verificationNote?.trim()` ở `ConductScoresService.getDashboard`; gọi aggregator thống nhất cho cả TC5 & TC13 trong `verifyCriterion`; sửa `facultyId = null` khi `ADMIN` import Excel và chặn `EXCLUDED` trong `revokeBatch(ACADEMIC)`.
+- **Kiểm chứng:**
+  - Backend: `npx tsc --noEmit && npm run build`, `node --test` trên 15 bộ pure unit tests (bao gồm `c1-grounding-and-scoring.test.cjs` 6/6) -> **209/209 PASS**.
+  - Frontend: `npx tsc --noEmit && npm run build` (`vite build` ✓ `1715 modules`), `npm test` (`5/5 PASS`), `node --test scripts/*.test.cjs` (`39/39 PASS`) -> **PASS**.
+
 ## 2026-12-23 — Đợt B: Đồng bộ khóa nút FE ↔ BE, bổ sung badge AI hàng đợi & dọn UX
 
 - **Phạm vi:**

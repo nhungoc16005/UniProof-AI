@@ -224,15 +224,25 @@ export function evaluateRubricCriterion(maxScore: number, configValue: unknown, 
       if (typeof data.academicTier !== 'string' || typeof data.academicWarning !== 'boolean' || typeof data.improvedFromPreviousTerm !== 'boolean') {
         return { status: 'NEEDS_VERIFICATION', suggestedScore: null, reason: 'Dữ liệu kết quả học tập không hợp lệ.' };
       }
-      if (data.academicWarning || data.academicTier === 'BELOW_AVERAGE') score = 0;
-      else if (data.academicTier === 'EXCELLENT' && data.improvedFromPreviousTerm) score = 5;
-      else if (['AVERAGE', 'ABOVE_AVERAGE', 'GOOD', 'EXCELLENT'].includes(data.academicTier) && data.improvedFromPreviousTerm && ['GOOD', 'EXCELLENT'].includes(data.academicTier)) score = 5;
-      else if (['AVERAGE', 'ABOVE_AVERAGE', 'GOOD', 'EXCELLENT'].includes(data.academicTier) && data.improvedFromPreviousTerm) score = 4;
-      else if (['AVERAGE', 'ABOVE_AVERAGE', 'GOOD', 'EXCELLENT'].includes(data.academicTier)) score = 3;
-      else return { status: 'NEEDS_VERIFICATION', suggestedScore: null, reason: 'Phân loại kết quả học tập chưa hợp lệ.' };
-      reason = data.academicWarning || data.academicTier === 'BELOW_AVERAGE'
-        ? 'Học lực yếu trở xuống hoặc thuộc diện cảnh báo: 0 điểm.'
-        : `Điểm được xác định theo xếp loại học tập ${data.academicTier}${data.improvedFromPreviousTerm ? ' và mức cải thiện so với kỳ trước' : ''}.`;
+      // Quy chế ĐHBK — ĐH Đà Nẵng (TC3 - 5đ): chỉ khi học lực từ loại yếu trở xuống VÀ thuộc diện cảnh báo học tập mới trừ hết điểm (0đ).
+      if (data.academicTier === 'BELOW_AVERAGE' && data.academicWarning) {
+        score = 0;
+        reason = 'Học lực yếu trở xuống và thuộc diện cảnh báo học tập: 0 điểm.';
+      } else if (data.academicTier === 'BELOW_AVERAGE') {
+        score = data.improvedFromPreviousTerm ? 2 : 1;
+        reason = `Học lực dưới trung bình nhưng không thuộc diện cảnh báo học tập${data.improvedFromPreviousTerm ? ' (có cải thiện so với kỳ trước)' : ''}: ${score} điểm.`;
+      } else if (['GOOD', 'EXCELLENT'].includes(data.academicTier) && data.improvedFromPreviousTerm) {
+        score = 5;
+        reason = `Xếp loại học tập ${data.academicTier} và cao hơn học kỳ trước: 5 điểm.`;
+      } else if (['AVERAGE', 'ABOVE_AVERAGE'].includes(data.academicTier) && data.improvedFromPreviousTerm) {
+        score = 4;
+        reason = `Xếp loại học tập ${data.academicTier} và cao hơn học kỳ trước: 4 điểm.`;
+      } else if (['AVERAGE', 'ABOVE_AVERAGE', 'GOOD', 'EXCELLENT'].includes(data.academicTier)) {
+        score = 3;
+        reason = `Điểm được xác định theo xếp loại học tập ${data.academicTier}: 3 điểm.`;
+      } else {
+        return { status: 'NEEDS_VERIFICATION', suggestedScore: null, reason: 'Phân loại kết quả học tập chưa hợp lệ.' };
+      }
       break;
     }
     case 'verified_boolean': {
@@ -262,21 +272,27 @@ export function evaluateRubricCriterion(maxScore: number, configValue: unknown, 
       }
       const activityCount = activities.value;
       const tiers = config.tiers as Array<{ min: number; score: number }>;
-      const tierScore = [...tiers].sort((a, b) => b.min - a.min).find((tier) => activityCount >= tier.min)?.score || 0;
+      const sortedTiers = [...tiers].sort((a, b) => b.min - a.min);
+      const lookupTier = (count: number) => sortedTiers.find((tier) => count >= tier.min)?.score || 0;
+      const totalTierScore = lookupTier(activityCount);
       let cheerleaderCount = 0;
       if (config.cheerleaderMultiplier) {
         const cheerleaders = getNonNegativeInteger(data, 'cheerleaderActivityCount');
         if (!cheerleaders.valid) {
           return { status: 'NEEDS_VERIFICATION', suggestedScore: null, reason: 'Dữ liệu số hoạt động cổ vũ không hợp lệ.' };
         }
-        cheerleaderCount = cheerleaders.value;
+        cheerleaderCount = Math.min(activityCount, cheerleaders.value);
       }
       const participantCount = Math.max(0, activityCount - cheerleaderCount);
-      const participantScore = [...tiers].sort((a, b) => b.min - a.min).find((tier) => participantCount >= tier.min)?.score || 0;
-      const cheerScore = [...tiers].sort((a, b) => b.min - a.min).find((tier) => cheerleaderCount >= tier.min)?.score || 0;
+      const participantScore = lookupTier(participantCount);
+      // Quy đổi cổ vũ theo đóng góp cận biên giữa bậc tham gia chính P và bậc tổng số lần tham gia (P + C):
+      // score = T(P) + m * (T(P + C) - T(P)).
+      // Đảm bảo: (1) chỉ cổ vũ (P=0) = 50% mức tương ứng (2.5 / 3.5 / 5đ);
+      // (2) đơn điệu tăng theo P và C; (3) không vượt bậc tổng số lần tham gia T(P + C)
+      // (VD: 1 tham gia + 1 cổ vũ = 5 + 0.5*(7 - 5) = 6đ < 2 tham gia = 7đ).
       score = config.cheerleaderMultiplier
-        ? participantScore + cheerScore * Number(config.cheerleaderMultiplier)
-        : tierScore;
+        ? participantScore + (totalTierScore - participantScore) * Number(config.cheerleaderMultiplier)
+        : totalTierScore;
       reason = activityCount === 0
         ? 'Không có hoạt động được xác minh: 0 điểm.'
         : `${activityCount} hoạt động được xác minh${cheerleaderCount ? `; phần cổ vũ áp dụng hệ số ${config.cheerleaderMultiplier}` : ''}.`;
@@ -321,7 +337,7 @@ export function evaluateRubricCriterion(maxScore: number, configValue: unknown, 
   if (!Number.isFinite(score)) {
     return { status: 'NEEDS_VERIFICATION', suggestedScore: null, reason: 'Dữ liệu xác minh không hợp lệ.' };
   }
-  const boundedScore = Math.min(maxScore, Math.max(0, score as number));
+  const boundedScore = Math.round((Math.min(maxScore, Math.max(0, score as number)) + Number.EPSILON) * 100) / 100;
   return {
     status: 'READY_FOR_REVIEW',
     suggestedScore: boundedScore,

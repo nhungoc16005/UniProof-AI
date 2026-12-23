@@ -280,14 +280,14 @@ export class GroundingImportService {
         validCount++;
       } else if (dto.type === ImportBatchType.CLUB_LEADERSHIP) {
         const criterionCode = String(row.criterionCode || '').trim();
-        if (!['4', '13'].includes(criterionCode) || !criteriaByCode.has(criterionCode)) {
+        if (!['4', '13', '14'].includes(criterionCode) || !criteriaByCode.has(criterionCode)) {
           previewItems.push({
             rowIndex,
             studentCode: rawCode,
             fullName: student.fullName,
             criterionCode,
             status: 'ERROR',
-            reason: `Tiêu chí '${criterionCode}' không có trong nhóm CLB/BTC của rubric kỳ này (4, 13)`,
+            reason: `Tiêu chí '${criterionCode}' không thuộc nhóm CLB / Ban cán sự lớp (4, 13, 14) của rubric kỳ này`,
           });
           errorCount++;
           continue;
@@ -538,7 +538,7 @@ export class GroundingImportService {
             affectedStudentIds.add(student.id);
           } else if (dto.type === ImportBatchType.CLUB_LEADERSHIP) {
             const criterionCode = String(row.criterionCode || '').trim();
-            if (!['4', '13'].includes(criterionCode) || !criteriaByCode.has(criterionCode)) continue;
+            if (!['4', '13', '14'].includes(criterionCode) || !criteriaByCode.has(criterionCode)) continue;
             if (['SENT', 'EXCLUDED'].includes(handoffMap.get(student.id)?.status ?? '') || clubImportLocked?.(student.id, criterionCode)) continue;
 
             const orgName = String((row.data as any)?.organizationName || row.organizationName || '').trim();
@@ -575,7 +575,7 @@ export class GroundingImportService {
         }
 
         await this.workflow.assertReviewWindow(tx, dto.termId, [...affectedStudentIds], false);
-        const facultyId = actor.role === Role.STAFF ? actor.facultyId! : dto.type === ImportBatchType.ACTIVITY ? null : (await tx.faculty.findFirst())!.id;
+        const facultyId = actor.role === Role.STAFF ? actor.facultyId! : null;
         const batch = await tx.importBatch.create({
           data: {
             termId: dto.termId,
@@ -600,6 +600,21 @@ export class GroundingImportService {
           for (const studentId of affectedStudentIds) {
             await this.assessmentsService.syncStudentGrounding(tx, studentId, dto.termId);
           }
+          if (tx.notification?.createMany && affectedStudentIds.size) {
+            await tx.notification.createMany({
+              data: [...affectedStudentIds].map((userId) => ({
+                userId,
+                type: 'GROUNDING_IMPORTED',
+                eventKey: 'GROUNDING_IMPORTED',
+                dedupeKey: `grounding-import:${batch.id}:${userId}`,
+                title: 'Đã cập nhật dữ liệu học vụ & quy chế',
+                content: `Hệ thống đã đồng bộ căn cứ học vụ từ "${source}" vào phiếu rèn luyện của bạn.`,
+                targetPath: `/student/scores?termId=${encodeURIComponent(dto.termId)}`,
+                metadata: { batchId: batch.id, termId: dto.termId, type: dto.type },
+              })),
+              skipDuplicates: true,
+            });
+          }
         } else if (dto.type === ImportBatchType.ACTIVITY) {
           await this.activitiesService.batchAddParticipants(
             dto.activityId!,
@@ -616,10 +631,25 @@ export class GroundingImportService {
           await tx.clubLeadershipGrounding.createMany({
             data: validClubItems.map((item) => ({ ...item, batchId: batch.id })),
           });
-          if (term.evidenceBasisWorkflowEnabled) {
-            for (const studentId of affectedStudentIds) {
-              await this.assessmentsService.syncStudentGrounding(tx, studentId, dto.termId, rubric.id);
-            }
+          for (const studentId of affectedStudentIds) {
+            await this.assessmentsService.syncStudentGrounding(tx, studentId, dto.termId, rubric.id, {
+              allowWithoutF15ForClub: true,
+            });
+          }
+          if (tx.notification?.createMany && affectedStudentIds.size) {
+            await tx.notification.createMany({
+              data: [...affectedStudentIds].map((userId) => ({
+                userId,
+                type: 'CLUB_GROUNDING_UPDATED',
+                eventKey: 'CLUB_GROUNDING_UPDATED',
+                dedupeKey: `club-import:${batch.id}:${userId}`,
+                title: 'Đã ghi nhận danh sách CLB / Ban cán sự',
+                content: `Hệ thống đã cập nhật thông tin CLB / chức vụ từ "${source}" vào phiếu rèn luyện của bạn.`,
+                targetPath: `/student/scores?termId=${encodeURIComponent(dto.termId)}`,
+                metadata: { batchId: batch.id, termId: dto.termId, type: dto.type },
+              })),
+              skipDuplicates: true,
+            });
           }
         }
 
@@ -670,6 +700,7 @@ export class GroundingImportService {
     const allRows = await this.prisma.clubLeadershipGrounding.findMany({
       where: {
         termId,
+        criterionCode: '4',
         status: GroundingStatus.ACTIVE,
         ...(actor.role === Role.STAFF
           ? term?.workflowEnabled
@@ -839,8 +870,22 @@ export class GroundingImportService {
         },
       });
 
-      if (term.evidenceBasisWorkflowEnabled) {
-        await this.assessmentsService.syncStudentGrounding(tx, student.id, dto.termId);
+      await this.assessmentsService.syncStudentGrounding(tx, student.id, dto.termId, undefined, {
+        allowWithoutF15ForClub: true,
+      });
+      if (tx.notification?.create) {
+        await tx.notification.create({
+          data: {
+            userId: student.id,
+            type: 'CLUB_GROUNDING_UPDATED',
+            eventKey: 'CLUB_GROUNDING_UPDATED',
+            dedupeKey: `club-member-create:${created.id}`,
+            title: 'Đã ghi nhận thành viên CLB',
+            content: `Bạn đã được ghi nhận tham gia ${orgName} (${roleTitle}) cho tiêu chí CLB học thuật (TC4).`,
+            targetPath: `/student/scores?termId=${encodeURIComponent(dto.termId)}`,
+            metadata: { clubGroundingId: created.id, termId: dto.termId },
+          },
+        });
       }
       await tx.auditLog.create({
         data: {
@@ -906,8 +951,22 @@ export class GroundingImportService {
         },
       });
 
-      if (term.evidenceBasisWorkflowEnabled) {
-        await this.assessmentsService.syncStudentGrounding(tx, existing.studentId, existing.termId);
+      await this.assessmentsService.syncStudentGrounding(tx, existing.studentId, existing.termId, undefined, {
+        allowWithoutF15ForClub: true,
+      });
+      if (tx.notification?.create) {
+        await tx.notification.create({
+          data: {
+            userId: existing.studentId,
+            type: 'CLUB_GROUNDING_UPDATED',
+            eventKey: 'CLUB_GROUNDING_UPDATED',
+            dedupeKey: `club-member-update:${id}:${Date.now()}`,
+            title: 'Đã cập nhật thông tin CLB',
+            content: `Thông tin CLB của bạn đã được cập nhật thành ${updated.organizationName} (${updated.roleTitle}).`,
+            targetPath: `/student/scores?termId=${encodeURIComponent(existing.termId)}`,
+            metadata: { clubGroundingId: id, termId: existing.termId },
+          },
+        });
       }
       await tx.auditLog.create({
         data: {
@@ -960,8 +1019,22 @@ export class GroundingImportService {
         data: { status: GroundingStatus.REVOKED },
       });
 
-      if (term.evidenceBasisWorkflowEnabled) {
-        await this.assessmentsService.syncStudentGrounding(tx, existing.studentId, existing.termId);
+      await this.assessmentsService.syncStudentGrounding(tx, existing.studentId, existing.termId, undefined, {
+        allowWithoutF15ForClub: true,
+      });
+      if (tx.notification?.create) {
+        await tx.notification.create({
+          data: {
+            userId: existing.studentId,
+            type: 'CLUB_GROUNDING_REVOKED',
+            eventKey: 'CLUB_GROUNDING_REVOKED',
+            dedupeKey: `club-member-remove:${id}`,
+            title: 'Đã gỡ ghi nhận thành viên CLB',
+            content: `Ghi nhận tham gia ${existing.organizationName} (${existing.roleTitle}) đã được gỡ bỏ và điểm gợi ý đã cập nhật lại.`,
+            targetPath: `/student/scores?termId=${encodeURIComponent(existing.termId)}`,
+            metadata: { clubGroundingId: id, termId: existing.termId },
+          },
+        });
       }
       await tx.auditLog.create({
         data: {
@@ -1087,8 +1160,12 @@ export class GroundingImportService {
             include: { student: { select: { studentCode: true, fullName: true } } },
           });
           for (const h of handoffs) {
-            if (h.status === 'SENT') {
-              blockers.push(`Sinh viên ${h.student.studentCode} (${h.student.fullName}) đã được gửi lên CTSV/Admin (SENT)`);
+            if (h.status === 'SENT' || h.status === 'EXCLUDED') {
+              blockers.push(
+                h.status === 'SENT'
+                  ? `Sinh viên ${h.student.studentCode} (${h.student.fullName}) đã được gửi lên CTSV/Admin (SENT)`
+                  : `Sinh viên ${h.student.studentCode} (${h.student.fullName}) đã bị loại trừ hoặc ghi nhận không nộp (EXCLUDED)`,
+              );
             }
           }
 
@@ -1150,6 +1227,21 @@ export class GroundingImportService {
           // Tự động đồng bộ lại để xóa/tính lại điểm gợi ý từ lô bị thu hồi
           for (const studentId of studentIds) {
             await this.assessmentsService.syncStudentGrounding(tx, studentId, batch.termId);
+          }
+          if (tx.notification?.createMany && studentIds.length) {
+            await tx.notification.createMany({
+              data: studentIds.map((userId) => ({
+                userId,
+                type: 'GROUNDING_REVOKED',
+                eventKey: 'GROUNDING_REVOKED',
+                dedupeKey: `grounding-revoke:${batch.id}:${userId}`,
+                title: 'Đã thu hồi dữ liệu học vụ',
+                content: `Lô dữ liệu học vụ "${batch.source}" đã bị thu hồi (${reason.trim()}); điểm gợi ý liên quan đã được cập nhật lại.`,
+                targetPath: `/student/scores?termId=${encodeURIComponent(batch.termId)}`,
+                metadata: { batchId: batch.id, termId: batch.termId },
+              })),
+              skipDuplicates: true,
+            });
           }
         } else if (batch.type === ImportBatchType.ACTIVITY) {
           const participants = await tx.activityParticipant.findMany({
@@ -1299,10 +1391,25 @@ export class GroundingImportService {
               revokeReason: reason.trim(),
             },
           });
-          if (term.evidenceBasisWorkflowEnabled) {
-            for (const studentId of studentIds) {
-              await this.assessmentsService.syncStudentGrounding(tx, studentId, batch.termId);
-            }
+          for (const studentId of studentIds) {
+            await this.assessmentsService.syncStudentGrounding(tx, studentId, batch.termId, undefined, {
+              allowWithoutF15ForClub: true,
+            });
+          }
+          if (tx.notification?.createMany && studentIds.length) {
+            await tx.notification.createMany({
+              data: studentIds.map((userId) => ({
+                userId,
+                type: 'CLUB_GROUNDING_REVOKED',
+                eventKey: 'CLUB_GROUNDING_REVOKED',
+                dedupeKey: `club-revoke:${batch.id}:${userId}`,
+                title: 'Đã thu hồi danh sách CLB / Ban cán sự',
+                content: `Lô danh sách "${batch.source}" đã bị thu hồi (${reason.trim()}); điểm gợi ý liên quan đã được cập nhật lại.`,
+                targetPath: `/student/scores?termId=${encodeURIComponent(batch.termId)}`,
+                metadata: { batchId: batch.id, termId: batch.termId },
+              })),
+              skipDuplicates: true,
+            });
           }
         }
 

@@ -624,6 +624,25 @@ export const ReviewDetail: React.FC = () => {
               </div>
             </div>
 
+            {(() => {
+              const mismatchFlag = (evidence.anomalyFlags || []).find(
+                (f: any) => typeof f?.description === 'string' && f.description.includes('[AI_CRITERION_MISMATCH]'),
+              );
+              const runMismatch = (evidence.aiProcessingJobs?.[0]?.pipelineRuns?.[0]?.output as any)?.criterionMismatch;
+              if (!mismatchFlag && !runMismatch) return null;
+              return (
+                <div className="rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-950">
+                  <strong className="block font-bold text-amber-900">
+                    Cảnh báo AI lệch tiêu chí
+                  </strong>
+                  <p className="mt-0.5 leading-relaxed">
+                    {mismatchFlag?.description?.replace('[AI_CRITERION_MISMATCH] ', '') ||
+                      `AI dự đoán minh chứng phù hợp hơn với TC${runMismatch?.predictedCode}${runMismatch?.predictedLabelName ? ` (${runMismatch.predictedLabelName})` : ''} (${Math.round((runMismatch?.confidence || 0) * 100)}%) thay vì TC${runMismatch?.selectedCode} sinh viên chọn.`}
+                  </p>
+                </div>
+              );
+            })()}
+
             <p className="text-[11px] text-slate-600 italic">
               Căn cứ AI: {ai?.reasoning || 'Chưa có kết quả phân tích AI cho hồ sơ này.'}
             </p>
