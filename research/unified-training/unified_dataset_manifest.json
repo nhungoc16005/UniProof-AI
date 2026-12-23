@@ -1,0 +1,99 @@
+{
+  "cv_dataset": {
+    "total_images": 395,
+    "total_train": 316,
+    "total_test": 79,
+    "new_unique_from_minh_chung_loc": 62,
+    "per_class": {
+      "GIAY_HIEN_MAU": {
+        "train": 21,
+        "test": 5,
+        "new_from_mcl": 1
+      },
+      "GIAY_KHEN_GCN": {
+        "train": 165,
+        "test": 42,
+        "new_from_mcl": 59
+      },
+      "KHONG_PHAI_MINH_CHUNG": {
+        "train": 64,
+        "test": 16,
+        "new_from_mcl": 2
+      },
+      "SU_KIEN_CLB_NGAY_HOI": {
+        "train": 16,
+        "test": 4,
+        "new_from_mcl": 0
+      },
+      "SU_KIEN_HOI_TRUONG": {
+        "train": 25,
+        "test": 6,
+        "new_from_mcl": 0
+      },
+      "SU_KIEN_TINH_NGUYEN": {
+        "train": 17,
+        "test": 4,
+        "new_from_mcl": 0
+      },
+      "SU_KIEN_VAN_NGHE_THE_THAO": {
+        "train": 8,
+        "test": 2,
+        "new_from_mcl": 0
+      }
+    }
+  },
+  "ocr_dataset": {
+    "source_documents": 233,
+    "documents_with_text": 40,
+    "total_cropped_images": 4829,
+    "total_labeled_lines": 680,
+    "train_lines": 540,
+    "val_lines": 140,
+    "vietocr_refined_lines": 73,
+    "train_docs": 198,
+    "val_docs": 35,
+    "skipped_low_conf": 213,
+    "skipped_out_of_vocab": 11,
+    "vietocr_vocab_size": 229
+  },
+  "activity_dataset": {
+    "total_labeled": 288,
+    "train_count": 184,
+    "val_count": 52,
+    "test_count": 52,
+    "added_to_train": 29,
+    "criterion_distribution_train": {
+      "MUC_12": 47,
+      "MUC_5": 16,
+      "MUC_8": 16,
+      "MUC_9": 15,
+      "MUC_13": 15,
+      "MUC_10": 14,
+      "MUC_4": 14,
+      "KHONG_HOP_LE": 13,
+      "MUC_14": 12,
+      "MUC_15": 11,
+      "MUC_16": 11
+    },
+    "criterion_distribution_all": {
+      "MUC_12": 67,
+      "MUC_5": 25,
+      "MUC_8": 24,
+      "MUC_13": 24,
+      "MUC_4": 24,
+      "MUC_9": 23,
+      "MUC_10": 23,
+      "KHONG_HOP_LE": 22,
+      "MUC_14": 20,
+      "MUC_15": 18,
+      "MUC_16": 18
+    },
+    "label_sources": {
+      "DUT_REGULATION_CORPUS": 136,
+      "CURATED_FROM_UNLABELED": 72,
+      "HUMAN_EXCEL": 51,
+      "UNIFIED_REAL_OCR": 23,
+      "BILINGUAL_CURATED": 6
+    }
+  }
+}

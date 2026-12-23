@@ -1,4 +1,6 @@
 {
+  "architecture": "mobilenet_v3_small",
+  "inputSize": 224,
   "classes": [
     "GIAY_HIEN_MAU",
     "GIAY_KHEN_GCN",
@@ -8,72 +10,11 @@
     "SU_KIEN_TINH_NGUYEN",
     "SU_KIEN_VAN_NGHE_THE_THAO"
   ],
-  "test_samples": 42,
-  "accuracy": 1.0,
-  "macro_f1": 1.0,
-  "confusion_matrix": [
-    [
-      6,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0
-    ],
-    [
-      0,
-      6,
-      0,
-      0,
-      0,
-      0,
-      0
-    ],
-    [
-      0,
-      0,
-      6,
-      0,
-      0,
-      0,
-      0
-    ],
-    [
-      0,
-      0,
-      0,
-      6,
-      0,
-      0,
-      0
-    ],
-    [
-      0,
-      0,
-      0,
-      0,
-      6,
-      0,
-      0
-    ],
-    [
-      0,
-      0,
-      0,
-      0,
-      0,
-      6,
-      0
-    ],
-    [
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      6
-    ]
-  ]
+  "trainedAt": "2026-12-15T13:07:37.557688+00:00",
+  "epochs": 20,
+  "bestEpoch": 20,
+  "trainSamples": 316,
+  "testSamples": 79,
+  "testAccuracy": 0.9494,
+  "macroF1": 0.8325
 }
