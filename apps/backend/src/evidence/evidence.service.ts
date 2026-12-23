@@ -1,5 +1,6 @@
 import { isCorrectionOnly } from '../evaluation-workflow/workflow-lock.helper';
 import { appealBlocker, supplementLimit } from '../evaluation-workflow/evaluation-policy';
+import { computeAiSuggestedScoreFromConfig } from '../criteria/rubric-scoring';
 import { Injectable, NotFoundException, BadRequestException, ForbiddenException, ServiceUnavailableException } from '@nestjs/common';
 import { PrismaService } from '../common/prisma/prisma.service';
 import { getAiMode } from './ai-mode';
@@ -858,6 +859,26 @@ export class EvidenceService {
           const rubricVersionId = currentEvidence.criterionAssessment?.criterion?.rubricVersionId || null;
           const now = new Date();
 
+          const termStart = evidence.term?.startDate ? new Date(evidence.term.startDate) : null;
+          const termEnd = evidence.term?.endDate ? new Date(evidence.term.endDate) : null;
+          const rawDocDateStr = ocr?.issuedDateExtracted || null;
+          const docDate = rawDocDateStr
+            ? new Date(rawDocDateStr)
+            : currentEvidence.participationDate
+            ? new Date(currentEvidence.participationDate)
+            : null;
+          const hasValidDocDate = Boolean(docDate && !Number.isNaN(docDate.getTime()));
+          const termMismatch = Boolean(
+            hasValidDocDate &&
+              termStart &&
+              termEnd &&
+              (docDate!.getTime() < termStart.getTime() || docDate!.getTime() > termEnd.getTime()),
+          );
+          const termMismatchReason = termMismatch && docDate && termStart && termEnd
+            ? `Ngày trên minh chứng (${docDate.toLocaleDateString('vi-VN')}) nằm ngoài khoảng thời gian của ${evidence.term?.name || 'học kỳ đang xét'} (${termStart.toLocaleDateString('vi-VN')} – ${termEnd.toLocaleDateString('vi-VN')}).`
+            : null;
+          const effectiveTier = termMismatch ? 'RED' : (insp.tier || null);
+
           if (ocr) {
             const rawConf = typeof ocr.recognitionConfidence === 'number' ? ocr.recognitionConfidence : null;
             const normConf = rawConf != null ? (rawConf > 1 ? rawConf / 100 : rawConf) : null;
@@ -876,39 +897,106 @@ export class EvidenceService {
                 extractedFieldsJson: {
                   topCandidates: Array.isArray(pred?.topCandidates) ? pred.topCandidates : [],
                   qualityCheck: insp.qualityCheck || null,
+                  forensicCheck: insp.forensicCheck || null,
                   documentMarks: insp.documentMarks || null,
+                  sceneVision: insp.sceneVision || null,
+                  webVerification: insp.webVerification || null,
                   nameMatchRatio: ocr.nameMatchRatio ?? null,
                   processingTimeMs: ocr.processingTimeMs ?? null,
-                  aiConfidenceScore: insp.aiConfidenceScore ?? null,
-                  tier: insp.tier || null,
+                  aiConfidenceScore: termMismatch ? 0 : (insp.aiConfidenceScore ?? null),
+                  tier: effectiveTier,
+                  termMismatch,
+                  termMismatchReason,
                 },
               },
             });
           }
 
+          const web = insp.webVerification || null;
+          const rawUrl = web?.articleUrl || web?.matchedArticleUrl || '';
+          const matchedUrl = typeof rawUrl === 'string' && rawUrl.trim() ? rawUrl.trim() : null;
+          const matchedTitle = (web?.articleTitle || web?.matchedArticleTitle || '').trim();
+          const officialWebVerified = Boolean(!termMismatch && matchedUrl && Number(web?.confidenceBoost || 0) >= 20);
+          const webChecked = Boolean(web && (web.searched || matchedUrl || web.queryUsed || web.errorDetails));
+          const sourceDesc = termMismatchReason
+            ? `${termMismatchReason} Không hợp lệ cho học kỳ đang xét.`
+            : matchedUrl
+            ? `Đã đối chiếu nguồn web (${officialWebVerified ? 'official' : 'public'}): ${matchedTitle || 'Nguồn công khai'} — ${matchedUrl}`
+            : webChecked
+            ? 'Đã đối chiếu nguồn web (chưa tìm thấy bài viết công khai khớp) — hồ sơ nháp chờ Cán bộ Khoa xác minh.'
+            : 'Phân tích AI & OCR khi tải lên (chưa đối chiếu nguồn — chờ đối chiếu nguồn).';
+
           await tx.verificationResult.deleteMany({ where: { evidenceId: id } });
           await tx.verificationResult.create({
             data: {
               evidenceId: id,
-              verificationLevel: 1,
-              status: insp.tier === 'RED' ? 'SUSPICIOUS' : 'PLAUSIBLE',
-              activityExistsVerified: Boolean(ocr?.activityNameExtracted || currentEvidence.declaredActivityName),
-              studentParticipationVerified: Boolean(ocr?.codeMatched || Number(ocr?.nameMatchRatio || 0) >= 75),
-              sourceDescription: 'Phân tích AI & OCR khi tải lên (hồ sơ nháp — chờ nộp phiếu để Cán bộ Khoa xác minh chính thức).',
+              verificationLevel: officialWebVerified ? 2 : matchedUrl ? 4 : 1,
+              status: effectiveTier === 'RED' ? 'SUSPICIOUS' : officialWebVerified ? 'VERIFIED' : 'PLAUSIBLE',
+              activityExistsVerified: officialWebVerified,
+              studentParticipationVerified: Boolean(!termMismatch && (ocr?.codeMatched || Number(ocr?.nameMatchRatio || 0) >= 75)),
+              sourceDescription: sourceDesc,
             },
           });
 
           await tx.aiSuggestion.deleteMany({ where: { evidenceId: id } });
           const predConf = typeof pred?.confidence === 'number' ? (pred.confidence > 1 ? pred.confidence / 100 : pred.confidence) : null;
+          const criterionObj = currentEvidence.criterionAssessment?.criterion || null;
+          const maxScore = criterionObj?.maxScore ?? null;
+          const rawSuggested = insp.criterionAssessment?.suggestedScore ?? insp.suggestedScore ?? null;
+          let safeSuggestedScore: number | null = null;
+          let ruleNote = '';
+          if (effectiveTier === 'RED') {
+            safeSuggestedScore = 0;
+            if (termMismatchReason) ruleNote = `${termMismatchReason} Đề xuất 0 điểm.`;
+          } else if (typeof rawSuggested === 'number' && Number.isFinite(rawSuggested) && rawSuggested >= 0) {
+            safeSuggestedScore = maxScore != null ? Math.min(maxScore, rawSuggested) : rawSuggested;
+          } else if (criterionObj && maxScore != null) {
+            const siblingEvidences = currentEvidence.criterionAssessmentId
+              ? await tx.evidence.findMany({
+                  where: {
+                    criterionAssessmentId: currentEvidence.criterionAssessmentId,
+                    status: { notIn: [EvidenceStatus.REJECTED, EvidenceStatus.WITHDRAWN, EvidenceStatus.INVALID] },
+                  },
+                  include: { ocrResults: { orderBy: { createdAt: 'desc' }, take: 1 } },
+                })
+              : [];
+            const candidates = siblingEvidences.length
+              ? siblingEvidences.map((ev) => {
+                  const evOcr = ev.ocrResults?.[0];
+                  const evExtra = (evOcr?.extractedFieldsJson || {}) as Record<string, any>;
+                  return {
+                    activityName: ev.declaredActivityName || evOcr?.activityNameExtracted || '',
+                    declaredRole: ev.declaredRole,
+                    ocrText: evOcr?.extractedText || '',
+                    tier: ev.id === id ? (insp.tier || null) : (evExtra.tier || null),
+                  };
+                })
+              : [
+                  {
+                    activityName: currentEvidence.declaredActivityName || ocr?.activityNameExtracted || '',
+                    declaredRole: currentEvidence.declaredRole,
+                    ocrText: ocr?.rawText || '',
+                    tier: insp.tier || null,
+                  },
+                ];
+            const computed = computeAiSuggestedScoreFromConfig({
+              maxScore,
+              scoringConfig: criterionObj.scoringConfig,
+              evidences: candidates,
+            });
+            safeSuggestedScore = computed.suggestedScore;
+            ruleNote = computed.ruleNote;
+          }
+          const baseReason = pred?.predictedLabelName
+            ? `PhoBERT dự đoán: ${pred.predictedLabelName}${predConf != null ? ` (${Math.round(predConf * 100)}%)` : ''}. ${insp.recommendation || ''}`.trim()
+            : String(insp.recommendation || 'Đã phân tích AI & OCR khi tải lên.');
           await tx.aiSuggestion.create({
             data: {
               evidenceId: id,
               criterionId,
-              suggestedScore: null,
+              suggestedScore: safeSuggestedScore,
               confidenceScore: predConf,
-              reasoning: pred?.predictedLabelName
-                ? `PhoBERT dự đoán: ${pred.predictedLabelName}${predConf != null ? ` (${Math.round(predConf * 100)}%)` : ''}. ${insp.recommendation || ''}`.trim()
-                : String(insp.recommendation || 'Đã phân tích AI & OCR khi tải lên.'),
+              reasoning: ruleNote ? `${baseReason} ${ruleNote}` : baseReason,
             },
           });
 

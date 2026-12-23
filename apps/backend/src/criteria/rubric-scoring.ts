@@ -328,3 +328,154 @@ export function evaluateRubricCriterion(maxScore: number, configValue: unknown, 
     reason: boundedScore === score ? reason : `${reason} Điểm được giới hạn trong khoảng 0–${maxScore}.`,
   };
 }
+
+export type DraftEvidenceCandidate = {
+  activityName?: string | null;
+  declaredRole?: string | null;
+  ocrText?: string | null;
+  tier?: string | null;
+};
+
+export type DraftAiScoreInput = {
+  maxScore: number;
+  scoringConfig: unknown;
+  evidences: DraftEvidenceCandidate[];
+};
+
+const normalizeActivityKey = (raw: string): string =>
+  raw
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/gi, 'd')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+const isSameActivityName = (a: string, b: string): boolean => {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  if ((a.length >= 12 && b.includes(a)) || (b.length >= 12 && a.includes(b))) return true;
+  const tokA = new Set(a.split(' ').filter((t) => t.length >= 2));
+  const tokB = new Set(b.split(' ').filter((t) => t.length >= 2));
+  if (!tokA.size || !tokB.size) return false;
+  let inter = 0;
+  for (const t of tokA) if (tokB.has(t)) inter++;
+  const overlap = inter / Math.min(tokA.size, tokB.size);
+  return overlap >= 0.7;
+};
+
+export function deduplicateDistinctEvidences(evidences: DraftEvidenceCandidate[]): {
+  distinct: DraftEvidenceCandidate[];
+  duplicateCount: number;
+} {
+  const valid = evidences.filter((e) => e.tier !== 'RED');
+  const distinct: DraftEvidenceCandidate[] = [];
+  const keys: string[] = [];
+  let duplicateCount = 0;
+  for (const item of valid) {
+    const key = normalizeActivityKey(item.activityName || '');
+    if (key && keys.some((existing) => isSameActivityName(existing, key))) {
+      duplicateCount++;
+      continue;
+    }
+    distinct.push(item);
+    if (key) keys.push(key);
+  }
+  return { distinct, duplicateCount };
+}
+
+/**
+ * Tính đúng 1 điểm đề xuất tổng hợp cho tiêu chí dựa trên `Criterion.scoringConfig`
+ * sau khi loại minh chứng RED và gộp các minh chứng trùng cùng 1 hoạt động.
+ * (AI_MODE=ASSIST: chỉ đề xuất tham khảo, không chốt officialScore).
+ */
+export function computeAiSuggestedScoreFromConfig(input: DraftAiScoreInput): {
+  suggestedScore: number | null;
+  distinctCount: number;
+  duplicateCount: number;
+  ruleNote: string;
+} {
+  const config = asRecord(input.scoringConfig);
+  if (!config || typeof config.kind !== 'string') {
+    return { suggestedScore: null, distinctCount: 0, duplicateCount: 0, ruleNote: '' };
+  }
+  const { distinct, duplicateCount } = deduplicateDistinctEvidences(input.evidences);
+  const count = distinct.length;
+  if (count === 0) {
+    return {
+      suggestedScore: 0,
+      distinctCount: 0,
+      duplicateCount,
+      ruleNote: 'Chưa có minh chứng hợp lệ: đề xuất 0 điểm.',
+    };
+  }
+
+  const dupSuffix = duplicateCount > 0 ? ` (đã gộp ${duplicateCount} bản trùng cùng hoạt động)` : '';
+  const combinedText = distinct.map((e) => `${e.activityName || ''} ${e.ocrText || ''}`).join(' ').toLowerCase();
+  let score: number | null = null;
+  let ruleNote = '';
+
+  switch (config.kind) {
+    case 'activity_threshold': {
+      const tiers = Array.isArray(config.tiers) ? (config.tiers as Array<{ min: number; score: number }>) : [];
+      const mult = typeof config.cheerleaderMultiplier === 'number' ? config.cheerleaderMultiplier : null;
+      const mainCount = distinct.filter((e) => String(e.declaredRole || 'PARTICIPANT').toUpperCase() !== 'CHEERLEADER').length;
+      const allCheerleader = Boolean(mult && mainCount === 0);
+      const matched = [...tiers].sort((a, b) => b.min - a.min).find((t) => count >= t.min);
+      if (matched) {
+        score = allCheerleader && mult ? Math.round(matched.score * mult * 10) / 10 : matched.score;
+        ruleNote = allCheerleader
+          ? `Quy tắc rubric: ${count} hoạt động vai trò cổ vũ (×${mult})${dupSuffix} → đề xuất ${score}/${input.maxScore}đ.`
+          : `Quy tắc rubric: ${count} hoạt động hợp lệ${dupSuffix} → đề xuất ${score}/${input.maxScore}đ.`;
+      }
+      break;
+    }
+    case 'community_activity_tier': {
+      const tiers = Array.isArray(config.tiers) ? (config.tiers as Array<{ minCount: number; score: number }>) : [];
+      const matched = [...tiers].sort((a, b) => b.minCount - a.minCount).find((t) => count >= t.minCount);
+      if (matched) {
+        score = matched.score;
+        ruleNote = `Quy tắc rubric cộng đồng: ${count} hoạt động hợp lệ (${count * 5}đ quy đổi)${dupSuffix} → đề xuất ${score}/${input.maxScore}đ.`;
+      }
+      break;
+    }
+    case 'award_tier': {
+      const scores = asRecord(config.scores);
+      if (scores) {
+        const hasAward =
+          /giải\s*(nhất|nhì|ba|khuyến\s*khích|tư|đặc\s*biệt)|huy\s*chương|đạt\s*giải|á\s*quân|quán\s*quân|top\s*[1-3]|first\s*prize|second\s*prize|third\s*prize|consolation/i.test(
+            combinedText,
+          );
+        const key = hasAward && typeof scores.CONSOLATION_OR_HIGHER === 'number'
+          ? 'CONSOLATION_OR_HIGHER'
+          : typeof scores.PARTICIPATED === 'number'
+          ? 'PARTICIPATED'
+          : null;
+        if (key) {
+          score = Number(scores[key]);
+          ruleNote = hasAward
+            ? `Quy tắc rubric thành tích: có dấu hiệu đạt giải${dupSuffix} → đề xuất ${score}/${input.maxScore}đ.`
+            : `Quy tắc rubric thành tích: mức tham gia${dupSuffix} → đề xuất ${score}/${input.maxScore}đ.`;
+        }
+      }
+      break;
+    }
+    case 'verified_boolean':
+    case 'leadership_duty': {
+      if (isNonNegativeNumber(config.passScore)) {
+        score = Number(config.passScore);
+        ruleNote = `Quy tắc rubric: có ${count} minh chứng hợp lệ${dupSuffix} → đề xuất ${score}/${input.maxScore}đ.`;
+      }
+      break;
+    }
+    default:
+      break;
+  }
+
+  if (score == null || !Number.isFinite(score)) {
+    return { suggestedScore: null, distinctCount: count, duplicateCount, ruleNote: '' };
+  }
+  const bounded = Math.min(input.maxScore, Math.max(0, score));
+  return { suggestedScore: bounded, distinctCount: count, duplicateCount, ruleNote };
+}
