@@ -89,4 +89,60 @@ export async function runAudit(ctx) {
     : ['TERM_ACTIVATED', 'PROFILE_DATA_ISSUE_REPORTED', 'ATTENDANCE_CONFIRMED', 'ATTENDANCE_REVOKED'];
   const missing = expected.filter((prefix) => ![...seenTypes].some((t) => String(t).includes(prefix)));
   check('Kiểm toán · Thông báo', `Phủ đủ các loại Notification (${expected.join(', ')})`, missing.length === 0, missing.length ? `thiếu: ${missing.join(', ')}` : '');
+
+  // 7. Kiểm chứng quick-approve (preview + chặn correctionOnly/CLOSED)
+  const qaQueuePreview = await staffs[0].api.get('/reviews/quick-approve/preview', { query: { termId: term.id } });
+  const qaStuPreview = await staffs[0].api.get(`/assessments/students/${students[0].id}/${term.id}/quick-approve/preview`);
+  let qaBlockedOk = true;
+  if (until === 'full') {
+    const qaClosedPost = await staffs[0].api.post('/reviews/quick-approve', { termId: term.id });
+    const reopened = await admin.post(`/terms/${term.id}/reopen`, { reason: 'SIM kiểm toán quick-approve khi correctionOnly' });
+    const qaCorrPost = await staffs[0].api.post('/reviews/quick-approve', { termId: term.id });
+    await admin.post(`/evaluation-workflow/${term.id}/close`, {});
+    qaBlockedOk = !qaClosedPost.ok && reopened.ok && !qaCorrPost.ok;
+  }
+  check(
+    'Kiểm toán · Quick-Approve',
+    'Endpoint preview quick-approve không 5xx và POST bị chặn khi CLOSED / correctionOnly',
+    qaQueuePreview.status < 500 && qaStuPreview.status < 500 && qaBlockedOk,
+    `queuePreview=${qaQueuePreview.status}, stuPreview=${qaStuPreview.status}, blockedOk=${qaBlockedOk}`,
+  );
+
+  // 8. Kiểm chứng GET /grounding-import/batches/:id trả mảng chi tiết khác rỗng
+  const batchesRes = await admin.get('/grounding-import/batches', { query: { termId: term.id, pageSize: 50 } });
+  const batches = batchesRes.data?.items || batchesRes.data || [];
+  const checkedTypes = [];
+  let batchDetailOk = Array.isArray(batches) && batches.length > 0;
+  for (const type of ['ACADEMIC', 'CLUB_LEADERSHIP', 'ACTIVITY']) {
+    const b = batches.find((x) => x.type === type);
+    if (!b) continue;
+    checkedTypes.push(type);
+    const det = await admin.get(`/grounding-import/batches/${b.id}`);
+    const list = type === 'ACADEMIC'
+      ? det.data?.academicGroundings
+      : type === 'CLUB_LEADERSHIP'
+        ? det.data?.clubLeadershipGroundings
+        : det.data?.activityParticipants;
+    if (!det.ok || !Array.isArray(list) || list.length === 0) {
+      batchDetailOk = false;
+    }
+  }
+  check(
+    'Kiểm toán · Batch Details',
+    'GET /grounding-import/batches/:id trả mảng chi tiết khác rỗng',
+    batchDetailOk && checkedTypes.length > 0,
+    `types=${checkedTypes.join(',')}`,
+  );
+
+  // 9. Kiểm chứng Appeal(ACCEPTED) tự mở lại minh chứng REJECTED
+  if (until === 'full' && ctx.rejectedEvidenceItem?.evidence?.id) {
+    const evAfter = await admin.get(`/evidence/${ctx.rejectedEvidenceItem.evidence.id}`);
+    const reopenedStatus = evAfter.data?.status;
+    check(
+      'Kiểm toán · Appeal mở lại REJECTED',
+      'Minh chứng REJECTED sau khi Appeal ACCEPTED không còn kẹt ở trạng thái REJECTED',
+      evAfter.ok && reopenedStatus !== 'REJECTED',
+      `status=${reopenedStatus}`,
+    );
+  }
 }

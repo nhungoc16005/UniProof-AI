@@ -5,6 +5,7 @@ import { WorkflowService } from '../evaluation-workflow/workflow.service';
 import { ReviewDecisionDto, VerificationSourceDto } from './dto/review.dto';
 import { EvidenceStatus, ReviewDecision, Role, TermStatus } from '@prisma/client';
 import { recomputeAndSaveActivityCriterion, isActivitySupportedCriterion } from '../activities/activity-aggregator';
+import { syncEvidenceBackedCriterion } from '../criteria/evidence-criterion-sync';
 import { getAiMode } from '../evidence/ai-mode';
 import { isCorrectionOnly } from '../evaluation-workflow/workflow-lock.helper';
 import {
@@ -329,7 +330,14 @@ export class ReviewsService {
             { studentId: evidence.studentId, termId: evidence.termId, criterionId: linkedAssessment.criterionId },
             'Dữ liệu được cập nhật tự động sau khi minh chứng có quyết định xét duyệt.'
           );
-        } else {
+        } else if (
+          !(await syncEvidenceBackedCriterion(tx, {
+            studentId: evidence.studentId,
+            termId: evidence.termId,
+            criterionAssessmentId: evidence.criterionAssessmentId,
+            note: 'Dữ liệu được cập nhật tự động sau khi minh chứng có quyết định xét duyệt.',
+          }))
+        ) {
           await tx.criterionAssessment.update({
             where: { id: evidence.criterionAssessmentId },
             data: { status: 'NEEDS_VERIFICATION', suggestedScore: null, suggestionReason: null, officialScore: null, officialReason: null, finalizedAt: null, finalReviewerId: null },
@@ -554,7 +562,14 @@ export class ReviewsService {
                 { studentId: ev.studentId, termId: ev.termId, criterionId: linked.criterionId },
                 QUICK_APPROVE_REASON,
               );
-            } else {
+            } else if (
+              !(await syncEvidenceBackedCriterion(tx, {
+                studentId: ev.studentId,
+                termId: ev.termId,
+                criterionAssessmentId: ev.criterionAssessmentId,
+                note: QUICK_APPROVE_REASON,
+              }))
+            ) {
               await tx.criterionAssessment.update({
                 where: { id: ev.criterionAssessmentId },
                 data: { status: 'NEEDS_VERIFICATION', suggestedScore: null, suggestionReason: null, officialScore: null, officialReason: null, finalizedAt: null, finalReviewerId: null },

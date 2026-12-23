@@ -66,7 +66,7 @@ export async function startServer({ detached = false, log = console.log } = {}) 
   fs.mkdirSync(LOG_DIR, { recursive: true });
   const logFile = path.join(LOG_DIR, 'server.log');
   const out = fs.openSync(logFile, 'a');
-  const child = spawn(process.execPath, ['--require', path.join(SIM_DIR, 'lib', 'di-compat.cjs'), BACKEND_MAIN], {
+  const child = spawn(process.execPath, [BACKEND_MAIN], {
     cwd: UPLOAD_DIR, // upload local nằm trong tools/simulator/.uploads/uploads/evidence
     env,
     detached,

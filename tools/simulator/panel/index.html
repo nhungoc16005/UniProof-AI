@@ -442,7 +442,7 @@
         <div class="win-btns">
           <button class="icon-btn" id="layoutBtn" title="Chuyển giữa Cửa sổ nổi và Chia đôi 2 cột">◫ Chia đôi</button>
           <button class="icon-btn" id="reloadFrameBtn" title="Tải lại giao diện EduPoint">↻ App</button>
-          <a class="icon-btn" id="openFeBtn" href="http://127.0.0.1:5174/" target="_blank" rel="noopener"
+          <a class="icon-btn" id="openFeBtn" href="http://localhost:5174/" target="_blank" rel="noopener"
             title="Mở FE ở tab mới">↗</a>
           <button class="icon-btn" id="minBtn" title="Thu gọn / Mở rộng">─</button>
         </div>
@@ -493,6 +493,11 @@
             <div class="card-desc">Tạo minh chứng nháp kèm điểm SV tự chấm (giữ nguyên điểm Học vụ), sau đó bạn tự bấm
               Nộp trên web hoặc bấm nút Nộp + Chờ AI bên dưới.</div>
             <div class="row">
+              <select id="evidenceMode">
+                <option value="ALL">Chế độ 1: Có minh chứng hết (TC4,5,8,9,10,12,13,14,15,16)</option>
+                <option value="PARTIAL" selected>Chế độ 2: Cái có cái không (chỉ vài tiêu chí)</option>
+                <option value="NONE">Chế độ 3: Không có minh chứng (xóa nháp, không tạo)</option>
+              </select>
               <select id="aiScenario">
                 <option value="MIX">MIX (Đạt + Nghi ngờ + Lỗi: GREEN + YELLOW + RED)</option>
                 <option value="GREEN">GREEN (Hợp lệ rõ nét)</option>
@@ -503,8 +508,7 @@
                 <option value="TIMEOUT">TIMEOUT (Quá thời gian)</option>
                 <option value="ERROR">ERROR (Lỗi HTTP 500)</option>
               </select>
-              <button class="btn" onclick="runAction('student/draft', { aiScenario: val('aiScenario') })">Tạo minh chứng
-                nháp</button>
+              <button class="btn" onclick="runAction('student/draft', { aiScenario: val('aiScenario'), evidenceMode: val('evidenceMode') })">Áp dụng chế độ minh chứng</button>
               <button class="btn green" onclick="runAction('student/submit-ai')">Nộp phiếu + Chờ AI chấm</button>
             </div>
           </div>
@@ -537,6 +541,8 @@
 
           <div class="card">
             <div class="card-title">5. Đẩy nhanh tới ĐÃ CÔNG BỐ (để tự test Phúc khảo)</div>
+            <div class="card-desc">Công bố điểm SV mẫu → xong mở <a href="javascript:void(0)"
+                onclick="navigateApp('/student/appeals')">/student/appeals</a> để tự gửi đơn phúc khảo.</div>
             <label style="display:inline-flex;align-items:center;gap:5px;font-size:11px">
               <input type="checkbox" id="withRejected" checked /> Kèm 1 minh chứng REJECTED để test phúc khảo minh chứng
             </label>
@@ -544,6 +550,17 @@
               <button class="btn"
                 onclick="runAction('student/fast-publish', { withRejected: checked('withRejected') })">Đẩy nhanh tới ĐÃ
                 CÔNG BỐ</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">6. Khoa trừ điểm TC6 &amp; TC11 kèm lý do + Công bố</div>
+            <div class="card-desc">Khoa sửa điểm DEFAULT_PASS (TC6→2đ, TC11→0đ) kèm lý do rồi công bố → xong mở <a
+                href="javascript:void(0)" onclick="navigateApp('/student/scores')">/student/scores</a> để kiểm tra lý do
+              trừ điểm.</div>
+            <div class="row">
+              <button class="btn amber" onclick="runAction('student/deduct-default-pass')">Tạo ca bị trừ TC6/TC11 &amp;
+                Công bố</button>
             </div>
           </div>
         </div>
@@ -591,11 +608,45 @@
 
           <div class="card">
             <div class="card-title">4. Kiểm tra hạn chấm của Khoa (REVIEW)</div>
+            <div class="card-desc">Đặt hạn chấm Khoa về quá khứ hoặc gia hạn → xong mở <a href="javascript:void(0)"
+                onclick="navigateApp('/officer/evaluations')">/officer/evaluations</a> để kiểm tra khóa/mở nút.</div>
             <div class="row">
               <button class="btn amber" onclick="runAction('staff/review-deadline', { mode: 'expire' })">Hết hạn chấm
                 Khoa</button>
               <button class="btn green" onclick="runAction('staff/review-deadline', { mode: 'extend' })">Mở gia hạn chấm
                 Khoa</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">5. Bơm ca chuẩn test Duyệt nhanh phần sạch (Approve-by-Exception)</div>
+            <div class="card-desc">Tạo 3 SV hỗn hợp (GREEN sạch + DEFAULT_PASS + 0đ xen YELLOW/RED/TIMEOUT) → xong mở <a
+                href="javascript:void(0)" onclick="navigateApp('/officer/queue')">/officer/queue</a> để bấm Duyệt nhanh.
+            </div>
+            <div class="row">
+              <button class="btn green" onclick="runAction('staff/prepare-quick-approve')">Bơm ca test Duyệt nhanh phần
+                sạch</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">6. Tạo ca Phúc khảo REJECTED đúng đường UI thật</div>
+            <div class="card-desc">Tạo đơn phúc khảo chỉ truyền criterionAssessmentId trên tiêu chí có minh chứng
+              REJECTED → xong mở <a href="javascript:void(0)"
+                onclick="navigateApp('/officer/appeals')">/officer/appeals</a> bấm Chấp thuận.</div>
+            <div class="row">
+              <button class="btn" onclick="runAction('staff/prepare-rejected-appeal')">Tạo ca Phúc khảo REJECTED (UI
+                thật)</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">7. Tạo ca test Trả sinh viên có sẵn minh chứng REJECTED</div>
+            <div class="card-desc">Chuẩn bị SV có 1 minh chứng REJECTED + DEFAULT_PASS → xong mở phiếu chấm để bấm Trả
+              sinh viên &amp; kiểm tra SV nộp lại.</div>
+            <div class="row">
+              <button class="btn amber" onclick="runAction('staff/prepare-return-rejected')">Tạo ca test Trả SV (có
+                REJECTED)</button>
             </div>
           </div>
         </div>
@@ -617,11 +668,20 @@
 
           <div class="card">
             <div class="card-title">2. Tác vụ nhanh cho Admin</div>
+            <div class="card-desc">Mở nhanh các màn hình Admin: <a href="javascript:void(0)"
+                onclick="navigateApp('/admin/monitoring')">Giám sát AI</a> · <a href="javascript:void(0)"
+                onclick="navigateApp('/admin/users')">Tài khoản &amp; Báo sai</a> · <a href="javascript:void(0)"
+                onclick="navigateApp('/admin/appeals')">Phúc khảo</a> · <a href="javascript:void(0)"
+                onclick="navigateApp('/admin/results')">Công bố</a> · <a href="javascript:void(0)"
+                onclick="navigateApp('/admin/grounding-import')">Lịch sử Import</a>.</div>
             <div class="row">
               <button class="btn amber" onclick="runAction('admin/failed-ai')">Job AI lỗi (TIMEOUT &amp; 500)</button>
               <button class="btn" onclick="runAction('admin/profile-issue')">SV báo sai hồ sơ</button>
               <button class="btn" onclick="runAction('admin/prepare-appeals', { appealCount: 2 })">Phúc khảo chờ nhắc
                 Khoa</button>
+              <button class="btn danger" onclick="runAction('admin/lock-student')">Khóa 1 SV giữa kỳ</button>
+              <button class="btn" onclick="runAction('admin/pump-three-batches')">Bơm đủ 3 lô Import
+                (HV/TC4/TC14)</button>
               <button class="btn green" onclick="runAction('admin/ready-close')">Sẵn sàng Chốt CLOSED</button>
             </div>
           </div>
@@ -644,7 +704,7 @@
     const panel = document.getElementById('panel');
     const titlebar = document.getElementById('titlebar');
     const appFrame = document.getElementById('appFrame');
-    let webBaseUrl = 'http://127.0.0.1:5174';
+    let webBaseUrl = 'http://localhost:5174';
     let frameInitialized = false;
 
     // Kéo thả panel khi ở chế độ nổi
@@ -738,7 +798,7 @@
         const data = await res.json();
         showBanner(res.ok, data.message || data.error || 'Hoàn tất.', data.nextUrl, data.nextLabel);
         if (res.ok) {
-          try { appFrame.contentWindow.location.reload(); } catch {}
+          try { appFrame.contentWindow.location.reload(); } catch { }
         }
       } catch (err) {
         showBanner(false, err.message || 'Lỗi kết nối panel.');
@@ -775,7 +835,7 @@
     async function refresh() {
       try {
         const s = await (await fetch('/api/state')).json();
-        webBaseUrl = `http://127.0.0.1:${s.ports.web || 5174}`;
+        webBaseUrl = `http://localhost:${s.ports.web || 5174}`;
         if (!frameInitialized) {
           frameInitialized = true;
           appFrame.src = webBaseUrl + '/';

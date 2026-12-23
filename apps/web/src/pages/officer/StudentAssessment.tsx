@@ -322,6 +322,15 @@ export const CriterionCard: React.FC<CardProps> = ({ studentId, termId, criterio
           <ChevronDown className="h-4 w-4 text-slate-400 transition-transform group-open:rotate-180" />
         </summary>
         <div className="border-t border-slate-200 bg-white p-4 space-y-4">
+          {['15', '16'].includes(String(criterion.code || '')) &&
+            fields.some((k) => verifiedDraft[k] === 'true') &&
+            fields.some((k) => !verifiedDraft[k]) && (
+              <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                <span className="font-semibold">Cần xác minh bổ sung:</span>{' '}
+                {assessment?.suggestionReason ||
+                  'Đã duyệt minh chứng khen thưởng nhưng SV chưa có xác nhận vai trò cán bộ lớp/Đoàn thể ở TC14 — chỉ cần chọn nốt ô còn lại.'}
+              </div>
+            )}
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {fields.map((key) => (
               <label key={key} className="block text-xs font-semibold text-slate-700">

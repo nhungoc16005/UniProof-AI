@@ -8,6 +8,7 @@ import { WorkflowQueryDto } from '../evaluation-workflow/dto/workflow-query.dto'
 import { evaluateRubricCriterion } from '../criteria/rubric-scoring';
 import { DeadlineExtensionsService } from '../deadline-extensions/deadline-extensions.service';
 import { aggregateStudentActivitySources, isActivitySupportedCriterion, recomputeAndSaveActivityCriterion } from '../activities/activity-aggregator';
+import { isEvidenceBackedCriterionCode, syncEvidenceBackedCriterion } from '../criteria/evidence-criterion-sync';
 import { assertF15Open, assertTermActiveOrReviewing } from '../grounding-import/f15-policy';
 import { criterionReady, criterionComplete, roundScore, studentWindowOpen, sumCategory, unresolvedEvidenceStatuses } from '../evaluation-workflow/evaluation-policy';
 import {
@@ -994,6 +995,36 @@ export class AssessmentsService {
         } else {
           // Kỳ mới cho phép 0 file khi có mô tả: chuyển sang NEEDS_HUMAN_REVIEW, KHÔNG tạo AI job
           await tx.evidence.update({ where: { id: evidence.id }, data: { status: EvidenceStatus.NEEDS_HUMAN_REVIEW, submittedAt: new Date() } });
+        }
+      }
+
+      if (isNewWorkflow) {
+        const evidenceBackedCriteria = (version.categories || [])
+          .flatMap((cat) => cat.criteria || [])
+          .filter((c) => isEvidenceBackedCriterionCode(c.code))
+          .sort((a, b) => Number(a.code) - Number(b.code));
+        for (const criterion of evidenceBackedCriteria) {
+          const existingAssessment = await tx.criterionAssessment.findUnique({
+            where: { studentId_termId_criterionId: { studentId, termId, criterionId: criterion.id } },
+            select: { id: true, status: true },
+          });
+          if (!existingAssessment || existingAssessment.status === 'FINALIZED') continue;
+          const evCount = await tx.evidence.count({
+            where: {
+              studentId,
+              termId,
+              criterionAssessmentId: existingAssessment.id,
+              status: { in: [EvidenceStatus.APPROVED, EvidenceStatus.REJECTED] },
+            },
+          });
+          if (evCount > 0) {
+            await syncEvidenceBackedCriterion(tx, {
+              studentId,
+              termId,
+              criterionAssessmentId: existingAssessment.id,
+              note: 'Tự động đồng bộ lại căn cứ minh chứng khi sinh viên nộp lại phiếu.',
+            });
+          }
         }
       }
 
@@ -1985,6 +2016,7 @@ export class AssessmentsService {
       let approvedEvidenceCount = 0;
       const stoppedEvidences: Array<{ id: string; reason: string }> = [];
       const touchedActivityCriterionIds = new Set<string>();
+      const touchedEvidenceBacked = new Map<string, string>();
 
       for (const ev of unresolved) {
         const check = evaluateQuickApproveEvidence(ev, staff.id, appealCritIds, appealEvIds);
@@ -2021,12 +2053,24 @@ export class AssessmentsService {
         const linked = ev.criterionAssessment;
         if (linked?.criterion && isActivitySupportedCriterion(linked.criterion)) {
           touchedActivityCriterionIds.add(linked.criterionId);
+        } else if (linked?.criterion && isEvidenceBackedCriterionCode(linked.criterion.code) && ev.criterionAssessmentId) {
+          touchedEvidenceBacked.set(ev.criterionAssessmentId, String(linked.criterion.code));
         }
         approvedEvidenceCount++;
       }
 
       for (const critId of touchedActivityCriterionIds) {
         await recomputeAndSaveActivityCriterion(tx, { studentId, termId, criterionId: critId }, QUICK_APPROVE_REASON);
+      }
+
+      const sortedBacked = [...touchedEvidenceBacked.entries()].sort((a, b) => Number(a[1]) - Number(b[1]));
+      for (const [assessmentId] of sortedBacked) {
+        await syncEvidenceBackedCriterion(tx, {
+          studentId,
+          termId,
+          criterionAssessmentId: assessmentId,
+          note: QUICK_APPROVE_REASON,
+        });
       }
 
       await this.syncStudentGrounding(tx, studentId, termId, version.id);

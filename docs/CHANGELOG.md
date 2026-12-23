@@ -1,5 +1,20 @@
 # Nhật ký công việc
 
+## 2026-12-23 — Tự đồng bộ căn cứ & điểm gợi ý cho TC4, TC14, TC15, TC16 khi duyệt minh chứng & `quick-approve`
+
+- **Phạm vi:**
+  - **Backend:** [evidence-criterion-sync.ts](../apps/backend/src/criteria/evidence-criterion-sync.ts) (mới), [reviews.service.ts](../apps/backend/src/reviews/reviews.service.ts), [assessments.service.ts](../apps/backend/src/assessments/assessments.service.ts), [evidence-criterion-sync.test.cjs](../apps/backend/test/evidence-criterion-sync.test.cjs) (mới).
+  - **Frontend:** [StudentAssessment.tsx](../apps/web/src/pages/officer/StudentAssessment.tsx).
+  - *(Không thay đổi `schema.prisma`; không đổi `API_CONTRACT`/`BUSINESS_RULES` vì giữ nguyên cấu trúc bảng điểm ĐHBK.)*
+- **Thay đổi thực tế:**
+  1. Tạo `syncEvidenceBackedCriterion` dùng chung cho `submitDecision`, `executeQuickApproveQueue`, `executeQuickApproveStudent` (sắp xếp `TC4/14` trước `TC15/16`) và `submitSelfAssessment` khi SV nộp lại phiếu.
+  2. Khi còn minh chứng chưa giải quyết -> giữ `NEEDS_VERIFICATION`; khi không có minh chứng `APPROVED` và không có `ClubLeadershipGrounding` -> đặt vế minh chứng `false`, gợi ý `0đ` (`READY_FOR_REVIEW`).
+  3. Khi có minh chứng `APPROVED`: `TC4` tự đạt `3đ`, `TC14` tự đạt `4đ`, `TC15`/`TC16` tự đánh dấu vế khen thưởng và đối chiếu chéo `TC14` của cùng SV trong kỳ (có `TC14` -> tự đạt `3đ` `READY_FOR_REVIEW`; chưa có `TC14` -> dừng `NEEDS_VERIFICATION` kèm cảnh báo kiểm tra tay). Bảo toàn tiêu chí đã `FINALIZED`.
+  4. Trên `StudentAssessment.tsx`, hiển thị cảnh báo màu vàng (theo `suggestionReason`) khi `TC15`/`TC16` mới có 1 vế tự điền `Đạt` và còn 1 vế chưa xác minh.
+- **Kiểm chứng:**
+  - Backend: `npx tsc --noEmit && npm run build` (**0 lỗi**); `node --test test/evidence-criterion-sync.test.cjs` (**4/4 PASS**); 21 bộ pure unit tests backend -> **263/264 PASS** (1 ca fail sẵn ở `grounding-import-and-batch-finalize.test.cjs:595` `ORGANIZER` vs `BAN_TO_CHUC`, ngoài phạm vi thay đổi).
+  - Frontend: `tsc && vite build` (**0 lỗi**, `1717 modules`).
+
 ## 2026-12-23 — Đợt Chốt Hạ: Vá 5 lỗi nặng (R1–R5), 6 điểm vừa (M1–M6) & 3 điểm nhẹ sau kiểm toán va chạm 12 tình huống
 
 - **Phạm vi:**
