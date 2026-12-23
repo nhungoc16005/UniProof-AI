@@ -173,6 +173,24 @@ class M2ContractQualityTests(unittest.IsolatedAsyncioTestCase):
         self.assertAlmostEqual(sum(item.score for item in result.scoreBreakdown), result.aiConfidenceScore)
         self.assertTrue(all(item.source and item.status for item in result.scoreBreakdown))
 
+    def test_hollow_red_seal_crossed_by_blue_signature_detected(self):
+        from PIL import ImageDraw
+        img = Image.new("RGB", (1200, 850), (250, 250, 250))
+        draw = ImageDraw.Draw(img)
+        # Vẽ con dấu đỏ viền rỗng (2 vòng tròn + chữ đỏ bên trong) ở góc phải dưới
+        draw.ellipse((860, 560, 990, 690), outline=(205, 45, 45), width=3)
+        draw.ellipse((878, 578, 972, 672), outline=(205, 45, 45), width=2)
+        draw.rectangle((892, 615, 958, 635), fill=(205, 45, 45))
+        # Vẽ nét chữ ký xanh đè cắt ngang vòng tròn đỏ
+        draw.line((880, 600, 1080, 640), fill=(30, 80, 210), width=4)
+        draw.line((910, 660, 1050, 585), fill=(30, 80, 210), width=3)
+        draw.line((890, 680, 1100, 650), fill=(30, 80, 210), width=3)
+        buf = io.BytesIO()
+        img.save(buf, format="PNG")
+        marks = QualityAndForensicsService.inspect_document_marks(buf.getvalue())
+        self.assertEqual(marks.sealStatus, "PRESENT")
+        self.assertEqual(marks.signatureStatus, "PRESENT")
+
 
 if __name__ == "__main__":
     unittest.main()

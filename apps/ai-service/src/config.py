@@ -54,8 +54,14 @@ class Settings(BaseSettings):
     TEMPLATE_MATCH_ASPECT_TOLERANCE: float = float(os.getenv("TEMPLATE_MATCH_ASPECT_TOLERANCE", "0.15"))
     TEMPLATE_REGISTRY_PATH: str = os.getenv("TEMPLATE_REGISTRY_PATH", "")
     
-    # External APIs
+    # External APIs (thứ tự ưu tiên tra cứu nguồn: 1. Gemini Grounding -> 2. Serper.dev -> 3. DuckDuckGo HTML)
     SERP_API_KEY: str = os.getenv("SERP_API_KEY", "")
+    SERPER_API_KEY: str = os.getenv("SERPER_API_KEY", "")
+    GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "")
+    GEMINI_SEARCH_MODEL: str = os.getenv("GEMINI_SEARCH_MODEL", "gemini-3.5-flash-lite")
+    GEMINI_SEARCH_FALLBACK_MODEL: str = os.getenv("GEMINI_SEARCH_FALLBACK_MODEL", "gemini-3.8-flash")
+    GEMINI_SEARCH_ENABLED: bool = os.getenv("GEMINI_SEARCH_ENABLED", "true").lower() == "true"
+    WEB_VERIFY_CACHE_PATH: str = os.getenv("WEB_VERIFY_CACHE_PATH", "./edupoint_web_verify_cache.sqlite3")
     DUT_DOMAIN: str = "dut.udn.vn"
 
     # Luồng 2 — Bật tìm kiếm mọi nguồn công khai (báo chí, mạng xã hội, trang sự kiện).
