@@ -15,9 +15,9 @@ export const evaluationStateLabels: Record<string, string> = {
   READY: 'Hoàn tất chấm', SENT: 'Đã gửi CTSV', PUBLISHED: 'Đã công bố',
   FACULTY_RETURNED: 'CTSV trả lại', NOT_SUBMITTED_RECORDED: 'Đã ghi nhận không nộp',
 };
-export type EvaluationRow = { stage?: string; pendingSupplements?: number; requiresFeedback?: boolean; publication?: {revision:number} | null; batchBlockers?: string[]; canRecordNotSubmitted?: boolean; canRestore?: boolean; canFinalize?: boolean; reviewWindow?: { submissionDeadline: string; finalizeReason?: string | null; deadline: string; reason: string | null; reopened: string | null }; studentId: string; student?: { fullName: string; studentCode: string }; classId: string; class?: { id: string; code: string; name?: string }; facultyId: string; faculty?: { id: string; name: string }; state: string; ready: boolean; blockers: string[]; finalizedCriteria: number; totalCriteria: number; pendingAppeals: number; pendingEvidence: number; returnReason?: string; notSubmittedReason?: string; exclusionReason?: string; revision: number; officialScore?: number | null; classification?: string | null; publicationRevision?: number | null };
+export type EvaluationRow = { stage?: string; pendingSupplements?: number; requiresFeedback?: boolean; publication?: {revision:number} | null; batchBlockers?: string[]; canRecordNotSubmitted?: boolean; canRestore?: boolean; canFinalize?: boolean; reviewWindow?: { submissionDeadline: string; finalizeReason?: string | null; deadline: string; reason: string | null; reopened: string | null }; studentId: string; student?: { fullName: string; studentCode: string; isActive?: boolean }; classId: string; class?: { id: string; code: string; name?: string }; facultyId: string; faculty?: { id: string; name: string }; state: string; ready: boolean; blockers: string[]; finalizedCriteria: number; totalCriteria: number; pendingAppeals: number; pendingEvidence: number; returnReason?: string; notSubmittedReason?: string; exclusionReason?: string; revision: number; officialScore?: number | null; classification?: string | null; publicationRevision?: number | null };
 export type ClassProgressRow = { id: string; code?: string; name?: string; facultyId: string; facultyName?: string; total: number; notSubmitted: number; reviewing: number; ready: number; sent: number; published: number; recordedNotSubmitted: number; pendingAppeals: number; pendingEvidence: number };
-export type EvaluationData = { items: EvaluationRow[]; summary: Record<string, number>; updatedAt: string; total: number; page: number; pageSize: number; facultyProgress: { id: string; name: string; total: number; excluded?: number; sent: number; published: number; pendingAppeals: number }[]; classProgress?: ClassProgressRow[]; filters: { classes: { id: string; code: string; name?: string }[]; faculties: { id: string; name: string }[] }; term: { id: string; name: string; status: string; workflowEnabled: boolean; evidenceBasisWorkflowEnabled?: boolean; submissionDeadline: string; appealDeadline: string; reviewDeadline?: string } };
+export type EvaluationData = { items: EvaluationRow[]; summary: Record<string, number>; updatedAt: string; total: number; page: number; pageSize: number; facultyProgress: { id: string; name: string; total: number; excluded?: number; sent: number; published: number; pendingAppeals: number }[]; classProgress?: ClassProgressRow[]; filters: { classes: { id: string; code: string; name?: string }[]; faculties: { id: string; name: string }[] }; term: { id: string; name: string; status: string; correctionOnly?: boolean; workflowEnabled: boolean; evidenceBasisWorkflowEnabled?: boolean; submissionDeadline: string; appealDeadline: string; reviewDeadline?: string } };
 export type PublicationConditions = { correctionOnly?: boolean; canPublish: boolean; canClose: boolean; publishBlockers: string[]; closeBlockers: string[] };
 export const errorMessage = (err: any) => err.response?.data?.error?.message || err.response?.data?.message || err.message || 'Không thực hiện được thao tác';
 export function evaluationStatus(row: EvaluationRow) {
@@ -425,6 +425,21 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
         </div>
       )}
 
+      {((admin && conditions?.correctionOnly) || (!admin && data?.term?.correctionOnly)) && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-amber-950">
+          <span>
+            <strong>Chế độ Mở lại đính chính (không giới hạn thời gian):</strong>{' '}
+            {admin ? (
+              <>
+                Hãy bấm <Link to={`/admin/terms?termId=${termId}`} className="font-bold underline">Chốt kỳ</Link> sau khi hoàn tất công bố lại.
+              </>
+            ) : (
+              'Khoa chỉ được cập nhật các hồ sơ có yêu cầu hiệu chỉnh sau công bố.'
+            )}
+          </span>
+        </div>
+      )}
+
       {admin && conditions && !facultyId && !classId && (
         <div className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs space-y-2 shadow-2xs">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -760,7 +775,14 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
                 )}
                 <td className="p-3.5">
                   <strong className="block text-[#0F172A] font-bold">{r.student?.fullName}</strong>
-                  <span className="text-[#64748B] text-xs font-mono">{r.student?.studentCode}</span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[#64748B] text-xs font-mono">{r.student?.studentCode}</span>
+                    {r.student?.isActive === false && (
+                      <span className="rounded bg-rose-100 border border-rose-200 px-1.5 py-0.2 text-[10px] font-bold text-rose-800">
+                        TK đã khóa
+                      </span>
+                    )}
+                  </div>
                 </td>
                 <td className="p-3.5 text-xs text-slate-600 font-medium">
                   {r.class?.name || r.class?.code}

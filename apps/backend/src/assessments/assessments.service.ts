@@ -48,6 +48,21 @@ export function buildDefaultPassData(
   return null;
 }
 
+const DEFAULT_PASS_NOTE = 'Mặc định đạt tối đa theo quy chế (không ghi nhận vi phạm)';
+const ZERO_SELF_SCORE_NOTE = 'Mặc định 0đ (SV không tham gia / không có căn cứ)';
+
+function resolveFinalOfficialReason(
+  ca: { officialReason?: string | null; verificationNote?: string | null },
+  fallback: string,
+): string {
+  if (ca.officialReason?.trim()) return ca.officialReason.trim();
+  const note = ca.verificationNote?.trim();
+  if (note && note !== DEFAULT_PASS_NOTE && note !== ZERO_SELF_SCORE_NOTE) {
+    return note;
+  }
+  return fallback;
+}
+
 export function resolveZeroSelfScoreDefault(
   criterion: { id: string; code: string },
   existing: any | undefined,
@@ -701,9 +716,24 @@ export class AssessmentsService {
     ]);
     const correctionOnly = !!version.term && await isCorrectionOnly(this.prisma, { id: termId, status: version.term.status });
     const publishedSnapshot = publication?.snapshot as any;
-    const applied = new Map(publication && !staffView ? (await this.prisma.appeal.findMany({
-      where: { termId, studentId, publicationRevision: publication.revision }, select: { criterionAssessmentId: true, status: true },
-    })).map(a => [a.criterionAssessmentId, a.status] as const) : []);
+    const applied = new Map<string, string>();
+    if (publication && !staffView) {
+      const relevantAppeals = await this.prisma.appeal.findMany({
+        where: {
+          termId,
+          studentId,
+          OR: [{ publicationRevision: publication.revision }, { status: 'PENDING' }],
+        },
+        select: { criterionAssessmentId: true, status: true },
+      });
+      for (const a of relevantAppeals) {
+        if (!a.criterionAssessmentId) continue;
+        const prev = applied.get(a.criterionAssessmentId);
+        if (!prev || a.status === 'PENDING') {
+          applied.set(a.criterionAssessmentId, a.status);
+        }
+      }
+    }
     const aiMode = getAiMode();
     const byCriterion = new Map(assessments.map((assessment) => [assessment.criterionId, isAiAssistActive(aiMode) ? assessment : {
       ...assessment,
@@ -992,10 +1022,18 @@ export class AssessmentsService {
       if (current?.status !== 'SUBMITTED' || current.updatedAt.getTime() !== submission.updatedAt.getTime()) throw new ConflictException('Phiếu vừa thay đổi; hãy tải lại');
       await tx.notification.create({ data: { userId: studentId, type: 'ASSESSMENT_RETURNED', eventKey: 'ASSESSMENT_RETURNED', dedupeKey: `assessment-return:${submission.id}:${current?.updatedAt.toISOString()}`, title: 'Phiếu rèn luyện cần chỉnh sửa', content: reason.trim(), targetPath: `/student/scores?termId=${termId}`, metadata: { studentId, termId } } });
       await tx.criterionAssessment.updateMany({ where: { studentId, termId }, data: { status: 'NEEDS_VERIFICATION', officialScore: null, officialReason: null, finalReviewerId: null, finalizedAt: null, suggestedScore: null, suggestionReason: null } });
+      await tx.criterionAssessment.updateMany({
+        where: {
+          studentId,
+          termId,
+          criterion: { code: { in: ['2', '6', '11'] } },
+        },
+        data: { verifiedData: Prisma.DbNull, verificationNote: null },
+      });
       const returned = await tx.assessmentSubmission.update({ where: { id: submission.id }, data: { status: 'RETURNED', returnedAt: new Date(), returnReason: reason.trim(), returnedById: staff.id } });
       await tx.auditLog.create({ data: { userId: staff.id, action: 'ASSESSMENT_RETURNED', entityType: 'AssessmentSubmission', entityId: returned.id, oldValue: { status: 'SUBMITTED' }, newValue: { status: 'RETURNED', reason: reason.trim(), studentId, termId } } });
       const evidenceIds = (await tx.evidence.findMany({
-        where: { studentId, termId, status: { notIn: ['APPROVED', 'WITHDRAWN', 'NEEDS_SUPPLEMENT'] },
+        where: { studentId, termId, status: { notIn: ['APPROVED', 'REJECTED', 'WITHDRAWN', 'NEEDS_SUPPLEMENT'] },
           supplementRequests: { none: { resolvedAt: null } } }, select: { id: true },
       })).map(e => e.id);
       if (evidenceIds.length) {
@@ -1271,6 +1309,12 @@ export class AssessmentsService {
     const term = await this.prisma.term.findUnique({ where: { id: termId } });
     if (!term) throw new NotFoundException('Không tìm thấy kỳ đánh giá');
     assertF15Open(term);
+    if (await isCorrectionOnly(this.prisma, term)) {
+      throw new BadRequestException('Kỳ đang ở chế độ Mở lại đính chính; không dùng Duyệt nhanh phần sạch.');
+    }
+    if (this.workflow.assertReviewWindow) {
+      await this.workflow.assertReviewWindow(this.prisma, termId, [studentId], false);
+    }
     const version = await this.prisma.rubricVersion.findFirst({
       where: { termId, status: 'PUBLISHED' },
       include: { categories: { orderBy: { position: 'asc' }, include: { criteria: true } }, criteria: true },
@@ -1668,7 +1712,7 @@ export class AssessmentsService {
                   where: { id: ca.id },
                   data: {
                     officialScore: ca.suggestedScore,
-                    officialReason: ca.officialReason?.trim() || 'Cán bộ xác nhận điểm đề xuất theo căn cứ đã xác minh',
+                    officialReason: resolveFinalOfficialReason(ca, 'Cán bộ xác nhận điểm đề xuất theo căn cứ đã xác minh'),
                     status: CriterionAssessmentStatus.FINALIZED,
                     finalReviewerId: staff.id,
                     finalizedAt: new Date(),
@@ -1737,6 +1781,12 @@ export class AssessmentsService {
     const term = await this.prisma.term.findUnique({ where: { id: termId } });
     if (!term) throw new NotFoundException('Không tìm thấy kỳ đánh giá');
     assertF15Open(term);
+    if (await isCorrectionOnly(this.prisma, term)) {
+      throw new BadRequestException('Kỳ đang ở chế độ Mở lại đính chính; không dùng Duyệt nhanh phần sạch.');
+    }
+    if (this.workflow.assertReviewWindow) {
+      await this.workflow.assertReviewWindow(this.prisma, termId, [studentId], false);
+    }
 
     const version = await this.prisma.rubricVersion.findFirst({
       where: { termId, status: 'PUBLISHED' },
@@ -1892,6 +1942,12 @@ export class AssessmentsService {
       const term = await tx.term.findUnique({ where: { id: termId } });
       if (!term) throw new NotFoundException('Không tìm thấy kỳ đánh giá');
       assertF15Open(term);
+      if (await isCorrectionOnly(tx, term)) {
+        throw new BadRequestException('Kỳ đang ở chế độ Mở lại đính chính; không dùng Duyệt nhanh phần sạch.');
+      }
+      if (this.workflow.assertReviewWindow) {
+        await this.workflow.assertReviewWindow(tx, termId, [studentId], false);
+      }
 
       const version = await tx.rubricVersion.findFirst({
         where: { termId, status: 'PUBLISHED' },
@@ -2009,7 +2065,7 @@ export class AssessmentsService {
             where: { id: ca.id },
             data: {
               officialScore: ca.suggestedScore,
-              officialReason: QUICK_APPROVE_CRITERION_REASON,
+              officialReason: resolveFinalOfficialReason(ca, QUICK_APPROVE_CRITERION_REASON),
               status: CriterionAssessmentStatus.FINALIZED,
               finalReviewerId: staff.id,
               finalizedAt: new Date(),
@@ -2038,6 +2094,6 @@ export class AssessmentsService {
         stoppedEvidences,
         stoppedCriteria,
       };
-    });
+    }, 'finalize');
   }
 }

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { Term } from '../../types';
 import { apiClient } from '../../lib/apiClient';
@@ -25,6 +25,8 @@ import {
 
 export const TermsMasterData: React.FC = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const highlightTermId = searchParams.get('termId') || '';
   const { refreshTerms } = useAuth();
   const [terms, setTerms] = useState<Array<Term & { rubricVersions?: Array<{ id: string; version: number; status: string }> }>>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -207,7 +209,11 @@ export const TermsMasterData: React.FC = () => {
     try {
       const published = term.rubricVersions?.find(version => version.status === 'PUBLISHED');
       const pending = term.rubricVersions?.some(version => version.status === 'DRAFT');
-      if (published && pending && !window.confirm(`Mở kỳ bằng bộ tiêu chí đã ban hành v${published.version}? Bản nháp sẽ được giữ để tra cứu.`)) return;
+      if (published && pending) {
+        if (!window.confirm(`Mở kỳ bằng bộ tiêu chí đã ban hành v${published.version}? Bản nháp sẽ được giữ để tra cứu.`)) return;
+      } else if (!window.confirm(`Xác nhận mở kỳ "${term.name}" để bắt đầu nhận phiếu sinh viên?`)) {
+        return;
+      }
       await apiClient.activateTerm(term.id, pending ? published?.id : undefined);
       await loadTerms();
       toast.success(`Đã mở kỳ ${term.name}.`);
@@ -309,6 +315,19 @@ export const TermsMasterData: React.FC = () => {
         </button>
       </div>
 
+      {terms.some((t) => t.correctionOnly) && (
+        <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950">
+          <strong>Lưu ý đính chính:</strong> Kỳ{' '}
+          <span className="font-semibold">
+            {terms
+              .filter((t) => t.correctionOnly)
+              .map((t) => t.name)
+              .join(', ')}
+          </span>{' '}
+          đang ở chế độ <strong>Mở lại đính chính</strong> (không giới hạn thời gian) — hãy bấm <strong>Chốt kỳ</strong> sau khi hoàn tất công bố lại.
+        </div>
+      )}
+
       {/* Content TERMS */}
       {activeTab === 'TERMS' && (
         <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs">
@@ -337,7 +356,12 @@ export const TermsMasterData: React.FC = () => {
                       ? 'PUBLISHED'
                       : t.rubricVersions?.some((version) => version.status === 'DRAFT') ? 'DRAFT' : 'NONE';
                     return (
-                      <tr key={t.id} className="hover:bg-slate-50/60 transition">
+                      <tr
+                        key={t.id}
+                        className={`transition ${
+                          highlightTermId === t.id ? 'bg-blue-50/70 ring-1 ring-inset ring-blue-300' : 'hover:bg-slate-50/60'
+                        }`}
+                      >
                         {/* Tên kỳ */}
                         <td className="py-3 px-4">
                           <div className="font-semibold text-slate-900">{t.name}</div>
@@ -452,7 +476,7 @@ export const TermsMasterData: React.FC = () => {
                   <Clock className="w-3.5 h-3.5 text-indigo-600 mt-0.5 shrink-0" />
                   <div>
                     <div className="text-xs font-semibold text-indigo-700">Gia hạn riêng</div>
-                    <div className="text-[11px] text-slate-500">Gia hạn cho SV, lớp hoặc Khoa</div>
+                    <div className="text-[11px] text-slate-500">Gia hạn cho SV hoặc lớp</div>
                   </div>
                 </button>
               </>

@@ -17,13 +17,7 @@ import {
   Search,
 } from 'lucide-react';
 
-const GRADE_LEVELS = [
-  { key: 'XUAT_SAC', label: 'Xuất sắc', bg: 'bg-[#ECFDF5]', text: 'text-[#065F46]' },
-  { key: 'TOT', label: 'Tốt', bg: 'bg-[#F0F6FC]', text: 'text-[#12457A]' },
-  { key: 'KHA', label: 'Khá', bg: 'bg-[#F0F9FF]', text: 'text-[#0369A1]' },
-  { key: 'TRUNG_BINH', label: 'Trung bình', bg: 'bg-[#FFFBEB]', text: 'text-[#92400E]' },
-  { key: 'YEU', label: 'Yếu', bg: 'bg-[#FEF2F2]', text: 'text-[#991B1B]' },
-] as const;
+import { getClassificationBadge } from '../../lib/classification';
 
 type SortField = 'name' | 'score' | 'class';
 type SortDirection = 'asc' | 'desc';
@@ -273,7 +267,10 @@ export const FacultyStudentLookup: React.FC<{
                   </thead>
                   <tbody className="divide-y divide-[#E8E8EC] bg-white">
                     {sortedRows.map((r: EvaluationRow) => {
-                      const gradeMeta = GRADE_LEVELS.find((g) => g.key === r.classification);
+                      const gradeMeta =
+                        r.officialScore !== null && r.officialScore !== undefined
+                          ? getClassificationBadge(r.officialScore)
+                          : null;
 
                       return (
                         <tr key={r.studentId} className="hover:bg-[#FAFAFA] transition-colors">
@@ -306,11 +303,11 @@ export const FacultyStudentLookup: React.FC<{
                           </td>
                           <td className="py-2 px-3.5">
                             <span
-                              className={`inline-block rounded px-2 py-0.5 text-xs font-semibold ${
-                                gradeMeta ? `${gradeMeta.bg} ${gradeMeta.text}` : 'text-[#6B6B6B]'
+                              className={`inline-block rounded border px-2 py-0.5 text-xs font-semibold ${
+                                gradeMeta ? gradeMeta.color : 'border-transparent text-[#6B6B6B]'
                               }`}
                             >
-                              {gradeMeta?.label || r.classification || 'Chưa công bố'}
+                              {r.classification || gradeMeta?.label || 'Chưa công bố'}
                             </span>
                           </td>
                           <td className="py-2 px-3.5 text-right font-mono text-xs text-[#6B6B6B]">

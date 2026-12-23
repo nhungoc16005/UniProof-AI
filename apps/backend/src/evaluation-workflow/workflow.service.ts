@@ -275,7 +275,7 @@ export class WorkflowService {
       this.prisma.evidence.findMany({ where: { ...scoped, status: { in: unresolved as any } }, select: { studentId: true, status: true } }),
     ]);
     const [users, classes, faculties, criteria] = await Promise.all([
-      this.prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, studentCode: true, fullName: true } }),
+      this.prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, studentCode: true, fullName: true, isActive: true } }),
       this.prisma.class.findMany({ where: { id: { in: [...new Set(rows.map(r => r.classId))] } } }), this.prisma.faculty.findMany({ where: { id: { in: [...new Set(rows.map(r => r.facultyId))] } } }),
       this.prisma.criterion.findMany({ where: { rubricVersionId: { in: [...new Set(rows.map(r => r.rubricVersionId))] } }, select: { id: true, rubricVersionId: true } }),
     ]);
@@ -379,7 +379,8 @@ export class WorkflowService {
         pendingEvidence: group.reduce((n, r) => n + r.pendingEvidence, 0),
       };
     });
-    return { term, stageCounts, items: unpaged ? filtered : filtered.slice((page - 1) * pageSize, page * pageSize), summary, facultyProgress, classProgress, filters: { classes, faculties }, total: filtered.length, page, pageSize, updatedAt: new Date().toISOString() };
+    const correctionOnly = await isCorrectionOnly(this.prisma, term);
+    return { term: { ...term, correctionOnly }, stageCounts, items: unpaged ? filtered : filtered.slice((page - 1) * pageSize, page * pageSize), summary, facultyProgress, classProgress, filters: { classes, faculties }, total: filtered.length, page, pageSize, updatedAt: new Date().toISOString() };
   }
 
   async checkAppealDeadlineBlockers(
@@ -532,7 +533,10 @@ export class WorkflowService {
         await tx.assessmentHandoff.update({ where: { id: row.id }, data: { status: 'SENT', revision: { increment: 1 }, snapshot: JSON.parse(JSON.stringify(snapshot)), sentAt: new Date(), sentById: actor.id, returnReason: null } });
         const correctionResubmitted = await tx.publicationCorrectionRequest.updateMany({ where: { handoffId: row.id, status: 'OPEN' }, data: { status: 'FACULTY_RESUBMITTED' } });
         sent++;
-        if (windows.get(studentId)?.appealCriteria) {
+        const hadAcceptedAppeal =
+          Boolean(windows.get(studentId)?.appealCriteria) ||
+          (await tx.appeal.count({ where: { studentId, termId, status: 'ACCEPTED', publicationRevision: row.revision } })) > 0;
+        if (hadAcceptedAppeal) {
           const admins = await tx.user.findMany({where:{role:'ADMIN',isActive:true}, select:{id:true}});
           if(admins.length) await tx.notification.createMany({data:admins.map(({id:userId})=>({
             userId,type:'APPEAL_RESUBMITTED',eventKey:'APPEAL_RESUBMITTED',
@@ -862,6 +866,7 @@ export class WorkflowService {
       const rubricId = ev.criterionAssessment?.criterion.rubricVersionId;
       const submission = rubricId ? await tx.assessmentSubmission.findFirst({ where: { studentId: ev.studentId, termId: ev.termId, rubricVersionId: rubricId, status: 'SUBMITTED' } }) : null;
       const handoff = await tx.assessmentHandoff.findUnique({ where: { studentId_termId: { studentId: ev.studentId, termId: ev.termId } } });
+      if (await isCorrectionOnly(tx, term)) throw new BadRequestException('Kỳ đang ở chế độ Mở lại đính chính; không hỗ trợ xử lý lại job AI.');
       if (!['ACTIVE', 'REVIEWING'].includes(term.status) || !submission || ['SENT', 'EXCLUDED'].includes(handoff?.status ?? '') || !['PROCESSING', 'NEEDS_HUMAN_REVIEW', 'PLAUSIBLE', 'VERIFIED'].includes(ev.status)) throw new BadRequestException('Minh chứng đã có quyết định, chưa nộp hoặc phiếu đã khóa');
       if (await tx.aiProcessingJob.count({ where: { evidenceId: ev.id, status: { in: ['QUEUED', 'PROCESSING'] } } })) throw new BadRequestException('Minh chứng đang có lượt xử lý');
       const result = await tx.aiProcessingJob.create({ data: { evidenceId: ev.id } });

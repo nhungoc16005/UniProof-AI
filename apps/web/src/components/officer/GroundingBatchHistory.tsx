@@ -32,13 +32,24 @@ export const GroundingBatchHistory: React.FC<GroundingBatchHistoryProps> = ({
   const [isRevoking, setIsRevoking] = useState(false);
   const [revokeError, setRevokeError] = useState('');
 
+function extractBatchRecords(details: any): any[] {
+  if (!details) return [];
+  if (Array.isArray(details.records) && details.records.length) return details.records;
+  if (Array.isArray(details.groundingRecords) && details.groundingRecords.length) return details.groundingRecords;
+  return [
+    ...(Array.isArray(details.academicGroundings) ? details.academicGroundings : []),
+    ...(Array.isArray(details.clubLeadershipGroundings) ? details.clubLeadershipGroundings : []),
+    ...(Array.isArray(details.activityParticipants) ? details.activityParticipants : []),
+  ];
+}
+
   const handleExportBatch = async (batch: GroundingImportBatch) => {
     try {
       const details =
         selectedBatchDetails?.id === batch.id
           ? selectedBatchDetails
           : await apiClient.getGroundingBatch(batch.id);
-      const records = details.records || (details as any).groundingRecords || [];
+      const records = extractBatchRecords(details);
       if (!records.length) {
         toast.error('Lô này chưa có bản ghi chi tiết để xuất.');
         return;
@@ -152,7 +163,7 @@ export const GroundingBatchHistory: React.FC<GroundingBatchHistoryProps> = ({
                             ? 'Học vụ & Kỷ luật'
                             : batch.type === 'ACTIVITY'
                             ? 'Điểm danh hoạt động'
-                            : 'Ban cán sự lớp & Chi đoàn'}
+                            : batch.facultyId ? 'Ban cán sự lớp & Chi đoàn (TC14)' : 'CLB học thuật (TC4)'}
                         </span>
                       </td>
                       <td className="px-3 py-3 text-slate-600">
@@ -166,7 +177,7 @@ export const GroundingBatchHistory: React.FC<GroundingBatchHistoryProps> = ({
                         {batch.validRows ?? batch.recordCount ?? 0}
                       </td>
                       <td className="px-3 py-3 text-slate-600">
-                        {batch.creator?.fullName || 'Cán bộ Khoa'}
+                        {(batch as any).importedBy?.fullName || batch.creator?.fullName || (batch.facultyId ? 'Cán bộ Khoa' : 'Admin CTSV')}
                       </td>
                       <td className="px-3 py-3 text-slate-500 tabular-nums">
                         {new Date(batch.createdAt).toLocaleString('vi-VN')}
@@ -284,7 +295,7 @@ export const GroundingBatchHistory: React.FC<GroundingBatchHistoryProps> = ({
               )}
 
               {(() => {
-                const detailRecords = selectedBatchDetails.records || (selectedBatchDetails as any).groundingRecords || [];
+                const detailRecords = extractBatchRecords(selectedBatchDetails);
                 return Array.isArray(detailRecords) && detailRecords.length > 0 ? (
                   <div className="overflow-x-auto border border-slate-200 rounded-lg max-h-60">
                     <table className="w-full text-left text-xs">

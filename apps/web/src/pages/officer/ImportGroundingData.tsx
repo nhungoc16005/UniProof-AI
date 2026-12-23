@@ -116,8 +116,8 @@ export const ImportGroundingData: React.FC<{ mode?: 'ADMIN_SCHOOL' | 'FACULTY' }
   const currentTerm = terms.find((term) => term.id === termId) ?? (activeTerm?.id === termId ? activeTerm : undefined);
   const canImport = Boolean(
     currentTerm?.evidenceBasisWorkflowEnabled &&
-      ['ACTIVE', 'REVIEWING'].includes(currentTerm.status) &&
-      !currentTerm.correctionOnly,
+    ['ACTIVE', 'REVIEWING'].includes(currentTerm.status) &&
+    !currentTerm.correctionOnly,
   );
   return (
     <ImportGroundingWorkspace
@@ -408,7 +408,7 @@ function ImportGroundingWorkspace({
             note: note || undefined,
           });
         } else {
-          const criterionCode = pickCol(row, ['Ma_tieu_chi', 'Mã tiêu chí', 'Tieu_chi', 'criterionCode']) || '4';
+          const criterionCode = pickCol(row, ['Ma_tieu_chi', 'Mã tiêu chí', 'Tieu_chi', 'criterionCode']) || '14';
           const orgName = pickCol(row, ['Ten_CLB', 'Tên CLB', 'CLB', 'Ten_to_chuc', 'Tên tổ chức', 'Don_vi', 'organizationName']);
           const roleTitle = pickCol(row, ['Chuc_vu_vai_tro', 'Chuc_vu', 'Chức vụ', 'Vai_tro', 'Vai trò', 'roleTitle']);
           const sourceText = pickCol(row, ['Can_cu_minh_chung', 'Can_cu', 'Căn cứ', 'source']) || file.name;
@@ -452,7 +452,7 @@ function ImportGroundingWorkspace({
     const validCount = previewResult?.validCount ?? previewResult?.validRows ?? 0;
     if (!canImport || !validCount || currentImport.current !== context || context.termId !== termId
       || context.category !== selectedCategory
-      ) return;
+    ) return;
 
     setIsConfirming(true);
     setErrorMsg('');
@@ -522,7 +522,9 @@ function ImportGroundingWorkspace({
             )}
           </div>
           <p className="mt-1 text-xs text-slate-500">
-            Nhập căn cứ học vụ (TC1, TC3, TC7) và Ban cán sự lớp (TC4) thuộc Khoa để tự động tính điểm gợi ý.
+            {mode === 'ADMIN_SCHOOL'
+              ? 'Nhập căn cứ học vụ cấp Trường (TC1, TC3, TC7) để tự động tính điểm gợi ý.'
+              : 'Nhập căn cứ học vụ (TC1, TC3, TC7) và Ban cán sự lớp (TC14) thuộc Khoa để tự động tính điểm gợi ý.'}
           </p>
         </div>
 
@@ -531,11 +533,10 @@ function ImportGroundingWorkspace({
           <button
             type="button"
             onClick={() => setActiveTab('NEW_IMPORT')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
-              activeTab === 'NEW_IMPORT'
-                ? 'bg-white text-[#1D6FC2] shadow-2xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${activeTab === 'NEW_IMPORT'
+              ? 'bg-white text-[#1D6FC2] shadow-2xs'
+              : 'text-slate-600 hover:text-slate-900'
+              }`}
           >
             <UploadCloud className="h-3.5 w-3.5" />
             Nhập căn cứ mới
@@ -543,11 +544,10 @@ function ImportGroundingWorkspace({
           <button
             type="button"
             onClick={() => setActiveTab('BATCH_HISTORY')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
-              activeTab === 'BATCH_HISTORY'
-                ? 'bg-white text-[#1D6FC2] shadow-2xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${activeTab === 'BATCH_HISTORY'
+              ? 'bg-white text-[#1D6FC2] shadow-2xs'
+              : 'text-slate-600 hover:text-slate-900'
+              }`}
           >
             <History className="h-3.5 w-3.5" />
             Lịch sử các lô đã nhập
@@ -594,35 +594,34 @@ function ImportGroundingWorkspace({
               {(Object.keys(CATEGORY_CONFIGS) as GroundingCategory[])
                 .filter((cat) => (mode === 'ADMIN_SCHOOL' ? cat !== 'CLUB_LEADERSHIP' : true))
                 .map((cat) => {
-                const info = CATEGORY_CONFIGS[cat];
-                const isSelected = selectedCategory === cat;
-                return (
-                  <div
-                    key={cat}
-                    onClick={() => {
-                      if (cat === selectedCategory) return;
-                      resetPreview();
-                      setSelectedCategory(cat);
-                    }}
-                    className={`cursor-pointer rounded-xl border p-4 transition text-left flex flex-col justify-between ${
-                      isSelected
+                  const info = CATEGORY_CONFIGS[cat];
+                  const isSelected = selectedCategory === cat;
+                  return (
+                    <div
+                      key={cat}
+                      onClick={() => {
+                        if (cat === selectedCategory) return;
+                        resetPreview();
+                        setSelectedCategory(cat);
+                      }}
+                      className={`cursor-pointer rounded-xl border p-4 transition text-left flex flex-col justify-between ${isSelected
                         ? 'border-[#1D6FC2] bg-blue-50/40 ring-1 ring-[#1D6FC2]'
                         : 'border-[#E8E8EC] bg-white hover:border-slate-300'
-                    }`}
-                  >
-                    <div>
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold font-heading text-[#0A0A0A]">{info.title}</span>
-                        {isSelected && <CheckCircle2 className="h-4 w-4 text-[#1D6FC2]" />}
+                        }`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-bold font-heading text-[#0A0A0A]">{info.title}</span>
+                          {isSelected && <CheckCircle2 className="h-4 w-4 text-[#1D6FC2]" />}
+                        </div>
+                        <p className="mt-1 text-[11px] text-[#6B6B6B]">{info.desc}</p>
                       </div>
-                      <p className="mt-1 text-[11px] text-[#6B6B6B]">{info.desc}</p>
+                      <div className="mt-3 border-t border-[#E8E8EC] pt-2">
+                        <span className="text-[10px] font-semibold text-[#1D6FC2] block">{info.criteriaTag}</span>
+                      </div>
                     </div>
-                    <div className="mt-3 border-t border-[#E8E8EC] pt-2">
-                      <span className="text-[10px] font-semibold text-[#1D6FC2] block">{info.criteriaTag}</span>
-                    </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
             </div>
           </section>
 
@@ -738,11 +737,10 @@ function ImportGroundingWorkspace({
                       key={filter}
                       type="button"
                       onClick={() => setRowStatusFilter(filter)}
-                      className={`rounded-md px-3 py-1 text-xs font-semibold transition ${
-                        rowStatusFilter === filter
-                          ? 'bg-[#1D6FC2] text-white'
-                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                      }`}
+                      className={`rounded-md px-3 py-1 text-xs font-semibold transition ${rowStatusFilter === filter
+                        ? 'bg-[#1D6FC2] text-white'
+                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                        }`}
                     >
                       {labels[filter]}
                     </button>

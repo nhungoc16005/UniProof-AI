@@ -117,7 +117,8 @@ export const StudentDashboard: React.FC = () => {
   const rankInfo = useMemo(() => {
     return {
       currentRank:
-        !scoreSummary?.classification || scoreSummary.classification === 'CHUA_XEP_LOAI'
+        !scoreSummary?.classification ||
+        ['CHUA_XEP_LOAI', 'CHƯA_XẾP_LOẠI', 'CHƯA XẾP LOẠI', 'CHƯA CÔNG BỐ'].includes(scoreSummary.classification)
           ? 'Chưa xếp loại'
           : scoreSummary.classification,
       currentRankColor: 'text-[#0A0A0A] bg-[#FAFAFA] border-[#E8E8EC]',
@@ -295,7 +296,7 @@ export const StudentDashboard: React.FC = () => {
             </Link>
           ) : (
             <Link
-              to="/student/scores"
+              to={`/student/scores?termId=${activeTerm.id}`}
               className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[#1D6FC2] hover:bg-[#175A9E] text-white font-semibold text-xs rounded-[6px] btn-primary-lift"
             >
               <FileText className="w-3.5 h-3.5" />
@@ -474,7 +475,7 @@ export const StudentDashboard: React.FC = () => {
               Tiến độ theo 5 khung tiêu chí
             </span>
             <Link
-              to="/student/scores"
+              to={`/student/scores?termId=${activeTerm.id}`}
               className="text-xs text-[#1D6FC2] hover:text-[#175A9E] hover:underline font-semibold"
             >
               Mở phiếu chấm điểm →
@@ -808,7 +809,7 @@ export const StudentDashboard: React.FC = () => {
               </p>
               <div className="pt-2">
                 <Link
-                  to="/student/scores"
+                  to={`/student/scores?termId=${activeTerm.id}`}
                   className="inline-block px-4 py-2 bg-[#1D6FC2] hover:bg-[#175A9E] text-white font-semibold text-xs rounded-[6px] btn-primary-lift"
                 >
                   Mở phiếu chấm điểm
@@ -954,7 +955,7 @@ export const StudentDashboard: React.FC = () => {
                   Xem bảng điểm đầy đủ và chi tiết từng tiêu chí?
                 </span>
                 <Link
-                  to="/student/scores"
+                  to={`/student/scores?termId=${activeTerm.id}`}
                   onClick={() => setShowScoreModal(false)}
                   className="font-bold text-[#1D6FC2] hover:text-[#175A9E] hover:underline flex items-center gap-1"
                 >

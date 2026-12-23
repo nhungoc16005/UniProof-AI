@@ -287,3 +287,87 @@ test('7. summarizeUnresolvedEvidences component counts always equal total N', ()
   );
   assert.match(s.message, /Còn 8 minh chứng chưa giải quyết xong/);
 });
+
+test('8. getMine sets appealFiled=false on Revision 2 when criterion was resolved in Revision 1 (no PENDING appeal)', async () => {
+  let capturedWhere = null;
+  const c9 = {
+    id: 'crit-9',
+    code: '9',
+    name: 'Văn hóa thể thao',
+    description: '',
+    minScore: 0,
+    maxScore: 10,
+    category: 'KHUNG_III',
+    scoringConfig: { kind: 'activity_threshold', tiers: [{ min: 1, score: 5 }] },
+  };
+  const ca9 = {
+    id: 'ca-9',
+    studentId: 'sv-1',
+    termId: 't-1',
+    criterionId: c9.id,
+    selfScore: 5,
+    suggestedScore: 5,
+    officialScore: 5,
+    status: 'FINALIZED',
+    evidences: [],
+  };
+  const term = {
+    id: 't-1',
+    status: 'REVIEWING',
+    workflowEnabled: true,
+    evidenceBasisWorkflowEnabled: true,
+    submissionDeadline: new Date('2026-01-10T00:00:00Z'),
+    reviewDeadline: new Date('2026-01-20T00:00:00Z'),
+    appealDeadline: new Date('2026-01-30T00:00:00Z'),
+  };
+  const prismaMock = {
+    rubricVersion: {
+      findFirst: async () => ({
+        id: 'rv-1',
+        version: 1,
+        status: 'PUBLISHED',
+        source: 'DUT',
+        term,
+        categories: [{ id: 'cat-3', key: 'KHUNG_III', name: 'Khung III', maxScore: 20, criteria: [c9] }],
+      }),
+    },
+    assessmentSubmission: { findUnique: async () => ({ id: 'sub-1', status: 'SUBMITTED' }) },
+    criterionAssessment: { findMany: async () => [ca9] },
+    assessmentHandoff: { findUnique: async () => ({ id: 'ho-1', status: 'SENT', revision: 2 }) },
+    activityParticipant: { findMany: async () => [] },
+    academicGrounding: { findMany: async () => [] },
+    clubLeadershipGrounding: { findMany: async () => [] },
+    auditLog: { findFirst: async () => null },
+    appeal: {
+      findMany: async ({ where }) => {
+        capturedWhere = where;
+        // Simulates DB filtering out Rev 1 ACCEPTED appeal when querying Rev 2 OR PENDING
+        return [];
+      },
+    },
+  };
+  const workflowMock = {
+    publication: async () => ({
+      revision: 2,
+      publishedAt: new Date('2026-01-22T00:00:00Z'),
+      snapshot: { categories: [{ id: 'cat-3', criteria: [{ id: c9.id, assessment: { officialScore: 5, officialReason: 'OK' } }] }] },
+    }),
+  };
+  const deadlinesMock = {
+    resolve: async (_t, _s, type) => ({
+      type,
+      deadline: type === 'APPEAL' ? term.appealDeadline : term.reviewDeadline,
+      extended: false,
+    }),
+  };
+
+  const svc = new AssessmentsService(prismaMock, workflowMock, deadlinesMock);
+  const res = await svc.getMine('sv-1', 't-1');
+  assert.ok(Array.isArray(capturedWhere.OR));
+  assert.equal(capturedWhere.OR[0].publicationRevision, 2);
+  assert.equal(capturedWhere.OR[1].status, 'PENDING');
+  const assessment = res.categories[0].criteria[0].assessment;
+  assert.equal(assessment.appealFiled, false);
+  assert.equal(assessment.appealPending, false);
+});
+

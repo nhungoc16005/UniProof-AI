@@ -22,7 +22,7 @@ export const ClubHistoryModal: React.FC<{
     setLoading(true);
     try {
       const data = await apiClient.listGroundingBatches(termId);
-      setBatches((data || []).filter((b) => b.type === 'CLUB_LEADERSHIP'));
+      setBatches((data || []).filter((b) => b.type === 'CLUB_LEADERSHIP' && !b.facultyId));
     } catch {
       toast.error('Không tải được lịch sử lô nhập.');
     } finally {

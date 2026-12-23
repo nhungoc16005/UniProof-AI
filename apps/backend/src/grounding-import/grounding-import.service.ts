@@ -55,7 +55,7 @@ export class GroundingImportService {
     const [publications, finalized] = await Promise.all([
       db.assessmentPublication.findMany({ where: scoped, select: { studentId: true } }),
       db.criterionAssessment.findMany({
-        where: { ...scoped, status: 'FINALIZED', criterion: { code: { in: ['4', '13'] }, rubricVersion: { termId, status: 'PUBLISHED' } } },
+        where: { ...scoped, status: 'FINALIZED', criterion: { code: { in: ['4', '13', '14'] }, rubricVersion: { termId, status: 'PUBLISHED' } } },
         select: { studentId: true, criterion: { select: { code: true } } },
       }),
     ]);
@@ -1097,8 +1097,11 @@ export class GroundingImportService {
       },
     });
 
-    if (actor.role === Role.STAFF && (actor.facultyId !== batch.facultyId || batch.importedBy.role === Role.ADMIN)) {
+    if (actor.role === Role.STAFF && (actor.facultyId !== batch.facultyId || batch.importedBy.role === Role.ADMIN || batch.facultyId === null)) {
       throw new ForbiddenException('Lô import không thuộc Khoa quản lý của cán bộ');
+    }
+    if (actor.role === Role.ADMIN && batch.facultyId !== null && batch.importedBy.role !== Role.ADMIN) {
+      throw new ForbiddenException('Admin không được thu hồi lô dữ liệu do Khoa trực tiếp nhập');
     }
 
     return batch;
@@ -1122,8 +1125,11 @@ export class GroundingImportService {
       include: { term: true, importedBy: { select: { role: true } } },
     });
 
-    if (actor.role === Role.STAFF && (actor.facultyId !== batch.facultyId || batch.importedBy.role === Role.ADMIN)) {
+    if (actor.role === Role.STAFF && (actor.facultyId !== batch.facultyId || batch.importedBy.role === Role.ADMIN || batch.facultyId === null)) {
       throw new ForbiddenException('Lô import không thuộc Khoa quản lý của cán bộ');
+    }
+    if (actor.role === Role.ADMIN && batch.facultyId !== null && batch.importedBy.role !== Role.ADMIN) {
+      throw new ForbiddenException('Admin không được thu hồi lô dữ liệu do Khoa trực tiếp nhập');
     }
 
     if (batch.status === ImportBatchStatus.REVOKED) {

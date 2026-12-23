@@ -1,5 +1,21 @@
 # Nhật ký công việc
 
+## 2026-12-23 — Đợt Chốt Hạ: Vá 5 lỗi nặng (R1–R5), 6 điểm vừa (M1–M6) & 3 điểm nhẹ sau kiểm toán va chạm 12 tình huống
+
+- **Phạm vi:**
+  - **Backend:** [appeals.service.ts](../apps/backend/src/appeals/appeals.service.ts), [assessments.service.ts](../apps/backend/src/assessments/assessments.service.ts), [reviews.service.ts](../apps/backend/src/reviews/reviews.service.ts), [grounding-import.service.ts](../apps/backend/src/grounding-import/grounding-import.service.ts), [workflow.service.ts](../apps/backend/src/evaluation-workflow/workflow.service.ts), [conduct-scores.service.ts](../apps/backend/src/conduct-scores/conduct-scores.service.ts), [final-polish-fixes.test.cjs](../apps/backend/test/final-polish-fixes.test.cjs) (mới).
+  - **Frontend:** [GroundingBatchHistory.tsx](../apps/web/src/components/officer/GroundingBatchHistory.tsx), [clubUtils.ts](../apps/web/src/pages/admin/clubs/clubUtils.ts), [ClubHistoryModal.tsx](../apps/web/src/pages/admin/clubs/ClubHistoryModal.tsx), [ImportGroundingData.tsx](../apps/web/src/pages/officer/ImportGroundingData.tsx), [ReviewQueue.tsx](../apps/web/src/pages/officer/ReviewQueue.tsx), [ReviewDetail.tsx](../apps/web/src/pages/officer/ReviewDetail.tsx), [EvaluationBoard.tsx](../apps/web/src/components/EvaluationBoard.tsx), [FacultyStudentLookup.tsx](../apps/web/src/components/officer/FacultyStudentLookup.tsx), [TermsMasterData.tsx](../apps/web/src/pages/admin/TermsMasterData.tsx), [Dashboard.tsx](../apps/web/src/pages/student/Dashboard.tsx), [ScoreReport.tsx](../apps/web/src/pages/student/ScoreReport.tsx), [score-report-and-evidence-list.test.cjs](../apps/web/scripts/score-report-and-evidence-list.test.cjs).
+- **Thay đổi thực tế:**
+  1. **R1 — Xem chi tiết & Xuất Excel lô nhập:** Hợp nhất `academicGroundings` / `clubLeadershipGroundings` / `activityParticipants` trong `GroundingBatchHistory` & `clubUtils.ts`, sửa cột Người nhập dùng `importedBy.fullName` và phân biệt nhãn `TC4` vs `TC14`.
+  2. **R2 — Mở lại minh chứng `REJECTED`/`INVALID` khi `Chấp thuận` phúc khảo:** Trong `appeals.service.ts`, khi `ACCEPTED` theo `criterionAssessmentId` (đường chạy từ `Appeals.tsx`), tự động mở lại các minh chứng `REJECTED`/`INVALID` của mục đó về `NEEDS_HUMAN_REVIEW` kèm `AuditLog`.
+  3. **R3 — Sửa `returnSelfAssessment` (`assessments.service.ts`):** Không đẩy `REJECTED` về `DRAFT` khi trả phiếu, và reset `verifiedData` cho `DEFAULT_PASS` (`TC2/6/11`) để SV nộp lại không bị kẹt `NEEDS_VERIFICATION`.
+  4. **R4 — Chốt chặt `quick-approve`:** `executeQuickApproveStudent` truyền `operation = 'finalize'` vào `workflow.edit` và chặn `correctionOnly`; `previewQuickApproveQueue` / `executeQuickApproveQueue` và nút trên `ReviewQueue.tsx` chặn/ẩn khi `CLOSED` hoặc `correctionOnly`.
+  5. **R5 — Tách sạch `TC4` vs `TC14` & chặn thu hồi chéo:** Thêm `'14'` vào `clubImportLocks`, lọc `ClubHistoryModal` chỉ lấy `facultyId === null`, chặn Admin thu hồi lô Khoa và Khoa thu hồi lô Trường trong `revokeBatch`, sửa fallback `'14'` & phụ đề `TC14` ở `ImportGroundingData.tsx`.
+  6. **M1–M6 & Nhẹ:** Kế thừa `verificationNote` thực tế vào `officialReason` khi chốt (`batchFinalizeAssessments`, `executeQuickApproveStudent`); thêm badge `"TK đã khóa"` & banner `correctionOnly` cho Khoa; dùng `getClassificationBadge` ở `FacultyStudentLookup.tsx`, sửa chuỗi `'CHƯA_XẾP_LOẠI'` ở `Student/Dashboard.tsx`, lọc `EXCLUDED` ở `getStudentHistory`; tách `hadAcceptedAppeal` khi gửi lại thông báo `APPEAL_RESUBMITTED`; ẩn nút `Khung OCR` khi chưa có bounding box & xóa chữ `[S] Sửa điểm`; thêm xác nhận khi Từ chối minh chứng / Mở kỳ / Xóa ảnh đính kèm; highlight `?termId=` ở `TermsMasterData`, truyền `?termId=` ở `Dashboard.tsx`, và chặn `correctionOnly` ở `retryJob`.
+- **Kiểm chứng:**
+  - Backend: `npx tsc --noEmit && npm run build` (**0 lỗi**); 19 bộ pure unit tests (bao gồm `final-polish-fixes.test.cjs` 4/4) -> **233/233 PASS (25 suites)**.
+  - Frontend: `npx tsc --noEmit && npm run build` (`vite build` ✓ `1717 modules`), `npx vitest run` (**5/5 PASS**), `node --test scripts/*.test.cjs` (**39/39 PASS**, 8 suites).
+
 ## 2026-12-23 — Bổ sung tính năng Duyệt theo ngoại lệ (`Approve-by-Exception` — Duyệt nhanh phần sạch, dừng ở phần có vấn đề)
 
 - **Phạm vi:**

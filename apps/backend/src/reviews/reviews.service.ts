@@ -6,6 +6,7 @@ import { ReviewDecisionDto, VerificationSourceDto } from './dto/review.dto';
 import { EvidenceStatus, ReviewDecision, Role, TermStatus } from '@prisma/client';
 import { recomputeAndSaveActivityCriterion, isActivitySupportedCriterion } from '../activities/activity-aggregator';
 import { getAiMode } from '../evidence/ai-mode';
+import { isCorrectionOnly } from '../evaluation-workflow/workflow-lock.helper';
 import {
   evaluateQuickApproveEvidence,
   QUICK_APPROVE_MIN_CONFIDENCE,
@@ -379,6 +380,9 @@ export class ReviewsService {
     const term = termId
       ? await this.prisma.term.findUnique({ where: { id: termId }, select: { id: true, status: true, workflowEnabled: true } })
       : null;
+    if (term && (term.status === TermStatus.CLOSED || await isCorrectionOnly(this.prisma, term))) {
+      throw new BadRequestException('Kỳ đã chốt sổ hoặc đang ở chế độ Mở lại đính chính; không thể dùng Duyệt nhanh hàng đợi.');
+    }
 
     const where: any = {
       AND: [
@@ -494,8 +498,8 @@ export class ReviewsService {
           continue;
         }
         await this.workflow.scope(officer, ev.studentId, ev.termId);
-        if (ev.term.status === TermStatus.CLOSED) {
-          skipped.push({ id: evidenceId, reason: 'Kỳ học đã chốt sổ' });
+        if (ev.term.status === TermStatus.CLOSED || await isCorrectionOnly(this.prisma, ev.term)) {
+          skipped.push({ id: evidenceId, reason: 'Kỳ học đã chốt sổ hoặc đang mở lại đính chính' });
           continue;
         }
 

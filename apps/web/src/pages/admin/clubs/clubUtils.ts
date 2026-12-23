@@ -110,7 +110,14 @@ export function downloadClubTemplateExcel() {
 }
 
 export function exportBatchDetailsExcel(batch: GroundingImportBatch, details: GroundingImportBatch) {
-  const records = details.records || (details as any).groundingRecords || [];
+  const anyDetails = details as any;
+  const records =
+    (Array.isArray(details.records) && details.records.length ? details.records : null) ||
+    (Array.isArray(anyDetails.groundingRecords) && anyDetails.groundingRecords.length ? anyDetails.groundingRecords : null) || [
+      ...(Array.isArray(anyDetails.clubLeadershipGroundings) ? anyDetails.clubLeadershipGroundings : []),
+      ...(Array.isArray(anyDetails.academicGroundings) ? anyDetails.academicGroundings : []),
+      ...(Array.isArray(anyDetails.activityParticipants) ? anyDetails.activityParticipants : []),
+    ];
   if (!records.length) return false;
   const wb = XLSX.utils.book_new();
   const rows = records.map((r: any, idx: number) => ({

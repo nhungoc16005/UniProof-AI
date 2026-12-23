@@ -182,13 +182,21 @@ export class ConductScoresService {
   }
 
   async getStudentHistory(studentId: string) {
-    const publications = await this.prisma.assessmentPublication.findMany({
-      where: { studentId },
-      include: { term: { select: { id: true, code: true, name: true, status: true, startDate: true } } },
-      orderBy: [{ term: { startDate: 'asc' } }, { revision: 'desc' }],
-    });
+    const [publications, excludedHandoffs] = await Promise.all([
+      this.prisma.assessmentPublication.findMany({
+        where: { studentId },
+        include: { term: { select: { id: true, code: true, name: true, status: true, startDate: true } } },
+        orderBy: [{ term: { startDate: 'asc' } }, { revision: 'desc' }],
+      }),
+      this.prisma.assessmentHandoff.findMany({
+        where: { studentId, status: 'EXCLUDED' },
+        select: { termId: true },
+      }),
+    ]);
+    const excludedTermIds = new Set(excludedHandoffs.map((h) => h.termId));
     const byTerm = new Map<string, typeof publications[number]>();
     for (const pub of publications) {
+      if (excludedTermIds.has(pub.termId)) continue;
       if (!byTerm.has(pub.termId)) byTerm.set(pub.termId, pub);
     }
     const items = Array.from(byTerm.values()).map((pub) => {

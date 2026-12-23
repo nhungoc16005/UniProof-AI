@@ -472,6 +472,29 @@ export class AppealsService {
             previousStatus: appeal.evidence?.status ?? null,
             nextStatus: EvidenceStatus.NEEDS_HUMAN_REVIEW,
           });
+        } else if (!appeal.evidenceId && appeal.criterionAssessmentId) {
+          const rejectedEvidences = await tx.evidence.findMany({
+            where: {
+              studentId: appeal.studentId,
+              termId,
+              criterionAssessmentId: appeal.criterionAssessmentId,
+              status: { in: [EvidenceStatus.REJECTED, EvidenceStatus.INVALID] },
+            },
+            select: { id: true, status: true },
+          });
+          for (const ev of rejectedEvidences) {
+            await tx.evidence.update({
+              where: { id: ev.id },
+              data: { status: EvidenceStatus.NEEDS_HUMAN_REVIEW },
+            });
+            await this.workflow.audit(tx, officer.id, 'APPEAL_REOPENED_EVIDENCE', ev.id, {
+              appealId,
+              termId,
+              criterionAssessmentId: appeal.criterionAssessmentId,
+              previousStatus: ev.status,
+              nextStatus: EvidenceStatus.NEEDS_HUMAN_REVIEW,
+            });
+          }
         }
       } else if (!term.workflowEnabled && appeal.evidenceId && appeal.evidence?.status === 'APPEALING') {
         // Legacy appeals stored APPEALING on the evidence. Restore its last decision.

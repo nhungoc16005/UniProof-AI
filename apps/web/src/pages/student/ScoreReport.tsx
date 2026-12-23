@@ -423,6 +423,7 @@ export const ScoreReport: React.FC = () => {
 
   const removeEvidenceFile = async (evidence: Evidence, fileId: string) => {
     if (!canWrite) return;
+    if (!window.confirm('Bạn có chắc muốn xóa tệp minh chứng này?')) return;
     try {
       await apiClient.deleteEvidenceDraftFile(evidence.id, fileId);
       clearAiTestResult(evidence.id);

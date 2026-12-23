@@ -541,6 +541,11 @@ export const EditTermDeadlinesModal: React.FC<{
                 onChange={(e) => handleDateChange(field, e.target.value)}
                 className="h-9 w-full px-2.5 border border-slate-200 rounded-lg focus:outline-none focus:border-[#1D6FC2]"
               />
+              {field === 'reviewDeadline' && (
+                <span className="block text-[11px] text-slate-500">
+                  Cần giữ Hạn duyệt (CB) ≤ Hạn phúc khảo; nếu kỳ sắp quá hạn phúc khảo, hãy nâng cả Hạn phúc khảo trước khi công bố.
+                </span>
+              )}
             </label>
           ))}
 

@@ -172,6 +172,9 @@ function loadRealComponent(filePath, mockModules = {}, transformSource = value =
     if (request.endsWith('/classification') || request.endsWith('lib/classification')) {
       return loadRealComponent('../src/lib/classification.ts', {});
     }
+    if (request.endsWith('/sourceLink') || request.endsWith('lib/sourceLink')) {
+      return { renderGroundingSource: (s) => s || null };
+    }
     return require(request);
   };
 
@@ -914,7 +917,6 @@ describe('Quy tắc hiển thị minh chứng theo 16 tiêu chí (ScoreReport)',
       { code: '1', scoringConfig: { kind: 'attendance_penalty' } },
       { code: '3', scoringConfig: { kind: 'academic_effort' } },
       { code: '7', scoringConfig: { kind: 'conduct_penalty' } },
-      { code: '11', scoringConfig: { kind: 'all_conditions' } },
     ];
     for (const c of autoSync) {
       const policy = getCriterionEvidencePolicy(c);
@@ -925,6 +927,7 @@ describe('Quy tắc hiển thị minh chứng theo 16 tiêu chí (ScoreReport)',
     const defaultPass = [
       { code: '2', scoringConfig: { kind: 'group_penalty' } },
       { code: '6', scoringConfig: { kind: 'manual_verified' } },
+      { code: '11', scoringConfig: { kind: 'all_conditions' } },
     ];
     for (const c of defaultPass) {
       const policy = getCriterionEvidencePolicy(c);

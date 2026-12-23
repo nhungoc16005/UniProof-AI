@@ -338,7 +338,6 @@ export const ReviewDetail: React.FC = () => {
           <div className="hidden lg:flex items-center gap-2 text-[11px] text-slate-500 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200 font-mono">
             <span>Phím tắt:</span>
             <span className="font-bold text-slate-800">[A] Duyệt</span>
-            {!usesVersionedRubric && <><span>·</span><span className="font-bold text-slate-800">[S] Sửa điểm</span></>}
             <span>·</span>
             <span className="font-bold text-slate-800">[B] Bổ sung</span>
             <span>·</span>
@@ -394,15 +393,17 @@ export const ReviewDetail: React.FC = () => {
               >
                 Mộc đỏ
               </button>
-              <button
-                type="button"
-                onClick={() => setShowBoxes(!showBoxes)}
-                className={`px-2 py-1 rounded transition text-xs font-medium ${
-                  showBoxes ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'
-                }`}
-              >
-                Khung OCR
-              </button>
+              {boundingBoxes.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowBoxes(!showBoxes)}
+                  className={`px-2 py-1 rounded transition text-xs font-medium ${
+                    showBoxes ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  Khung OCR
+                </button>
+              )}
             </div>
           </div>
 
@@ -892,7 +893,14 @@ export const ReviewDetail: React.FC = () => {
                 <button
                   type="button"
                   disabled={!canReview || isSubmitting}
-                  onClick={() => handleDecisionSubmit('REJECTED')}
+                  onClick={() => {
+                    if (!reasonInput.trim()) {
+                      toast.error('Bắt buộc phải nhập lý do khi Từ chối.');
+                      return;
+                    }
+                    if (!window.confirm('Xác nhận TỪ CHỐI minh chứng này? Hành động này không thể tự hoàn tác nếu chưa có phúc khảo.')) return;
+                    void handleDecisionSubmit('REJECTED');
+                  }}
                   className="w-full py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl shadow-sm transition"
                 >
                   Xác nhận Từ chối hồ sơ
