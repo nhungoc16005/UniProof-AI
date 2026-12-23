@@ -1,5 +1,5 @@
 {
-  "architecture": "mobilenet_v3_small",
+  "architecture": "efficientnet_b0",
   "inputSize": 224,
   "classes": [
     "GIAY_HIEN_MAU",
@@ -10,11 +10,11 @@
     "SU_KIEN_TINH_NGUYEN",
     "SU_KIEN_VAN_NGHE_THE_THAO"
   ],
-  "trainedAt": "2026-12-15T13:07:37.557688+00:00",
-  "epochs": 20,
-  "bestEpoch": 20,
-  "trainSamples": 316,
-  "testSamples": 79,
-  "testAccuracy": 0.9494,
-  "macroF1": 0.8325
+  "trainedAt": "2026-12-23T10:00:03.340850+00:00",
+  "strategy": "2-stage_freeze_unfreeze_diffLR_mixup_randomErasing_earlyStop",
+  "bestEpoch": 9,
+  "trainSamples": 397,
+  "testSamples": 99,
+  "testAccuracy": 0.8384,
+  "macroF1": 0.7442
 }

@@ -1,5 +1,15 @@
 # Nhật ký công việc
 
+## 2026-12-23 — Bổ sung 103 ảnh sự kiện từ Google Drive & huấn luyện lại Model 2 trên 496 ảnh thật
+
+- **Dữ liệu bổ sung (`research/unified-training/cv_dataset/`):** Tải đủ **103/103 ảnh (0 lỗi)** từ thư mục Google Drive `Bổ sung dataset`, chuẩn hóa RGB `.jpg`, khử trùng lặp dHash (Hamming ≤ 2, loại 2 ảnh trùng) và gộp thêm **101 ảnh thật duy nhất** vào 3 lớp thiếu (`SU_KIEN_CLB_NGAY_HOI` +30, `SU_KIEN_TINH_NGUYEN` +31, `SU_KIEN_VAN_NGHE_THE_THAO` +40), nâng tổng `cv_dataset` lên **496 ảnh thật** (`397 train / 99 test`). Cập nhật [unified_dataset_manifest.json](../research/unified-training/unified_dataset_manifest.json).
+- **Huấn luyện Model 2 nâng cấp (`EfficientNet-B0` 7 lớp — 2 giai đoạn chống overfit trên 496 ảnh thật):**
+  - Chiến lược: Stage 1 (4 epoch đóng băng backbone, warmup Head `Dropout 0.35`) → Stage 2 (unfreeze toàn mạng với Differential LR `1.2e-4 / 5e-4`, `AdamW weight_decay=1e-2`, `CosineAnnealingLR`, `MixUp alpha=0.2`, `RandomPerspective`, `RandomErasing`, `label_smoothing=0.08`, Early Stopping `patience=6` dừng tại Epoch 15).
+  - Kết quả Best Epoch 09 so với `MobileNetV3-Small` trên cùng 99 ảnh test: Test Accuracy tăng **80,81% → 83,84%** (`83/99`), Macro-F1 tăng **0,7063 → 0,7442**, Weighted-F1 tăng **0,8021 → 0,8326**.
+  - **3 lớp cốt lõi đạt tuyệt đối 100% (Precision = Recall = F1 = 1,0000):** `GIAY_HIEN_MAU` (5/5), `GIAY_KHEN_GCN` (42/42), `KHONG_PHAI_MINH_CHUNG` (16/16) — phân loại nhóm lớn (*Giấy hiến máu / Giấy khen-GCN / Ảnh sự kiện / Không phải minh chứng*) đạt **99/99 (100%)**.
+  - Các lớp sự kiện chi tiết: `SU_KIEN_CLB_NGAY_HOI` F1 **0,6667** (+0,2223), `SU_KIEN_HOI_TRUONG` F1 **0,6667** (recall 100%), `SU_KIEN_TINH_NGUYEN` F1 **0,4762** (+0,1604), `SU_KIEN_VAN_NGHE_THE_THAO` F1 **0,4000**.
+  - Đã xuất trọng số TorchScript mới vào [event_scene_classifier.pt](../apps/ai-service/model/event_scene_classifier.pt) và [event_scene_classifier.meta.json](../apps/ai-service/model/event_scene_classifier.meta.json). Không thay đổi API contract hay business rules.
+
 ## 2026-12-15 — Train Model 2 ảnh thật (class weights + CosineLR), nút ẩn/hiện mật khẩu, và hiển thị minh chứng bản nháp
 
 - **Unified Dataset & Huấn luyện hợp nhất (`research/unified-training/`, `research/EduPoint_Unified_AI_Training.ipynb`):**
