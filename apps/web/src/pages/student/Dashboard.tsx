@@ -6,6 +6,7 @@ import { useStudentAssessmentAccess } from '../../hooks/useStudentAssessmentAcce
 import { StudentAssessmentNotice } from '../../components/StudentAssessmentNotice';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { ScoreGauge } from '../../components/ui/ScoreGauge';
+import { renderGroundingSource } from '../../lib/sourceLink';
 import {
   PageHeader,
   SectionHeader,
@@ -769,7 +770,7 @@ export const StudentDashboard: React.FC = () => {
                         {acad.summaryItems.length > 0
                           ? acad.summaryItems.join(' · ')
                           : 'Đã tiếp nhận dữ liệu học vụ'}
-                        {acad.source ? ` (Nguồn: ${acad.source})` : ''}
+                        {renderGroundingSource(acad.source)}
                       </p>
                     </div>
                   ))}

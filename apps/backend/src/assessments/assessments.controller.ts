@@ -182,6 +182,28 @@ export class AssessmentsController {
     return this.assessments.finalizeStudentAssessment(staff, studentId, termId);
   }
 
+  @Get('students/:studentId/:termId/quick-approve/preview')
+  @Roles(Role.STAFF)
+  @ApiOperation({ summary: 'Xem trước duyệt nhanh phần sạch (Approve-by-Exception) cho 1 sinh viên' })
+  previewQuickApproveStudent(
+    @CurrentUser() staff: { id: string; role: Role; facultyId?: string },
+    @Param('studentId') studentId: string,
+    @Param('termId') termId: string,
+  ) {
+    return this.assessments.previewQuickApproveStudent(staff, studentId, termId);
+  }
+
+  @Post('students/:studentId/:termId/quick-approve')
+  @Roles(Role.STAFF)
+  @ApiOperation({ summary: 'Thực thi duyệt nhanh phần sạch (Approve-by-Exception) cho 1 sinh viên' })
+  executeQuickApproveStudent(
+    @CurrentUser() staff: { id: string; role: Role; facultyId?: string; fullName?: string },
+    @Param('studentId') studentId: string,
+    @Param('termId') termId: string,
+  ) {
+    return this.assessments.executeQuickApproveStudent(staff, studentId, termId);
+  }
+
   @Post('batch-finalize')
   @Roles(Role.STAFF, Role.ADMIN)
   @ApiOperation({ summary: 'Chốt phiếu hàng loạt (Tối đa 100 phiếu, transaction riêng từng phiếu)' })

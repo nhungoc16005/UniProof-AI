@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <title>EduPoint Simulator · Control Panel & Live DB</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; height: 100%; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0f172a; overflow: hidden; }
+    #appFrame { width: 100%; height: 100%; border: none; background: #fff; }
+    .panel {
+      position: fixed; top: 16px; right: 16px; width: 470px; max-width: calc(100vw - 24px);
+      max-height: calc(100vh - 32px); display: flex; flex-direction: column;
+      background: rgba(15, 23, 42, 0.96); color: #e2e8f0; border: 1px solid #334155;
+      border-radius: 12px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45); backdrop-filter: blur(8px);
+      z-index: 9999; font-size: 12px; transition: width .15s ease;
+    }
+    .panel.minimized { width: auto; max-height: none; }
+    .panel.minimized .panel-body { display: none; }
+    .titlebar {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 9px 12px; background: #1e293b; border-bottom: 1px solid #334155;
+      border-radius: 12px 12px 0 0; cursor: move; user-select: none;
+    }
+    .panel.minimized .titlebar { border-bottom: none; border-radius: 12px; }
+    .title-left { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 12px; color: #f8fafc; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; display: inline-block; }
+    .dot.busy { background: #f59e0b; animation: pulse 1s infinite; }
+    .dot.down { background: #ef4444; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.35} }
+    .badge { padding: 2px 6px; border-radius: 999px; font-size: 10px; font-weight: 700; background: #1d4ed8; color: #dbeafe; }
+    .win-btns { display: flex; gap: 4px; }
+    .icon-btn {
+      background: #334155; color: #e2e8f0; border: none; border-radius: 6px;
+      padding: 4px 8px; font-size: 11px; cursor: pointer; font-weight: 600;
+    }
+    .icon-btn:hover { background: #475569; }
+    .panel-body { overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+    .tabs { display: flex; gap: 4px; background: #1e293b; padding: 4px; border-radius: 8px; }
+    .tab {
+      flex: 1; background: transparent; border: none; color: #94a3b8; padding: 6px 8px;
+      border-radius: 6px; cursor: pointer; font-size: 11px; font-weight: 600;
+    }
+    .tab.active { background: #2563eb; color: #fff; }
+    .card { background: #1e293b; border: 1px solid #334155; border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+    .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+    label { font-size: 11px; color: #94a3b8; display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 80px; }
+    input, select {
+      background: #0f172a; border: 1px solid #475569; color: #f8fafc;
+      border-radius: 6px; padding: 5px 8px; font-size: 12px; width: 100%;
+    }
+    .btn {
+      border: none; border-radius: 6px; padding: 6px 10px; font-size: 11px;
+      font-weight: 600; cursor: pointer; color: #fff; background: #2563eb;
+    }
+    .btn:hover:not(:disabled) { filter: brightness(1.1); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn.secondary { background: #334155; color: #e2e8f0; }
+    .btn.danger { background: #dc2626; }
+    .btn.green { background: #059669; }
+    .grid2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+    .stat { background: #0f172a; border: 1px solid #334155; border-radius: 6px; padding: 7px 9px; }
+    .stat .k { font-size: 10px; color: #94a3b8; text-transform: uppercase; }
+    .stat .v { font-size: 13px; font-weight: 700; color: #f8fafc; margin-top: 2px; }
+    .pill { display: inline-block; padding: 2px 6px; border-radius: 4px; background: #0f172a; border: 1px solid #334155; font-size: 10px; margin: 2px 3px 0 0; }
+    .acc { display: flex; justify-content: space-between; align-items: center; gap: 6px; background: #0f172a; padding: 6px 8px; border-radius: 6px; border: 1px solid #334155; }
+    .acc code { font-size: 11px; color: #93c5fd; }
+    .list { max-height: 210px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; font-family: ui-monospace, monospace; font-size: 11px; }
+    .check-item { padding: 4px 6px; border-radius: 5px; background: #0f172a; display: flex; gap: 6px; align-items: flex-start; }
+    .pass { color: #4ade80; font-weight: 700; }
+    .fail { color: #f87171; font-weight: 700; }
+    .muted { color: #94a3b8; font-size: 11px; }
+  </style>
+</head>
+<body>
+  <iframe id="appFrame" title="EduPoint Web Simulator"></iframe>
+
+  <div class="panel" id="panel">
+    <div class="titlebar" id="titlebar">
+      <div class="title-left">
+        <span class="dot" id="statusDot"></span>
+        <span>EduPoint Sim</span>
+        <span class="badge">AI_MODE=MOCK</span>
+        <span class="muted" id="stageBadge">Sẵn sàng</span>
+      </div>
+      <div class="win-btns">
+        <button class="icon-btn" id="reloadFrameBtn" title="Tải lại giao diện app">↻ App</button>
+        <button class="icon-btn" id="minBtn" title="Thu nhỏ / Mở rộng">─</button>
+      </div>
+    </div>
+
+    <div class="panel-body">
+      <div class="tabs">
+        <button class="tab active" data-tab="control">Điều khiển</button>
+        <button class="tab" data-tab="db">Database Live</button>
+        <button class="tab" data-tab="audit">Kiểm toán & Log</button>
+      </div>
+
+      <!-- TAB 1: CONTROL -->
+      <div id="tab-control" class="card">
+        <div class="row">
+          <label>Số sinh viên
+            <input id="inpCount" type="number" min="4" max="200" value="20" />
+          </label>
+          <label>Dừng ở giai đoạn
+            <select id="inpUntil">
+              <option value="setup">1. Setup (Kỳ, Rubric, Hoạt động, CLB, Học vụ)</option>
+              <option value="students">2. Students (SV chấm & AI Mock)</option>
+              <option value="staff">3. Staff (Khoa duyệt & bàn giao)</option>
+              <option value="full" selected>4. Full (Công bố, Phúc khảo, Chốt kỳ)</option>
+            </select>
+          </label>
+          <label>Chừa pending (Staff)
+            <input id="inpPending" type="number" min="0" max="50" value="0" />
+          </label>
+        </div>
+
+        <div class="row">
+          <button class="btn green" id="runBtn" style="flex:1">▶ Chạy giả lập tới mốc đã chọn</button>
+          <button class="btn danger" id="resetBtn">Reset DB</button>
+        </div>
+
+        <div class="row">
+          <button class="btn secondary" data-quick="setup">Mốc Setup</button>
+          <button class="btn secondary" data-quick="students">Mốc SV + AI</button>
+          <button class="btn secondary" data-quick="staff" data-pending="3">Khoa (chừa 3)</button>
+          <button class="btn secondary" data-quick="full">Toàn trình</button>
+        </div>
+
+        <div class="muted" style="margin-top:4px;font-weight:700;color:#cbd5e1">Tài khoản đăng nhập nhanh (bấm Copy):</div>
+        <div id="accountsBox" style="display:flex;flex-direction:column;gap:4px"></div>
+      </div>
+
+      <!-- TAB 2: DATABASE LIVE -->
+      <div id="tab-db" class="card" style="display:none">
+        <div id="termBox" class="muted">Đang đọc trạng thái edupoint_sim_db...</div>
+        <div class="grid2" id="dbGrid"></div>
+        <div class="muted" style="font-weight:700;color:#cbd5e1">AuditLog mới nhất trong DB:</div>
+        <div class="list" id="auditLogBox"></div>
+      </div>
+
+      <!-- TAB 3: AUDIT & LOGS -->
+      <div id="tab-audit" class="card" style="display:none">
+        <div class="row" style="justify-content:space-between">
+          <span id="checkSummary" style="font-weight:700">Chưa chạy kiểm toán</span>
+          <span class="muted" id="reqSummary"></span>
+        </div>
+        <div class="list" id="checksBox"></div>
+        <div class="muted" style="font-weight:700;color:#cbd5e1">Nhật ký chạy:</div>
+        <div class="list" id="logsBox" style="max-height:110px"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const panel = document.getElementById('panel');
+    const titlebar = document.getElementById('titlebar');
+    const frame = document.getElementById('appFrame');
+    let frameLoaded = false;
+
+    // Kéo thả cửa sổ tự do
+    let dragging = false, ox = 0, oy = 0;
+    titlebar.addEventListener('mousedown', (e) => {
+      if (e.target.closest('button')) return;
+      dragging = true;
+      const rect = panel.getBoundingClientRect();
+      panel.style.right = 'auto';
+      panel.style.left = rect.left + 'px';
+      panel.style.top = rect.top + 'px';
+      ox = e.clientX - rect.left;
+      oy = e.clientY - rect.top;
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (!dragging) return;
+      panel.style.left = Math.max(4, Math.min(window.innerWidth - 120, e.clientX - ox)) + 'px';
+      panel.style.top = Math.max(4, Math.min(window.innerHeight - 40, e.clientY - oy)) + 'px';
+    });
+    window.addEventListener('mouseup', () => (dragging = false));
+
+    document.getElementById('minBtn').onclick = () => {
+      panel.classList.toggle('minimized');
+      document.getElementById('minBtn').textContent = panel.classList.contains('minimized') ? '▢' : '─';
+    };
+    document.getElementById('reloadFrameBtn').onclick = () => { frame.src = frame.src; };
+
+    // Chuyển tab
+    document.querySelectorAll('.tab').forEach((btn) => {
+      btn.onclick = () => {
+        document.querySelectorAll('.tab').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        ['control', 'db', 'audit'].forEach((t) => {
+          document.getElementById('tab-' + t).style.display = btn.dataset.tab === t ? 'flex' : 'none';
+        });
+      };
+    });
+
+    async function post(url, body = {}) {
+      const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      return r.json();
+    }
+
+    async function triggerRun(until, leavePending) {
+      const count = Number(document.getElementById('inpCount').value || 20);
+      await post('/sim-api/run', { count, until, leavePending });
+      refresh();
+    }
+
+    document.getElementById('runBtn').onclick = () =>
+      triggerRun(document.getElementById('inpUntil').value, Number(document.getElementById('inpPending').value || 0));
+
+    document.querySelectorAll('[data-quick]').forEach((b) => {
+      b.onclick = () => {
+        document.getElementById('inpUntil').value = b.dataset.quick;
+        document.getElementById('inpPending').value = b.dataset.pending || '0';
+        triggerRun(b.dataset.quick, Number(b.dataset.pending || 0));
+      };
+    });
+
+    document.getElementById('resetBtn').onclick = async () => {
+      document.getElementById('resetBtn').disabled = true;
+      await post('/sim-api/db/reset');
+      document.getElementById('resetBtn').disabled = false;
+      refresh();
+    };
+
+    function pills(obj) {
+      const entries = Object.entries(obj || {});
+      return entries.length ? entries.map(([k, v]) => `<span class="pill">${k}: <b>${v}</b></span>`).join('') : '<span class="muted">0</span>';
+    }
+
+    window.copyCred = (text, btn) => {
+      navigator.clipboard?.writeText(text);
+      const old = btn.textContent;
+      btn.textContent = '✓ Đã copy';
+      setTimeout(() => (btn.textContent = old), 1000);
+    };
+
+    async function refresh() {
+      try {
+        const s = await (await fetch('/sim-api/state')).json();
+        if (!frameLoaded && s.webUp) {
+          frame.src = `http://localhost:${s.ports.web}`;
+          frameLoaded = true;
+        }
+        const dot = document.getElementById('statusDot');
+        dot.className = 'dot ' + (s.runner.running ? 'busy' : s.backendUp ? '' : 'down');
+        document.getElementById('stageBadge').textContent = s.runner.running
+          ? `Đang chạy (${s.runner.stage})...`
+          : s.backendUp ? `BE :${s.ports.backend} · FE :${s.ports.web}` : 'Backend đang dừng';
+
+        document.getElementById('runBtn').disabled = s.runner.running;
+        document.getElementById('resetBtn').disabled = s.runner.running;
+
+        // Accounts
+        const accs = s.db?.accounts || [];
+        document.getElementById('accountsBox').innerHTML = accs.length
+          ? accs.map((a) => `
+            <div class="acc">
+              <div><b>${a.role}</b> · <code>${a.email}</code><div class="muted">MK: ${a.password} · ${a.label}</div></div>
+              <div style="display:flex;gap:4px;shrink:0">
+                <button class="icon-btn" onclick="copyCred('${a.email}', this)">Copy email</button>
+                <button class="icon-btn" onclick="copyCred('${a.password}', this)">Copy MK</button>
+              </div>
+            </div>`).join('')
+          : '<span class="muted">Chưa có tài khoản mẫu (hãy chạy Setup).</span>';
+
+        // DB Live
+        const t = s.db?.terms?.[0];
+        document.getElementById('termBox').innerHTML = t
+          ? `Kỳ hiện tại: <b>${t.code}</b> · Trạng thái: <span class="pill"><b>${t.status}</b></span>`
+          : 'Chưa có kỳ đánh giá nào trong edupoint_sim_db.';
+
+        const c = s.db?.counts || {};
+        document.getElementById('dbGrid').innerHTML = [
+          ['Users', pills(c.users)],
+          ['Minh chứng', pills(c.evidences)],
+          ['AI Jobs (MOCK)', pills(c.aiJobs)],
+          ['Handoffs', pills(c.handoffs)],
+          ['Phúc khảo', pills(c.appeals)],
+          ['Thông báo', pills(c.notifications)],
+        ].map(([k, v]) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
+
+        document.getElementById('auditLogBox').innerHTML = (s.db?.recentAudits || [])
+          .map((a) => `<div class="check-item"><span class="muted">${new Date(a.createdAt).toLocaleTimeString('vi-VN')}</span><span><b>${a.action}</b> (${a.user?.role || 'SYS'})</span></div>`)
+          .join('') || '<span class="muted">Chưa có log DB.</span>';
+
+        // Audit & logs
+        const ch = s.checks || { passed: 0, failed: 0, items: [] };
+        document.getElementById('checkSummary').textContent = ch.items.length
+          ? `Kết quả: ${ch.passed}/${ch.items.length} PASS`
+          : 'Chưa chạy kiểm toán';
+        document.getElementById('reqSummary').textContent = `HTTP req: ${s.stats.total} · 5xx: ${s.stats.serverErrors}`;
+        document.getElementById('checksBox').innerHTML = ch.items
+          .map((x) => `<div class="check-item"><span class="${x.pass ? 'pass' : 'fail'}">${x.pass ? 'PASS' : 'FAIL'}</span><span>${x.name}</span></div>`)
+          .join('') || '<span class="muted">Bấm "Chạy giả lập" để xem kiểm toán.</span>';
+        document.getElementById('logsBox').innerHTML = (s.runner.logs || []).slice().reverse().map((l) => `<div>${l}</div>`).join('');
+      } catch {}
+    }
+
+    refresh();
+    setInterval(refresh, 2000);
+  </script>
+</body>
+</html>

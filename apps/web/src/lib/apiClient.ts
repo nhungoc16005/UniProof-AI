@@ -1029,6 +1029,26 @@ export const apiClient = {
     const res = await http.post('/assessments/batch-finalize', data, { params: { termId: data.termId } });
     return res.data.data;
   },
+
+  async previewQuickApproveStudent(studentId: string, termId: string): Promise<any> {
+    const res = await http.get(`/assessments/students/${studentId}/${termId}/quick-approve/preview`);
+    return res.data.data;
+  },
+
+  async executeQuickApproveStudent(studentId: string, termId: string): Promise<any> {
+    const res = await http.post(`/assessments/students/${studentId}/${termId}/quick-approve`, {});
+    return res.data.data;
+  },
+
+  async previewQuickApproveQueue(params: { termId?: string; classId?: string; limit?: number }): Promise<any> {
+    const res = await http.get('/reviews/quick-approve/preview', { params });
+    return res.data.data;
+  },
+
+  async executeQuickApproveQueue(data: { termId?: string; classId?: string; evidenceIds?: string[] }): Promise<any> {
+    const res = await http.post('/reviews/quick-approve', data);
+    return res.data.data;
+  },
 };
 
 export type DraftRef={id:string;revision:number;studentCode?:string;blocker?:string}

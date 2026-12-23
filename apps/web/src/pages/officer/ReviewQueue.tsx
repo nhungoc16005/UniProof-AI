@@ -5,7 +5,7 @@ import { useAuth } from '../../context/AuthContext';
 import { Evidence } from '../../types';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { PageHeader } from '../../components/shared/PageHeader';
-import { Search, RefreshCw, ChevronLeft, ChevronRight, ChevronDown, FileCheck, User, ShieldCheck, FileText, Clock, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { Search, RefreshCw, ChevronLeft, ChevronRight, ChevronDown, FileCheck, User, ShieldCheck, FileText, Clock, AlertCircle, CheckCircle2, Sparkles } from 'lucide-react';
 import type { EvidenceQueueSummary } from '../../lib/facultyAnalytics';
 
 const emptySummary: EvidenceQueueSummary = { NEEDS_HUMAN_REVIEW: 0, NEEDS_SUPPLEMENT: 0, PROCESSING: 0, APPROVED: 0, REJECTED: 0, decided: 0 };
@@ -65,6 +65,49 @@ export const ReviewQueue: React.FC = () => {
   const classId = params.get('classId') || '';
   const returnTo = params.get('returnTo');
   const safeReturnTo = returnTo?.startsWith('/officer/evaluations?') ? returnTo : '';
+  const [showQuickModal, setShowQuickModal] = useState(false);
+  const [quickPreview, setQuickPreview] = useState<any>(null);
+  const [quickLoading, setQuickLoading] = useState(false);
+  const [quickExecuting, setQuickExecuting] = useState(false);
+  const [quickError, setQuickError] = useState('');
+  const [quickResultMsg, setQuickResultMsg] = useState('');
+
+  const openQuickApproveModal = async () => {
+    setQuickPreview(null);
+    setQuickError('');
+    setShowQuickModal(true);
+    setQuickLoading(true);
+    try {
+      const data = await apiClient.previewQuickApproveQueue({ termId, classId: classId || undefined, limit: 100 });
+      setQuickPreview(data);
+    } catch (err: any) {
+      setQuickError(err.response?.data?.message || err.message || 'Không kiểm tra được hàng đợi duyệt nhanh.');
+    } finally {
+      setQuickLoading(false);
+    }
+  };
+
+  const confirmQuickApproveQueue = async () => {
+    if (!quickPreview?.eligible?.length) return;
+    setQuickExecuting(true);
+    setQuickError('');
+    try {
+      const res = await apiClient.executeQuickApproveQueue({
+        termId,
+        classId: classId || undefined,
+        evidenceIds: quickPreview.eligible.map((x: any) => x.id),
+      });
+      setShowQuickModal(false);
+      setQuickResultMsg(
+        `Đã duyệt ${res.approvedCount} minh chứng GREEN sạch · Bỏ qua ${res.skippedCount + (quickPreview.skippedCount || 0)} hồ sơ có cảnh báo/phúc khảo/đang khóa.`,
+      );
+      await Promise.all([load(), loadSummary()]);
+    } catch (err: any) {
+      setQuickError(err.response?.data?.message || err.message || 'Không thực thi được duyệt nhanh hàng đợi.');
+    } finally {
+      setQuickExecuting(false);
+    }
+  };
 
   const load = async () => {
     const generation = ++requestId.current;
@@ -285,6 +328,15 @@ export const ReviewQueue: React.FC = () => {
 
         <button
           type="button"
+          onClick={() => void openQuickApproveModal()}
+          className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-3 text-xs font-semibold text-white hover:bg-sky-700 transition-colors cursor-pointer"
+        >
+          <Sparkles className="h-3.5 w-3.5" />
+          Duyệt nhanh GREEN sạch
+        </button>
+
+        <button
+          type="button"
           onClick={() => { void load(); void loadSummary(); }}
           className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC] transition-colors cursor-pointer"
         >
@@ -292,6 +344,12 @@ export const ReviewQueue: React.FC = () => {
           Làm mới
         </button>
       </div>
+      {quickResultMsg && (
+        <div role="status" className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-900">
+          <span>{quickResultMsg}</span>
+          <button type="button" onClick={() => setQuickResultMsg('')} className="text-emerald-700 hover:text-emerald-900 font-bold">✕</button>
+        </div>
+      )}
 
       {error && (
         <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-xs sm:text-sm text-red-800">
@@ -423,6 +481,91 @@ export const ReviewQueue: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {showQuickModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+          <div role="dialog" aria-modal="true" className="w-full max-w-2xl max-h-[85vh] flex flex-col rounded-2xl bg-white p-5 shadow-xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+              <div>
+                <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
+                  <Sparkles className="h-4 w-4 text-sky-600" />
+                  Duyệt nhanh minh chứng AI GREEN sạch
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Tối đa 100 minh chứng/lần · Chỉ duyệt hồ sơ GREEN (≥ 85%), không có cờ cảnh báo/trùng lặp/phúc khảo/khóa bởi cán bộ khác.
+                </p>
+              </div>
+              <button type="button" onClick={() => setShowQuickModal(false)} className="text-slate-400 hover:text-slate-700 p-1 rounded-md">✕</button>
+            </div>
+
+            {quickLoading ? (
+              <div className="p-8 text-center text-xs text-slate-500">Đang quét hàng đợi minh chứng...</div>
+            ) : quickError ? (
+              <div className="rounded-lg bg-rose-50 border border-rose-200 p-3 text-xs text-rose-800">{quickError}</div>
+            ) : quickPreview ? (
+              <div className="space-y-3 flex-1 overflow-y-auto text-xs">
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3">
+                    <div className="text-[11px] font-bold text-emerald-700 uppercase">Đủ điều kiện duyệt nhanh</div>
+                    <div className="text-xl font-extrabold text-emerald-900">{quickPreview.eligibleCount} hồ sơ</div>
+                  </div>
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-3">
+                    <div className="text-[11px] font-bold text-amber-700 uppercase">Dừng lại để kiểm tra tay</div>
+                    <div className="text-xl font-extrabold text-amber-900">{quickPreview.skippedCount} hồ sơ</div>
+                  </div>
+                </div>
+
+                {quickPreview.eligible?.length > 0 && (
+                  <div className="border border-slate-200 rounded-lg divide-y divide-slate-100 max-h-48 overflow-y-auto">
+                    {quickPreview.eligible.map((item: any) => (
+                      <div key={item.id} className="px-3 py-2 flex items-center justify-between gap-2">
+                        <span className="truncate font-medium text-slate-800">
+                          {item.student?.studentCode} · {item.criterionCode ? `TC${item.criterionCode} · ` : ''}{item.declaredActivityName}
+                        </span>
+                        <span className="shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                          GREEN {item.confidence != null ? `${Math.round(item.confidence * 100)}%` : ''}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {quickPreview.skipped?.length > 0 && (
+                  <div className="border border-amber-200 rounded-lg divide-y divide-amber-100 bg-amber-50/40 max-h-40 overflow-y-auto">
+                    {quickPreview.skipped.map((item: any) => (
+                      <div key={item.id} className="px-3 py-1.5 flex items-center justify-between gap-2 text-[11px]">
+                        <span className="truncate text-slate-700">
+                          {item.student?.studentCode} · {item.declaredActivityName}
+                        </span>
+                        <span className="shrink-0 text-amber-800 font-semibold">{item.reason}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : null}
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-200 text-xs">
+              <button
+                type="button"
+                disabled={quickExecuting}
+                onClick={() => setShowQuickModal(false)}
+                className="px-3.5 py-2 rounded-lg border border-slate-200 font-semibold text-slate-600 hover:bg-slate-50"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                disabled={quickExecuting || quickLoading || !quickPreview?.eligibleCount}
+                onClick={() => void confirmQuickApproveQueue()}
+                className="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-700 font-bold text-white transition disabled:opacity-40"
+              >
+                {quickExecuting ? 'Đang duyệt...' : `Xác nhận duyệt nhanh (${quickPreview?.eligibleCount || 0})`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

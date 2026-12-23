@@ -32,6 +32,8 @@ export const AppealsResolution: React.FC = () => {
   const q = params.get('q') || '';
   const classCode = params.get('classCode') || '';
   const [nextLink, setNextLink] = useState('');
+  const [nextEvidenceLink, setNextEvidenceLink] = useState('');
+  const [confirmReject, setConfirmReject] = useState(false);
   const classId = params.get('classId') || '';
   const returnTo = params.get('returnTo');
   const safeReturnTo = returnTo?.startsWith('/officer/evaluations?') ? returnTo : '';
@@ -184,13 +186,20 @@ export const AppealsResolution: React.FC = () => {
     try {
       await apiClient.resolveAppeal(opened.id, { status: decision, resolutionNote: reason });
       if (generation !== requestId.current) return;
-      if (decision === 'ACCEPTED' && opened.criterion)
-        setNextLink(
-          '/officer/students/' +
-            opened.studentId +
-            '/assessment?' +
-            new URLSearchParams({ termId, criterionId: opened.criterion.id }),
-        );
+      if (decision === 'ACCEPTED') {
+        if (opened.criterion) {
+          setNextLink(
+            '/officer/students/' +
+              opened.studentId +
+              '/assessment?' +
+              new URLSearchParams({ termId, criterionId: opened.criterion.id }),
+          );
+        } else {
+          setNextLink('');
+        }
+        setNextEvidenceLink(opened.evidenceId ? `/officer/review/${opened.evidenceId}?returnTo=${encodeURIComponent(location.pathname + location.search)}` : '');
+      }
+      setConfirmReject(false);
       setOpened(null);
       setReason('');
       await Promise.all([load(), loadCounts()]);
@@ -225,14 +234,23 @@ export const AppealsResolution: React.FC = () => {
         </Link>
       )}
 
-      {nextLink && (
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-900">
-          <Link className="font-semibold text-emerald-800 hover:underline" to={nextLink}>
-            Đã chấp thuận đơn phúc khảo · Mở phiếu sinh viên để chấm lại mục tương ứng →
-          </Link>
+      {(nextLink || nextEvidenceLink) && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-900">
+          <div className="flex flex-wrap items-center gap-3">
+            {nextEvidenceLink && (
+              <Link className="font-semibold text-amber-800 hover:underline" to={nextEvidenceLink}>
+                Duyệt lại minh chứng vừa mở lại →
+              </Link>
+            )}
+            {nextLink && (
+              <Link className="font-semibold text-emerald-800 hover:underline" to={nextLink}>
+                Mở phiếu sinh viên để chấm lại mục tương ứng →
+              </Link>
+            )}
+          </div>
           <button
             type="button"
-            onClick={() => setNextLink('')}
+            onClick={() => { setNextLink(''); setNextEvidenceLink(''); }}
             aria-label="Đóng thông báo"
             className="text-emerald-700 hover:text-emerald-900 p-1 rounded cursor-pointer"
           >
@@ -595,14 +613,36 @@ export const AppealsResolution: React.FC = () => {
               </button>
               {opened.status === 'PENDING' && opened.term?.status !== 'CLOSED' && !opened.term?.correctionOnly && !isTermLocked && (
                 <>
-                  <button
-                    disabled={busy || !reason.trim()}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-bold text-red-700 hover:bg-red-100 disabled:opacity-40 disabled:pointer-events-none transition-colors"
-                    onClick={() => void resolve('REJECTED')}
-                  >
-                    <Ban className="h-3.5 w-3.5" />
-                    Bác đơn
-                  </button>
+                  {confirmReject ? (
+                    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-red-300 bg-red-50 px-3 py-1.5 text-xs text-red-900">
+                      <span className="font-semibold">Bác đơn sẽ khóa vĩnh viễn đơn này ở phiên bản hiện tại. Chắc chắn?</span>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => setConfirmReject(false)}
+                        className="rounded border border-slate-300 bg-white px-2.5 py-1 font-semibold text-slate-700 hover:bg-slate-50"
+                      >
+                        Hủy
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void resolve('REJECTED')}
+                        className="rounded bg-red-600 px-2.5 py-1 font-bold text-white hover:bg-red-700"
+                      >
+                        Xác nhận Bác đơn
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      disabled={busy || !reason.trim()}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-bold text-red-700 hover:bg-red-100 disabled:opacity-40 disabled:pointer-events-none transition-colors"
+                      onClick={() => setConfirmReject(true)}
+                    >
+                      <Ban className="h-3.5 w-3.5" />
+                      Bác đơn
+                    </button>
+                  )}
                   <button
                     disabled={busy || !reason.trim()}
                     className="inline-flex items-center gap-1.5 rounded-lg bg-[#1D6FC2] px-4 py-2 text-xs font-bold text-white hover:bg-[#175A9E] disabled:opacity-40 disabled:pointer-events-none transition-colors shadow-2xs"

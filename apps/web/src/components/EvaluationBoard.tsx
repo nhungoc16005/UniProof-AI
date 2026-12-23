@@ -76,7 +76,7 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
   const handleOpenBatchFinalize = () => {
     if (!selected.length) return;
     if (selected.length > 100) {
-      toast.success('Hệ thống chỉ hỗ trợ chốt tối đa 100 phiếu mỗi lần để đảm bảo an toàn hiệu năng.');
+      toast.error('Hệ thống chỉ hỗ trợ chốt tối đa 100 phiếu mỗi lần để đảm bảo an toàn hiệu năng.');
       return;
     }
     setBatchFinalizeResult(null);
@@ -129,6 +129,7 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
       if (currentRequest.current !== requestKey) return;
       setAbsence(result);
       setAbsenceDone(confirm);
+      if (confirm) setRefresh(v => v + 1);
     } catch (err) {
       if (currentRequest.current === requestKey) setError(errorMessage(err));
     } finally { setBusy(false); }

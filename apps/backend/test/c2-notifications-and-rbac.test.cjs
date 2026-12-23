@@ -461,3 +461,66 @@ test('5. AssessmentsService.syncStudentGrounding auto-populates DEFAULT_PASS for
   assert.equal(store.get('c11').suggestedScore, 10);
   assert.equal(store.get('c11').status, 'READY_FOR_REVIEW');
 });
+
+test('6. ReviewsService.submitDecision passes evidence criterionId to workflow.edit for Appeal(ACCEPTED) scope', async () => {
+  const { ReviewsService } = require('../dist/reviews/reviews.service');
+  let capturedOperation;
+  let capturedCriterionId;
+
+  const tx = {
+    evidence: {
+      findUniqueOrThrow: async () => ({ id: 'ev-1', status: 'NEEDS_HUMAN_REVIEW', version: 1, lockedById: null, lockedAt: null }),
+      update: async () => ({ id: 'ev-1', version: 2, status: 'APPROVED', reviews: [], supplementRequests: [] }),
+    },
+    assessmentSubmission: { count: async () => 1 },
+    review: { create: async () => ({ id: 'rev-1' }) },
+    aiProcessingJob: { updateMany: async () => ({ count: 0 }) },
+    supplementRequest: { updateMany: async () => ({ count: 0 }) },
+    criterionAssessment: {
+      findUnique: async () => ({ status: 'FINALIZED', criterionId: 'crit-8', criterion: { scoringConfig: { kind: 'verified_boolean' } } }),
+      update: async () => ({}),
+    },
+    auditLog: { create: async () => ({}) },
+    notification: { create: async () => ({}) },
+  };
+
+  const prisma = {
+    evidence: {
+      findUnique: async () => ({
+        id: 'ev-1',
+        studentId: 'stu-1',
+        termId: 'term-1',
+        status: 'NEEDS_HUMAN_REVIEW',
+        version: 1,
+        declaredActivityName: 'Hoạt động X',
+        criterionAssessmentId: 'ca-8',
+        term: { id: 'term-1', status: 'REVIEWING' },
+        student: { id: 'stu-1', fullName: 'Nguyễn A' },
+        criterionAssessment: { criterionId: 'crit-8' },
+      }),
+    },
+    rubricVersion: { findFirst: async () => ({ id: 'rv-1' }) },
+  };
+
+  const workflow = {
+    scope: async () => {},
+    edit: async (_actor, _studentId, _termId, fn, operation, criterionId) => {
+      capturedOperation = operation;
+      capturedCriterionId = criterionId;
+      // Chỉ cho phép nếu criterionId khớp mục được chấp thuận phúc khảo
+      assert.equal(criterionId, 'crit-8');
+      return fn(tx);
+    },
+  };
+
+  const service = new ReviewsService(prisma, workflow);
+  const res = await service.submitDecision(
+    'ev-1',
+    { id: 'staff-1', fullName: 'Cán bộ Khoa', role: 'STAFF', facultyId: 'fac-1' },
+    { action: 'APPROVED', comment: 'Duyệt lại sau phúc khảo' },
+  );
+
+  assert.equal(res.status, 'APPROVED');
+  assert.equal(capturedOperation, 'review');
+  assert.equal(capturedCriterionId, 'crit-8');
+});

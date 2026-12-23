@@ -7,7 +7,7 @@ import {
   EvaluationRow,
   errorMessage,
   saveEvaluationExcel,
-  evaluationStateLabels,
+  evaluationStatus,
 } from '../EvaluationBoard';
 import {
   Download,
@@ -294,7 +294,7 @@ export const FacultyStudentLookup: React.FC<{
                           </td>
                           <td className="py-2 px-3.5">
                             <span className="inline-block rounded-full border border-[#E8E8EC] bg-[#FAFAFA] px-2 py-0.5 text-[11px] font-medium text-[#0A0A0A]">
-                              {evaluationStateLabels[r.state] || r.state}
+                              {evaluationStatus(r)}
                             </span>
                           </td>
                           <td className="py-2 px-3.5 font-mono">

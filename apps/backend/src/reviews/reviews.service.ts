@@ -4,7 +4,13 @@ import { PrismaService } from '../common/prisma/prisma.service';
 import { WorkflowService } from '../evaluation-workflow/workflow.service';
 import { ReviewDecisionDto, VerificationSourceDto } from './dto/review.dto';
 import { EvidenceStatus, ReviewDecision, Role, TermStatus } from '@prisma/client';
-import { recomputeAndSaveActivityCriterion } from '../activities/activity-aggregator';
+import { recomputeAndSaveActivityCriterion, isActivitySupportedCriterion } from '../activities/activity-aggregator';
+import { getAiMode } from '../evidence/ai-mode';
+import {
+  evaluateQuickApproveEvidence,
+  QUICK_APPROVE_MIN_CONFIDENCE,
+  QUICK_APPROVE_REASON,
+} from './quick-approve.policy';
 
 @Injectable()
 export class ReviewsService {
@@ -62,6 +68,7 @@ export class ReviewsService {
           EvidenceStatus.NEEDS_HUMAN_REVIEW,
           EvidenceStatus.PROCESSING,
           EvidenceStatus.PLAUSIBLE,
+          EvidenceStatus.VERIFIED,
           EvidenceStatus.NEEDS_SUPPLEMENT,
           EvidenceStatus.APPEALING,
           EvidenceStatus.INVALID,
@@ -89,7 +96,7 @@ export class ReviewsService {
           activity: { select: { id: true, name: true } },
           lockedBy: { select: { id: true, fullName: true } },
           anomalyFlags: {
-            select: { id: true, flagType: true, severity: true },
+            select: { id: true, flagType: true, severity: true, description: true },
           },
           aiProcessingJobs: {
             take: 1,
@@ -170,8 +177,8 @@ export class ReviewsService {
     if (!evidence) throw new NotFoundException('Không tìm thấy hồ sơ');
     await this.workflow.scope(officer, evidence.studentId, evidence.termId);
 
-    // Chỉ người đang giữ khóa được mở khóa.
-    if (evidence.lockedById && evidence.lockedById !== officer.id) {
+    // Chỉ người đang giữ khóa hoặc ADMIN được mở khóa.
+    if (officer.role !== Role.ADMIN && evidence.lockedById && evidence.lockedById !== officer.id) {
       throw new ForbiddenException('Bạn không phải người đang giữ khóa hồ sơ này');
     }
 
@@ -190,7 +197,7 @@ export class ReviewsService {
   async submitDecision(evidenceId: string, officer: any, dto: ReviewDecisionDto) {
     const evidence = await this.prisma.evidence.findUnique({
       where: { id: evidenceId },
-      include: { term: true, student: true },
+      include: { term: true, student: true, criterionAssessment: { select: { criterionId: true } } },
     });
 
     if (!evidence) throw new NotFoundException('Không tìm thấy hồ sơ minh chứng');
@@ -203,6 +210,7 @@ export class ReviewsService {
       throw new BadRequestException('Minh chứng chỉ được xác minh tại đây; điểm chính thức phải được chốt ở tiêu chí trong phiếu đánh giá sinh viên.');
     }
 
+    const targetCriterionId = dto.criterionId || evidence.criterionAssessment?.criterionId || undefined;
     return this.workflow.edit(officer, evidence.studentId, evidence.termId, async (tx) => {
       const current = await tx.evidence.findUniqueOrThrow({ where: { id: evidenceId } });
       if (current.lockedById && current.lockedById !== officer.id && current.lockedAt && Date.now() - current.lockedAt.getTime() < 15 * 60 * 1000) throw new ConflictException('Hồ sơ đang được cán bộ khác xử lý');
@@ -210,6 +218,28 @@ export class ReviewsService {
       if (current.version !== evidence.version || current.status !== evidence.status) throw new ConflictException('Minh chứng đã thay đổi, hãy tải lại');
       if (['APPROVED', 'REJECTED', 'WITHDRAWN', 'DRAFT'].includes(current.status)) throw new BadRequestException('Minh chứng đã có quyết định hoặc chưa nộp; không được quyết định lặp');
       if (!dto.comment?.trim()) throw new BadRequestException('Cần ghi lý do quyết định');
+      if (dto.action === ReviewDecision.APPROVED) {
+        const flags = tx.anomalyFlag
+          ? await tx.anomalyFlag.findMany({
+              where: { evidenceId },
+              select: { flagType: true, severity: true, description: true },
+            })
+          : [];
+        const hasSevereFlag =
+          current.status === EvidenceStatus.INVALID ||
+          flags.some(
+            (f) =>
+              f.flagType === 'DUPLICATE' ||
+              f.severity === 'HIGH' ||
+              (typeof f.description === 'string' && f.description.includes('[AI_CRITERION_MISMATCH]')),
+          );
+        const trimmedComment = dto.comment.trim();
+        if (hasSevereFlag && (trimmedComment === 'Đã đối chiếu khớp minh chứng hợp lệ.' || trimmedComment.length < 10)) {
+          throw new BadRequestException(
+            'Minh chứng đang có cảnh báo nghiêm trọng (trùng lặp/lệch tiêu chí/không hợp lệ); cần ghi rõ lý do giải trình tối thiểu 10 ký tự khi phê duyệt',
+          );
+        }
+      }
       if (dto.action === 'REJECTED' && !dto.rejectBasis?.trim()) throw new BadRequestException('Cần ghi căn cứ từ chối');
       if (dto.action === 'SUPPLEMENT_REQUESTED' && !dto.missingItem?.trim()) throw new BadRequestException('Cần ghi nội dung phải bổ sung');
       if (versionedRubric) {
@@ -287,12 +317,12 @@ export class ReviewsService {
       if (evidence.criterionAssessmentId) {
         const linkedAssessment = await tx.criterionAssessment.findUnique({
           where: { id: evidence.criterionAssessmentId },
-          select: { status:true, criterionId: true, criterion: { select: { scoringConfig: true } } },
+          select: { status: true, criterionId: true, criterion: { select: { code: true, scoringConfig: true } } },
         });
-        const config = linkedAssessment?.criterion?.scoringConfig as Record<string, any> | null;
-        if (config && ['activity_threshold', 'community_activity_tier'].includes(String(config.kind))) {
-          if(linkedAssessment.status==='FINALIZED'&&!await tx.assessmentPublication.count({where:{studentId:evidence.studentId,termId:evidence.termId}}))
+        if (linkedAssessment?.criterion && isActivitySupportedCriterion(linkedAssessment.criterion)) {
+          if (linkedAssessment.status === 'FINALIZED' && !await tx.assessmentPublication.count({ where: { studentId: evidence.studentId, termId: evidence.termId } })) {
             throw new BadRequestException('Khoa cần mở lại mục trước khi sửa minh chứng');
+          }
           await recomputeAndSaveActivityCriterion(
             tx,
             { studentId: evidence.studentId, termId: evidence.termId, criterionId: linkedAssessment.criterionId },
@@ -332,7 +362,238 @@ export class ReviewsService {
       });
 
       return updatedEvidence;
+    }, 'review', targetCriterionId);
+  }
+
+  async previewQuickApproveQueue(
+    officer: any,
+    params: { termId?: string; classId?: string; limit?: number },
+  ) {
+    const aiMode = getAiMode();
+    if (aiMode === 'OFF') {
+      throw new BadRequestException('AI đang ở chế độ OFF; không thể dùng Duyệt nhanh theo ngoại lệ.');
+    }
+    const { termId, classId } = params;
+    const limit = Math.min(100, Math.max(1, Number(params.limit || 100)));
+    const scopeWhere = await this.workflow.evidenceScope(officer, termId, classId);
+    const term = termId
+      ? await this.prisma.term.findUnique({ where: { id: termId }, select: { id: true, status: true, workflowEnabled: true } })
+      : null;
+
+    const where: any = {
+      AND: [
+        scopeWhere,
+        { status: { in: [EvidenceStatus.NEEDS_HUMAN_REVIEW, EvidenceStatus.VERIFIED] } },
+        ...(term?.workflowEnabled
+          ? [
+              {
+                student: {
+                  selfAssessmentSubmissions: { some: { termId, status: 'SUBMITTED' } },
+                  assessmentHandoffs: { some: { termId, status: { in: ['WORKING', 'RETURNED'] } } },
+                },
+              },
+            ]
+          : []),
+      ],
+    };
+
+    const candidates = await this.prisma.evidence.findMany({
+      where,
+      take: limit,
+      orderBy: { submittedAt: 'asc' },
+      include: {
+        student: { select: { id: true, fullName: true, studentCode: true, class: { select: { id: true, code: true, name: true } } } },
+        criterionAssessment: { select: { criterionId: true, criterion: { select: { code: true, name: true } } } },
+        anomalyFlags: { select: { id: true, flagType: true, severity: true, description: true } },
+        aiProcessingJobs: {
+          take: 1,
+          orderBy: { createdAt: 'desc' },
+          select: {
+            status: true,
+            pipelineRuns: { take: 1, orderBy: { startedAt: 'desc' }, select: { status: true, output: true } },
+          },
+        },
+      },
     });
+
+    const studentIds = [...new Set(candidates.map((c) => c.studentId))];
+    const pendingAppeals =
+      termId && studentIds.length
+        ? await this.prisma.appeal.findMany({
+            where: { termId, studentId: { in: studentIds }, status: 'PENDING' },
+            select: { studentId: true, evidenceId: true, criterionAssessment: { select: { criterionId: true } } },
+          })
+        : [];
+
+    const eligible: any[] = [];
+    const skipped: any[] = [];
+    for (const ev of candidates) {
+      const svAppeals = pendingAppeals.filter((a) => a.studentId === ev.studentId);
+      const appealCritIds = new Set(svAppeals.map((a) => a.criterionAssessment?.criterionId).filter(Boolean) as string[]);
+      const appealEvIds = new Set(svAppeals.map((a) => a.evidenceId).filter(Boolean) as string[]);
+      const check = evaluateQuickApproveEvidence(ev, officer.id, appealCritIds, appealEvIds);
+      const item = {
+        id: ev.id,
+        declaredActivityName: ev.declaredActivityName,
+        status: ev.status,
+        student: ev.student,
+        criterionCode: ev.criterionAssessment?.criterion?.code ?? null,
+        criterionName: ev.criterionAssessment?.criterion?.name ?? null,
+        confidence: check.confidence,
+        reason: check.reason,
+      };
+      if (check.eligible) eligible.push(item);
+      else skipped.push(item);
+    }
+
+    return {
+      aiMode,
+      minConfidence: QUICK_APPROVE_MIN_CONFIDENCE,
+      totalScanned: candidates.length,
+      eligibleCount: eligible.length,
+      skippedCount: skipped.length,
+      eligible,
+      skipped,
+    };
+  }
+
+  async executeQuickApproveQueue(
+    officer: any,
+    body: { termId?: string; classId?: string; evidenceIds?: string[] },
+  ) {
+    const aiMode = getAiMode();
+    if (aiMode === 'OFF') {
+      throw new BadRequestException('AI đang ở chế độ OFF; không thể dùng Duyệt nhanh theo ngoại lệ.');
+    }
+    let targetIds = Array.isArray(body.evidenceIds) ? [...new Set(body.evidenceIds)].slice(0, 100) : [];
+    if (targetIds.length === 0) {
+      const preview = await this.previewQuickApproveQueue(officer, { termId: body.termId, classId: body.classId, limit: 100 });
+      targetIds = preview.eligible.map((x) => x.id);
+    }
+
+    const approvedIds: string[] = [];
+    const skipped: Array<{ id: string; reason: string }> = [];
+
+    for (const evidenceId of targetIds) {
+      try {
+        const ev = await this.prisma.evidence.findUnique({
+          where: { id: evidenceId },
+          include: {
+            term: true,
+            criterionAssessment: { select: { criterionId: true, criterion: { select: { code: true, scoringConfig: true } } } },
+            anomalyFlags: { select: { flagType: true, severity: true, description: true } },
+            aiProcessingJobs: {
+              take: 1,
+              orderBy: { createdAt: 'desc' },
+              select: { status: true, pipelineRuns: { take: 1, orderBy: { startedAt: 'desc' }, select: { status: true, output: true } } },
+            },
+          },
+        });
+        if (!ev) {
+          skipped.push({ id: evidenceId, reason: 'Không tìm thấy minh chứng' });
+          continue;
+        }
+        await this.workflow.scope(officer, ev.studentId, ev.termId);
+        if (ev.term.status === TermStatus.CLOSED) {
+          skipped.push({ id: evidenceId, reason: 'Kỳ học đã chốt sổ' });
+          continue;
+        }
+
+        const pendingAppeals = await this.prisma.appeal.findMany({
+          where: { termId: ev.termId, studentId: ev.studentId, status: 'PENDING' },
+          select: { evidenceId: true, criterionAssessment: { select: { criterionId: true } } },
+        });
+        const appealCritIds = new Set(pendingAppeals.map((a) => a.criterionAssessment?.criterionId).filter(Boolean) as string[]);
+        const appealEvIds = new Set(pendingAppeals.map((a) => a.evidenceId).filter(Boolean) as string[]);
+        const check = evaluateQuickApproveEvidence(ev, officer.id, appealCritIds, appealEvIds);
+        if (!check.eligible) {
+          skipped.push({ id: evidenceId, reason: check.reason });
+          continue;
+        }
+
+        const targetCriterionId = ev.criterionAssessment?.criterionId || undefined;
+        await this.workflow.edit(officer, ev.studentId, ev.termId, async (tx) => {
+          const current = await tx.evidence.findUniqueOrThrow({ where: { id: evidenceId } });
+          if (!['NEEDS_HUMAN_REVIEW', 'VERIFIED'].includes(current.status)) {
+            throw new ConflictException('Trạng thái minh chứng đã thay đổi');
+          }
+          if (current.lockedById && current.lockedById !== officer.id && current.lockedAt && Date.now() - current.lockedAt.getTime() < 15 * 60 * 1000) {
+            throw new ConflictException('Hồ sơ đang được cán bộ khác khóa xử lý');
+          }
+          await tx.review.create({
+            data: {
+              evidenceId,
+              reviewerId: officer.id,
+              decision: ReviewDecision.APPROVED,
+              criterionId: targetCriterionId || null,
+              finalScore: null,
+              rejectBasis: null,
+              reason: QUICK_APPROVE_REASON,
+            },
+          });
+          await tx.supplementRequest.updateMany({ where: { evidenceId, resolvedAt: null }, data: { resolvedAt: new Date() } });
+          const updated = await tx.evidence.update({
+            where: { id: evidenceId },
+            data: { status: EvidenceStatus.APPROVED, version: { increment: 1 }, lockedById: null, lockedAt: null },
+          });
+          if (ev.criterionAssessmentId) {
+            const linked = await tx.criterionAssessment.findUnique({
+              where: { id: ev.criterionAssessmentId },
+              select: { status: true, criterionId: true, criterion: { select: { code: true, scoringConfig: true } } },
+            });
+            if (linked?.criterion && isActivitySupportedCriterion(linked.criterion)) {
+              if (linked.status === 'FINALIZED' && !(await tx.assessmentPublication.count({ where: { studentId: ev.studentId, termId: ev.termId } }))) {
+                throw new BadRequestException('Khoa cần mở lại mục trước khi sửa minh chứng');
+              }
+              await recomputeAndSaveActivityCriterion(
+                tx,
+                { studentId: ev.studentId, termId: ev.termId, criterionId: linked.criterionId },
+                QUICK_APPROVE_REASON,
+              );
+            } else {
+              await tx.criterionAssessment.update({
+                where: { id: ev.criterionAssessmentId },
+                data: { status: 'NEEDS_VERIFICATION', suggestedScore: null, suggestionReason: null, officialScore: null, officialReason: null, finalizedAt: null, finalReviewerId: null },
+              });
+            }
+          }
+          await tx.auditLog.create({
+            data: {
+              userId: officer.id,
+              action: 'EVIDENCE_QUICK_APPROVE',
+              entityType: 'Evidence',
+              entityId: evidenceId,
+              oldValue: { status: ev.status },
+              newValue: { status: EvidenceStatus.APPROVED, tag: 'QUICK_APPROVE', confidence: check.confidence },
+            },
+          });
+          await tx.notification.create({
+            data: {
+              userId: ev.studentId,
+              relatedEvidenceId: evidenceId,
+              type: 'EVIDENCE_REVIEWED',
+              eventKey: 'EVIDENCE_REVIEWED',
+              dedupeKey: `evidence-quick-review:${evidenceId}:${updated.version}`,
+              title: `Hồ sơ "${ev.declaredActivityName}" đã được duyệt`,
+              content: `Cán bộ ${officer.fullName} đã duyệt minh chứng của bạn. Ghi chú: ${QUICK_APPROVE_REASON}`,
+              targetPath: `/student/evidence/${evidenceId}`,
+              metadata: { evidenceId, termId: ev.termId, action: ReviewDecision.APPROVED, tag: 'QUICK_APPROVE' },
+            },
+          });
+        }, 'review', targetCriterionId);
+
+        approvedIds.push(evidenceId);
+      } catch (err: any) {
+        skipped.push({ id: evidenceId, reason: err?.message || 'Không thể duyệt nhanh hồ sơ này' });
+      }
+    }
+
+    return {
+      approvedCount: approvedIds.length,
+      skippedCount: skipped.length,
+      approvedIds,
+      skipped,
+    };
   }
 
   async addSource(evidenceId: string, officer: any, dto: VerificationSourceDto) {

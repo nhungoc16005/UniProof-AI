@@ -12,16 +12,16 @@ const AUTO_SYNC_SCORING_KINDS = new Set([
   'attendance_penalty',
   'academic_effort',
   'conduct_penalty',
-  'all_conditions',
 ]);
 
 const DEFAULT_PASS_SCORING_KINDS = new Set([
   'group_penalty',
   'manual_verified',
+  'all_conditions',
 ]);
 
-const AUTO_SYNC_FALLBACK_CODES = new Set(['1', '3', '7', '11']);
-const DEFAULT_PASS_FALLBACK_CODES = new Set(['2', '6']);
+const AUTO_SYNC_FALLBACK_CODES = new Set(['1', '3', '7']);
+const DEFAULT_PASS_FALLBACK_CODES = new Set(['2', '6', '11']);
 
 export function getCriterionEvidencePolicy(
   criterion: Pick<Criterion, 'code' | 'scoringConfig'>,

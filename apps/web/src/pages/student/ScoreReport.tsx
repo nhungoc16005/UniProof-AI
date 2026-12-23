@@ -5,6 +5,7 @@ import { StudentAssessmentNotice } from '../../components/StudentAssessmentNotic
 import { useAuth } from '../../context/AuthContext';
 import { apiClient } from '../../lib/apiClient';
 import { getCriterionEvidencePolicy, type EvidenceRequirementPolicy } from '../../lib/criterionEvidencePolicy';
+import { renderGroundingSource } from '../../lib/sourceLink';
 import { Criterion, Evidence, EvidenceAiTestResult, RubricCategory, RubricPayload } from '../../types';
 import { BarChart3, Check, Eye, FilePlus2, FileText, Printer, Save, ScanText, Search, Trash2, X, Sparkles, ZoomIn } from 'lucide-react';
 import { BatchEvidenceUploadModal } from '../../components/student/BatchEvidenceUploadModal';
@@ -567,7 +568,7 @@ export const ScoreReport: React.FC = () => {
                           {criterion.academicGroundings.map((g, gIdx) => (
                             <p key={`${g.criterionCode}-${gIdx}`} className="mt-1">
                               {g.summaryItems?.length ? g.summaryItems.join(' · ') : 'Đã tiếp nhận dữ liệu học vụ'}
-                              {g.source ? ` (Nguồn: ${g.source})` : ''}
+                              {renderGroundingSource(g.source)}
                             </p>
                           ))}
                           {assessment?.suggestedScore != null && <p className="mt-0.5 font-semibold">Điểm gợi ý theo quy chế: {assessment.suggestedScore} / {criterion.maxScore} điểm</p>}

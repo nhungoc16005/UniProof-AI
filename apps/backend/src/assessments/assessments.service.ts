@@ -10,6 +10,12 @@ import { DeadlineExtensionsService } from '../deadline-extensions/deadline-exten
 import { aggregateStudentActivitySources, isActivitySupportedCriterion, recomputeAndSaveActivityCriterion } from '../activities/activity-aggregator';
 import { assertF15Open, assertTermActiveOrReviewing } from '../grounding-import/f15-policy';
 import { criterionReady, criterionComplete, roundScore, studentWindowOpen, sumCategory, unresolvedEvidenceStatuses } from '../evaluation-workflow/evaluation-policy';
+import {
+  evaluateQuickApproveEvidence,
+  QUICK_APPROVE_CRITERION_REASON,
+  QUICK_APPROVE_MIN_CONFIDENCE,
+  QUICK_APPROVE_REASON,
+} from '../reviews/quick-approve.policy';
 
 const EVIDENCE_REQUIRED_SCORING_KINDS = new Set([
   'activity_threshold',
@@ -40,6 +46,57 @@ export function buildDefaultPassData(
     return { healthInsurance: true, residenceDeclaration: true, communityViolations: 0 };
   }
   return null;
+}
+
+export function resolveZeroSelfScoreDefault(
+  criterion: { id: string; code: string },
+  existing: any | undefined,
+  counts: { evidenceCount: number; confirmedActivityCount: number; clubGroundingCount: number },
+) {
+  if (!EVIDENCE_REQUIRED_FALLBACK_CODES.has(criterion.code)) return null;
+  if (existing?.status === CriterionAssessmentStatus.FINALIZED) return null;
+  if (existing?.verifiedData || (existing?.suggestedScore !== null && existing?.suggestedScore !== undefined)) {
+    return null;
+  }
+  if (existing?.selfScore !== 0) return null;
+  if (counts.evidenceCount > 0 || counts.confirmedActivityCount > 0 || counts.clubGroundingCount > 0) {
+    return null;
+  }
+  return {
+    verifiedData: { autoZeroFromSelfScore: true },
+    verificationNote: 'Mặc định 0đ (SV không tham gia / không có căn cứ)',
+    suggestedScore: 0,
+    suggestionReason: 'Sinh viên tự chấm 0đ và không có minh chứng hoặc hoạt động liên quan.',
+    status: CriterionAssessmentStatus.READY_FOR_REVIEW,
+  };
+}
+
+export function summarizeUnresolvedEvidences(pendingEvidences: Array<{ status: string }>) {
+  const counts = {
+    needsHumanReview: 0,
+    needsSupplement: 0,
+    processing: 0,
+    invalid: 0,
+    otherUnresolved: 0,
+  };
+  for (const e of pendingEvidences) {
+    if (e.status === EvidenceStatus.NEEDS_HUMAN_REVIEW) counts.needsHumanReview++;
+    else if (e.status === EvidenceStatus.NEEDS_SUPPLEMENT) counts.needsSupplement++;
+    else if (e.status === EvidenceStatus.PROCESSING) counts.processing++;
+    else if (e.status === EvidenceStatus.INVALID) counts.invalid++;
+    else counts.otherUnresolved++;
+  }
+  const parts: string[] = [];
+  if (counts.needsHumanReview > 0) parts.push(`${counts.needsHumanReview} chờ xem xét`);
+  if (counts.needsSupplement > 0) parts.push(`${counts.needsSupplement} cần bổ sung giấy tờ`);
+  if (counts.processing > 0) parts.push(`${counts.processing} đang xử lý AI`);
+  if (counts.invalid > 0) parts.push(`${counts.invalid} không hợp lệ/nghi vấn`);
+  if (counts.otherUnresolved > 0) parts.push(`${counts.otherUnresolved} chờ hoàn tất xác minh/khiếu nại`);
+  return {
+    total: pendingEvidences.length,
+    ...counts,
+    message: `Còn ${pendingEvidences.length} minh chứng chưa giải quyết xong (${parts.join(', ')})`,
+  };
 }
 
 function resolveDefaultPassPreview(
@@ -324,12 +381,44 @@ export class AssessmentsService {
         })
       : [];
 
+    const [activityAttendances, criterionEvidences] = await Promise.all([
+      tx.activityParticipant
+        ? tx.activityParticipant.findMany({
+            where: { studentId, status: 'CONFIRMED', activity: { termId } },
+            select: { activity: { select: { criterionId: true } } },
+          })
+        : Promise.resolve([]),
+      tx.evidence
+        ? tx.evidence.findMany({
+            where: {
+              studentId,
+              termId,
+              status: { in: [EvidenceStatus.APPROVED, ...unresolvedEvidenceStatuses] as any },
+              criterionAssessmentId: { not: null },
+            },
+            select: { criterionAssessment: { select: { criterionId: true } } },
+          })
+        : Promise.resolve([]),
+    ]);
+
+    const confirmedActivityCountByCriterion = new Map<string, number>();
+    for (const row of activityAttendances) {
+      const cid = row.activity?.criterionId;
+      if (cid) confirmedActivityCountByCriterion.set(cid, (confirmedActivityCountByCriterion.get(cid) || 0) + 1);
+    }
+    const evidenceCountByCriterion = new Map<string, number>();
+    for (const ev of criterionEvidences) {
+      const cid = ev.criterionAssessment?.criterionId;
+      if (cid) evidenceCountByCriterion.set(cid, (evidenceCountByCriterion.get(cid) || 0) + 1);
+    }
+
     for (const criterion of version.criteria) {
       const configKind = String((criterion.scoringConfig as Record<string, unknown> | null)?.kind || '');
       const isClubCriterion = ['4', '13', '14'].includes(criterion.code) || configKind === 'leadership_duty';
       const isAcademicCriterion = ['1', '3', '7'].includes(criterion.code);
       const isDefaultPassCriterion = DEFAULT_PASS_KINDS.has(configKind);
-      if (!isClubCriterion && !isAcademicCriterion && !isDefaultPassCriterion) continue;
+      const isZeroFallbackCandidate = term.evidenceBasisWorkflowEnabled && EVIDENCE_REQUIRED_FALLBACK_CODES.has(criterion.code);
+      if (!isClubCriterion && !isAcademicCriterion && !isDefaultPassCriterion && !isZeroFallbackCandidate) continue;
       if ((isAcademicCriterion || isDefaultPassCriterion) && !term.evidenceBasisWorkflowEnabled) continue;
 
       const existing = await tx.criterionAssessment.findUnique({
@@ -451,6 +540,29 @@ export class AssessmentsService {
                 officialReason: null,
                 finalReviewerId: null,
                 finalizedAt: null,
+              },
+            });
+          }
+        }
+        continue;
+      }
+
+      if (!isAcademicCriterion) {
+        if (isZeroFallbackCandidate && existing) {
+          const zeroDefault = resolveZeroSelfScoreDefault(criterion, existing, {
+            evidenceCount: evidenceCountByCriterion.get(criterion.id) || 0,
+            confirmedActivityCount: confirmedActivityCountByCriterion.get(criterion.id) || 0,
+            clubGroundingCount: clubGroundings.filter((row) => row.criterionCode === criterion.code).length,
+          });
+          if (zeroDefault) {
+            await tx.criterionAssessment.update({
+              where: { id: existing.id },
+              data: {
+                verifiedData: zeroDefault.verifiedData as Prisma.InputJsonValue,
+                verificationNote: zeroDefault.verificationNote,
+                suggestedScore: zeroDefault.suggestedScore,
+                suggestionReason: zeroDefault.suggestionReason,
+                status: zeroDefault.status,
               },
             });
           }
@@ -815,7 +927,30 @@ export class AssessmentsService {
         update: { status: 'SUBMITTED', submittedAt: new Date(), returnedAt: null, returnReason: null, returnedById: null },
       });
 
-      if (isNewWorkflow) await this.syncStudentGrounding(tx, studentId, termId, version.id);
+      if (isNewWorkflow) {
+        await this.syncStudentGrounding(tx, studentId, termId, version.id);
+        for (const category of version.categories || []) {
+          for (const criterion of category.criteria || []) {
+            if (isActivitySupportedCriterion(criterion)) {
+              const [hasApprovedEvidence, hasConfirmedActivity] = await Promise.all([
+                tx.evidence.count({
+                  where: { studentId, termId, status: EvidenceStatus.APPROVED, criterionAssessment: { criterionId: criterion.id } },
+                }),
+                tx.activityParticipant.count({
+                  where: { studentId, status: 'CONFIRMED', activity: { termId, criterionId: criterion.id } },
+                }),
+              ]);
+              if (hasApprovedEvidence > 0 || hasConfirmedActivity > 0) {
+                await recomputeAndSaveActivityCriterion(
+                  tx,
+                  { studentId, termId, criterionId: criterion.id },
+                  'Tự động đồng bộ lại căn cứ hoạt động khi sinh viên nộp lại phiếu.',
+                );
+              }
+            }
+          }
+        }
+      }
 
       for (const evidence of currentDrafts) {
         const hasFiles = evidence.files.length > 0;
@@ -906,11 +1041,36 @@ export class AssessmentsService {
     const readiness = result.term?.workflowEnabled && staff.role === Role.STAFF ? await this.workflow.list(staff, termId, new WorkflowQueryDto(), true) : null;
     const row = readiness?.items.find(r => r.studentId === studentId);
     const legacyReview = !result.term?.workflowEnabled && staff.role === Role.STAFF && !!result.permissions?.canReview;
-    const clubGroundings = sentSnapshot ? [] : await this.prisma.clubLeadershipGrounding.findMany({
-      where: { studentId, termId, status: 'ACTIVE' },
-      select: { id: true, batchId: true, criterionCode: true, organizationName: true, roleTitle: true, source: true, note: true },
-      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
-    });
+    const [clubGroundings, activityCountsForZero, evidenceCountsForZero] = sentSnapshot
+      ? [[], [], []]
+      : await Promise.all([
+          this.prisma.clubLeadershipGrounding.findMany({
+            where: { studentId, termId, status: 'ACTIVE' },
+            select: { id: true, batchId: true, criterionCode: true, organizationName: true, roleTitle: true, source: true, note: true },
+            orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+          }),
+          this.prisma.activityParticipant.findMany({
+            where: { studentId, status: 'CONFIRMED', activity: { termId } },
+            select: { activity: { select: { criterionId: true } } },
+          }),
+          this.prisma.evidence.findMany({
+            where: {
+              studentId,
+              termId,
+              status: { in: [EvidenceStatus.APPROVED, ...unresolvedEvidenceStatuses] as any },
+              criterionAssessmentId: { not: null },
+            },
+            select: { criterionAssessment: { select: { criterionId: true } } },
+          }),
+        ]);
+    const actCountMap = new Map<string, number>();
+    for (const r of activityCountsForZero) {
+      if (r.activity?.criterionId) actCountMap.set(r.activity.criterionId, (actCountMap.get(r.activity.criterionId) || 0) + 1);
+    }
+    const evCountMap = new Map<string, number>();
+    for (const e of evidenceCountsForZero) {
+      if (e.criterionAssessment?.criterionId) evCountMap.set(e.criterionAssessment.criterionId, (evCountMap.get(e.criterionAssessment.criterionId) || 0) + 1);
+    }
 
     return {
       ...result,
@@ -921,13 +1081,22 @@ export class AssessmentsService {
         ...category,
         criteria: category.criteria.map((criterion) => {
           const rawAssessment = byCriterion.get(criterion.id) || null;
-          const assessment = result.term?.evidenceBasisWorkflowEnabled
+          const clubsForCriterion = clubGroundings.filter(source => source.criterionCode === criterion.code);
+          let assessment = result.term?.evidenceBasisWorkflowEnabled
             ? (resolveDefaultPassPreview(criterion, rawAssessment ?? undefined) ?? null)
             : rawAssessment;
+          if (result.term?.evidenceBasisWorkflowEnabled && assessment) {
+            const zeroFallback = resolveZeroSelfScoreDefault(criterion, assessment, {
+              evidenceCount: evCountMap.get(criterion.id) || 0,
+              confirmedActivityCount: actCountMap.get(criterion.id) || 0,
+              clubGroundingCount: clubsForCriterion.length,
+            });
+            if (zeroFallback) assessment = { ...assessment, ...zeroFallback };
+          }
           return {
             ...criterion,
             assessment,
-            clubGroundings: clubGroundings.filter(source => source.criterionCode === criterion.code),
+            clubGroundings: clubsForCriterion,
           };
         }),
       })),
@@ -948,7 +1117,7 @@ export class AssessmentsService {
       if(!current||current.status!=='FINALIZED'||current.updatedAt.toISOString()!==body.updatedAt)
         throw new ConflictException('Mục đã thay đổi, hãy tải lại phiếu');
       const result=await tx.criterionAssessment.update({where:{id:current.id},data:{status:'NEEDS_VERIFICATION',officialScore:null,officialReason:null,
-        finalizedAt:null,finalReviewerId:null,suggestedScore:null,suggestionReason:null,verificationNote:null}});
+        finalizedAt:null,finalReviewerId:null,suggestedScore:null,suggestionReason:null,verificationNote:null,verifiedData:Prisma.DbNull}});
       await tx.auditLog.create({data:{userId:staff.id,action:'CRITERION_REOPENED',entityType:'CriterionAssessment',entityId:current.id,
         oldValue:{officialScore:current.officialScore,officialReason:current.officialReason,finalReviewerId:current.finalReviewerId,finalizedAt:current.finalizedAt?.toISOString()??null},
         newValue:{studentId,termId,criterionId,reason,status:result.status}}});
@@ -971,17 +1140,17 @@ export class AssessmentsService {
     await this.ensureSubmittedForStaffReview(studentId, termId, criterion.rubricVersionId!);
     return this.workflow.edit(staff, studentId, termId, async (tx) => {
     if (!await tx.assessmentSubmission.count({ where: { studentId, termId, status: 'SUBMITTED' } })) throw new BadRequestException('Sinh viên chưa nộp phiếu');
+    const previous = await tx.criterionAssessment.findUnique({
+      where: { studentId_termId_criterionId: { studentId, termId, criterionId } },
+    });
+    if (previous?.status === 'FINALIZED' && !(await tx.assessmentPublication.count({ where: { studentId, termId } }))) {
+      throw new BadRequestException('Cần mở lại mục trước khi xác minh');
+    }
     const config = criterion.scoringConfig as Record<string, unknown> | null;
     const verifiedData = { ...body.data };
     let evaluation: { status: 'READY_FOR_REVIEW' | 'NEEDS_VERIFICATION'; suggestedScore: number | null; reason: string };
 
     if (isActivitySupportedCriterion(criterion)) {
-      const previous = await tx.criterionAssessment.findUnique({
-        where: { studentId_termId_criterionId: { studentId, termId, criterionId } },
-      });
-      if (previous?.status === 'FINALIZED' && !(await tx.assessmentPublication.count({ where: { studentId, termId } }))) {
-        throw new BadRequestException('Cần mở lại mục trước khi xác minh');
-      }
       const aggregation = await aggregateStudentActivitySources(tx, { studentId, termId, criterionId });
       const kind = String(config?.kind || '');
       const hasServerSources =
@@ -1130,23 +1299,23 @@ export class AssessmentsService {
       blockers.push('Sinh viên đã bị ghi nhận không nộp hoặc loại trừ');
     }
 
-    // Chặn cả hai trạng thái NEEDS_HUMAN_REVIEW và NEEDS_SUPPLEMENT + các trạng thái chưa xử lý khác (Point 3)
+    // Chặn tất cả trạng thái minh chứng chưa giải quyết xong (Point 3)
     const pendingEvidences = await this.prisma.evidence.findMany({
       where: {
         studentId,
         termId,
         status: { in: [...unresolvedEvidenceStatuses] as any },
       },
-      select: { id: true, status: true, declaredActivityName: true },
+      select: {
+        id: true,
+        status: true,
+        declaredActivityName: true,
+        criterionAssessment: { select: { criterion: { select: { code: true } } } },
+      },
     });
 
-    const needsHumanReviewCount = pendingEvidences.filter((e) => e.status === EvidenceStatus.NEEDS_HUMAN_REVIEW).length;
-    const needsSupplementCount = pendingEvidences.filter((e) => e.status === EvidenceStatus.NEEDS_SUPPLEMENT).length;
-
     if (pendingEvidences.length > 0) {
-      blockers.push(
-        `Còn ${pendingEvidences.length} minh chứng chưa giải quyết xong (${needsHumanReviewCount} chờ xem xét, ${needsSupplementCount} cần bổ sung giấy tờ)`,
-      );
+      blockers.push(summarizeUnresolvedEvidences(pendingEvidences).message);
     }
 
     const pendingAppeals = await this.prisma.appeal.count({
@@ -1156,19 +1325,54 @@ export class AssessmentsService {
       blockers.push(`Còn ${pendingAppeals} khiếu nại đang chờ xử lý`);
     }
 
-    const assessments = await this.prisma.criterionAssessment.findMany({
-      where: { studentId, termId, criterion: { rubricVersionId: version.id } },
-      include: { criterion: true },
-    });
+    const [assessments, confirmedActs, activeClubs, criterionEvs] = await Promise.all([
+      this.prisma.criterionAssessment.findMany({
+        where: { studentId, termId, criterion: { rubricVersionId: version.id } },
+        include: { criterion: true },
+      }),
+      this.prisma.activityParticipant.findMany({
+        where: { studentId, status: 'CONFIRMED', activity: { termId } },
+        select: { activity: { select: { criterionId: true } } },
+      }),
+      this.prisma.clubLeadershipGrounding.findMany({
+        where: { studentId, termId, status: 'ACTIVE' },
+        select: { criterionCode: true },
+      }),
+      this.prisma.evidence.findMany({
+        where: {
+          studentId,
+          termId,
+          status: { in: [EvidenceStatus.APPROVED, ...unresolvedEvidenceStatuses] as any },
+          criterionAssessmentId: { not: null },
+        },
+        select: { criterionAssessment: { select: { criterionId: true } } },
+      }),
+    ]);
     const byCriterionId = new Map(assessments.map((a) => [a.criterionId, a]));
+    const actCountMap = new Map<string, number>();
+    for (const r of confirmedActs) {
+      if (r.activity?.criterionId) actCountMap.set(r.activity.criterionId, (actCountMap.get(r.activity.criterionId) || 0) + 1);
+    }
+    const evCountMap = new Map<string, number>();
+    for (const e of criterionEvs) {
+      if (e.criterionAssessment?.criterionId) evCountMap.set(e.criterionAssessment.criterionId, (evCountMap.get(e.criterionAssessment.criterionId) || 0) + 1);
+    }
 
     const criteriaSummary = version.criteria
       .sort((a, b) => a.code.localeCompare(b.code, 'vi', { numeric: true }))
       .map((criterion) => {
         const rawCa = byCriterionId.get(criterion.id);
-        const ca = term.evidenceBasisWorkflowEnabled
+        let ca = term.evidenceBasisWorkflowEnabled
           ? resolveDefaultPassPreview(criterion, rawCa)
           : rawCa;
+        if (term.evidenceBasisWorkflowEnabled && ca) {
+          const zeroFallback = resolveZeroSelfScoreDefault(criterion, ca, {
+            evidenceCount: evCountMap.get(criterion.id) || 0,
+            confirmedActivityCount: actCountMap.get(criterion.id) || 0,
+            clubGroundingCount: activeClubs.filter((c) => c.criterionCode === criterion.code).length,
+          });
+          if (zeroFallback) ca = { ...ca, ...zeroFallback };
+        }
         const isFinalized = criterionComplete(ca);
         const isReady = criterionReady(ca);
         const currentOfficial = ca?.officialScore ?? null;
@@ -1216,6 +1420,12 @@ export class AssessmentsService {
       canFinalize: blockers.length === 0,
       blockers,
       warnings: [],
+      pendingEvidences: pendingEvidences.map((e) => ({
+        id: e.id,
+        status: e.status,
+        declaredActivityName: e.declaredActivityName,
+        criterionCode: e.criterionAssessment?.criterion?.code ?? null,
+      })),
       criteria: criteriaSummary,
       criteriaSummary,
       totalProjectedScore: computeVersionTotalScore(version, projectedByCriterionId),
@@ -1379,8 +1589,9 @@ export class AssessmentsService {
     let failureCount = 0;
 
     for (const studentId of uniqueIds) {
+      let studentInfo: { studentCode: string | null; fullName: string } | null = null;
       try {
-        const studentInfo = await this.prisma.user.findUnique({
+        studentInfo = await this.prisma.user.findUnique({
           where: { id: studentId },
           select: { studentCode: true, fullName: true },
         });
@@ -1495,6 +1706,8 @@ export class AssessmentsService {
       } catch (err: any) {
         results.push({
           studentId,
+          studentCode: studentInfo?.studentCode || undefined,
+          fullName: studentInfo?.fullName || undefined,
           success: false,
           finalizedCount: 0,
           blockers: [err.message || 'Lỗi khi chốt phiếu'],
@@ -1509,5 +1722,322 @@ export class AssessmentsService {
       failureCount,
       results,
     };
+  }
+
+  async previewQuickApproveStudent(
+    staff: { id: string; role: Role; facultyId?: string | null },
+    studentId: string,
+    termId: string,
+  ) {
+    const aiMode = getAiMode();
+    if (aiMode === 'OFF') {
+      throw new BadRequestException('AI đang ở chế độ OFF; không thể dùng Duyệt nhanh theo ngoại lệ.');
+    }
+    await this.workflow.scope(staff, studentId, termId);
+    const term = await this.prisma.term.findUnique({ where: { id: termId } });
+    if (!term) throw new NotFoundException('Không tìm thấy kỳ đánh giá');
+    assertF15Open(term);
+
+    const version = await this.prisma.rubricVersion.findFirst({
+      where: { termId, status: 'PUBLISHED' },
+      include: { criteria: true },
+      orderBy: { version: 'desc' },
+    });
+    if (!version) throw new NotFoundException('Kỳ này chưa có bộ tiêu chí được ban hành');
+
+    const [submission, handoff, pendingAppeals, evidences, assessments, confirmedActs, activeClubs] = await Promise.all([
+      this.prisma.assessmentSubmission.findFirst({ where: { studentId, termId, status: 'SUBMITTED' } }),
+      this.prisma.assessmentHandoff.findUnique({ where: { studentId_termId: { studentId, termId } } }),
+      this.prisma.appeal.findMany({
+        where: { studentId, termId, status: 'PENDING' },
+        select: { id: true, evidenceId: true, criterionAssessment: { select: { criterionId: true } } },
+      }),
+      this.prisma.evidence.findMany({
+        where: { studentId, termId, status: { in: [...unresolvedEvidenceStatuses] as any } },
+        include: {
+          criterionAssessment: { select: { criterionId: true, criterion: { select: { code: true, name: true } } } },
+          anomalyFlags: { select: { flagType: true, severity: true, description: true } },
+          aiProcessingJobs: {
+            take: 1,
+            orderBy: { createdAt: 'desc' },
+            select: { status: true, pipelineRuns: { take: 1, orderBy: { startedAt: 'desc' }, select: { status: true, output: true } } },
+          },
+        },
+      }),
+      this.prisma.criterionAssessment.findMany({
+        where: { studentId, termId, criterion: { rubricVersionId: version.id } },
+        include: { criterion: true },
+      }),
+      this.prisma.activityParticipant.findMany({
+        where: { studentId, status: 'CONFIRMED', activity: { termId } },
+        select: { activity: { select: { criterionId: true } } },
+      }),
+      this.prisma.clubLeadershipGrounding.findMany({
+        where: { studentId, termId, status: 'ACTIVE' },
+        select: { criterionCode: true },
+      }),
+    ]);
+
+    if (!submission) throw new BadRequestException('Sinh viên chưa nộp phiếu rèn luyện');
+    if (handoff?.status === 'SENT') throw new BadRequestException('Phiếu đã gửi CTSV');
+    if (handoff?.status === 'EXCLUDED') throw new BadRequestException('Sinh viên đã bị loại trừ');
+
+    const appealCritIds = new Set(pendingAppeals.map((a) => a.criterionAssessment?.criterionId).filter(Boolean) as string[]);
+    const appealEvIds = new Set(pendingAppeals.map((a) => a.evidenceId).filter(Boolean) as string[]);
+
+    const evidencesToApprove: Array<{ id: string; criterionCode: string | null; declaredActivityName: string; confidence: number | null }> = [];
+    const evidencesToStop: Array<{ id: string; criterionCode: string | null; declaredActivityName: string; status: string; reason: string }> = [];
+    const cleanEvidenceIdsByCriterion = new Map<string, number>();
+    const blockedCriterionReasons = new Map<string, string[]>();
+
+    for (const ev of evidences) {
+      const critId = ev.criterionAssessment?.criterionId || '';
+      const critCode = ev.criterionAssessment?.criterion?.code ?? null;
+      const check = evaluateQuickApproveEvidence(ev, staff.id, appealCritIds, appealEvIds);
+      if (check.eligible) {
+        evidencesToApprove.push({ id: ev.id, criterionCode: critCode, declaredActivityName: ev.declaredActivityName, confidence: check.confidence });
+        if (critId) cleanEvidenceIdsByCriterion.set(critId, (cleanEvidenceIdsByCriterion.get(critId) || 0) + 1);
+      } else {
+        evidencesToStop.push({ id: ev.id, criterionCode: critCode, declaredActivityName: ev.declaredActivityName, status: ev.status, reason: check.reason });
+        if (critId) {
+          const list = blockedCriterionReasons.get(critId) || [];
+          list.push(check.reason);
+          blockedCriterionReasons.set(critId, list);
+        }
+      }
+    }
+
+    const byCriterionId = new Map(assessments.map((a) => [a.criterionId, a]));
+    const actCountMap = new Map<string, number>();
+    for (const r of confirmedActs) {
+      if (r.activity?.criterionId) actCountMap.set(r.activity.criterionId, (actCountMap.get(r.activity.criterionId) || 0) + 1);
+    }
+    const evCountMap = new Map<string, number>();
+    for (const ev of evidences) {
+      const cid = ev.criterionAssessment?.criterionId;
+      if (cid) evCountMap.set(cid, (evCountMap.get(cid) || 0) + 1);
+    }
+
+    const criteriaToFinalize: Array<{ criterionId: string; code: string; name: string; selfScore: number | null; suggestedScore: number | null; scoreDiffers: boolean }> = [];
+    const criteriaToStop: Array<{ criterionId: string; code: string; name: string; reason: string }> = [];
+
+    for (const criterion of [...version.criteria].sort((a, b) => a.code.localeCompare(b.code, 'vi', { numeric: true }))) {
+      const rawCa = byCriterionId.get(criterion.id);
+      let ca = resolveDefaultPassPreview(criterion, rawCa);
+      if (ca) {
+        const zeroFallback = resolveZeroSelfScoreDefault(criterion, ca, {
+          evidenceCount: evCountMap.get(criterion.id) || 0,
+          confirmedActivityCount: actCountMap.get(criterion.id) || 0,
+          clubGroundingCount: activeClubs.filter((c) => c.criterionCode === criterion.code).length,
+        });
+        if (zeroFallback) ca = { ...ca, ...zeroFallback };
+      }
+
+      if (criterionComplete(ca)) continue;
+      if (appealCritIds.has(criterion.id)) {
+        criteriaToStop.push({ criterionId: criterion.id, code: criterion.code, name: criterion.name, reason: 'Đang có đơn phúc khảo chờ xử lý' });
+        continue;
+      }
+      const evReasons = blockedCriterionReasons.get(criterion.id);
+      if (evReasons?.length) {
+        criteriaToStop.push({ criterionId: criterion.id, code: criterion.code, name: criterion.name, reason: [...new Set(evReasons)].join('; ') });
+        continue;
+      }
+
+      const willApproveCleanActivity = (cleanEvidenceIdsByCriterion.get(criterion.id) || 0) > 0 && isActivitySupportedCriterion(criterion);
+      if (criterionReady(ca) || willApproveCleanActivity) {
+        const suggested = ca?.suggestedScore ?? null;
+        const self = ca?.selfScore ?? null;
+        criteriaToFinalize.push({
+          criterionId: criterion.id,
+          code: criterion.code,
+          name: criterion.name,
+          selfScore: self,
+          suggestedScore: suggested,
+          scoreDiffers: self !== null && suggested !== null && self !== suggested,
+        });
+      } else {
+        const self = ca?.selfScore ?? null;
+        criteriaToStop.push({
+          criterionId: criterion.id,
+          code: criterion.code,
+          name: criterion.name,
+          reason: self && self > 0 ? `SV tự chấm ${self}đ nhưng chưa có căn cứ xác minh` : 'Chưa có căn cứ xác minh để đề xuất điểm',
+        });
+      }
+    }
+
+    return {
+      aiMode,
+      minConfidence: QUICK_APPROVE_MIN_CONFIDENCE,
+      canFinalizeAll: evidencesToStop.length === 0 && criteriaToStop.length === 0,
+      evidencesToApprove,
+      evidencesToStop,
+      criteriaToFinalize,
+      criteriaToStop,
+    };
+  }
+
+  async executeQuickApproveStudent(
+    staff: { id: string; role: Role; facultyId?: string | null; fullName?: string },
+    studentId: string,
+    termId: string,
+  ) {
+    const aiMode = getAiMode();
+    if (aiMode === 'OFF') {
+      throw new BadRequestException('AI đang ở chế độ OFF; không thể dùng Duyệt nhanh theo ngoại lệ.');
+    }
+
+    return this.workflow.edit(staff, studentId, termId, async (tx) => {
+      const term = await tx.term.findUnique({ where: { id: termId } });
+      if (!term) throw new NotFoundException('Không tìm thấy kỳ đánh giá');
+      assertF15Open(term);
+
+      const version = await tx.rubricVersion.findFirst({
+        where: { termId, status: 'PUBLISHED' },
+        include: { criteria: true },
+        orderBy: { version: 'desc' },
+      });
+      if (!version) throw new NotFoundException('Kỳ này chưa có bộ tiêu chí được ban hành');
+
+      const submission = await tx.assessmentSubmission.findFirst({ where: { studentId, termId, status: 'SUBMITTED' } });
+      if (!submission) throw new BadRequestException('Sinh viên chưa nộp phiếu rèn luyện');
+      const handoff = await tx.assessmentHandoff.findUnique({ where: { studentId_termId: { studentId, termId } } });
+      if (handoff?.status === 'SENT') throw new BadRequestException('Phiếu đã gửi CTSV');
+      if (handoff?.status === 'EXCLUDED') throw new BadRequestException('Sinh viên đã bị loại trừ');
+
+      const pendingAppeals = await tx.appeal.findMany({
+        where: { studentId, termId, status: 'PENDING' },
+        select: { evidenceId: true, criterionAssessment: { select: { criterionId: true } } },
+      });
+      const appealCritIds = new Set(pendingAppeals.map((a) => a.criterionAssessment?.criterionId).filter(Boolean) as string[]);
+      const appealEvIds = new Set(pendingAppeals.map((a) => a.evidenceId).filter(Boolean) as string[]);
+
+      const unresolved = await tx.evidence.findMany({
+        where: { studentId, termId, status: { in: [...unresolvedEvidenceStatuses] as any } },
+        include: {
+          criterionAssessment: { select: { id: true, status: true, criterionId: true, criterion: { select: { code: true, scoringConfig: true } } } },
+          anomalyFlags: { select: { flagType: true, severity: true, description: true } },
+          aiProcessingJobs: {
+            take: 1,
+            orderBy: { createdAt: 'desc' },
+            select: { status: true, pipelineRuns: { take: 1, orderBy: { startedAt: 'desc' }, select: { status: true, output: true } } },
+          },
+        },
+      });
+
+      let approvedEvidenceCount = 0;
+      const stoppedEvidences: Array<{ id: string; reason: string }> = [];
+      const touchedActivityCriterionIds = new Set<string>();
+
+      for (const ev of unresolved) {
+        const check = evaluateQuickApproveEvidence(ev, staff.id, appealCritIds, appealEvIds);
+        if (!check.eligible) {
+          stoppedEvidences.push({ id: ev.id, reason: check.reason });
+          continue;
+        }
+        await tx.review.create({
+          data: {
+            evidenceId: ev.id,
+            reviewerId: staff.id,
+            decision: 'APPROVED',
+            criterionId: ev.criterionAssessment?.criterionId || null,
+            finalScore: null,
+            rejectBasis: null,
+            reason: QUICK_APPROVE_REASON,
+          },
+        });
+        await tx.supplementRequest.updateMany({ where: { evidenceId: ev.id, resolvedAt: null }, data: { resolvedAt: new Date() } });
+        await tx.evidence.update({
+          where: { id: ev.id },
+          data: { status: EvidenceStatus.APPROVED, version: { increment: 1 }, lockedById: null, lockedAt: null },
+        });
+        await tx.auditLog.create({
+          data: {
+            userId: staff.id,
+            action: 'EVIDENCE_QUICK_APPROVE',
+            entityType: 'Evidence',
+            entityId: ev.id,
+            oldValue: { status: ev.status },
+            newValue: { status: EvidenceStatus.APPROVED, tag: 'QUICK_APPROVE', confidence: check.confidence },
+          },
+        });
+        const linked = ev.criterionAssessment;
+        if (linked?.criterion && isActivitySupportedCriterion(linked.criterion)) {
+          touchedActivityCriterionIds.add(linked.criterionId);
+        }
+        approvedEvidenceCount++;
+      }
+
+      for (const critId of touchedActivityCriterionIds) {
+        await recomputeAndSaveActivityCriterion(tx, { studentId, termId, criterionId: critId }, QUICK_APPROVE_REASON);
+      }
+
+      await this.syncStudentGrounding(tx, studentId, termId, version.id);
+
+      const [remainingUnresolved, assessmentsAfter] = await Promise.all([
+        tx.evidence.findMany({
+          where: { studentId, termId, status: { in: [...unresolvedEvidenceStatuses] as any } },
+          select: { criterionAssessment: { select: { criterionId: true } } },
+        }),
+        tx.criterionAssessment.findMany({
+          where: { studentId, termId, criterion: { rubricVersionId: version.id } },
+        }),
+      ]);
+
+      const blockedByUnresolved = new Set(
+        remainingUnresolved.map((e) => e.criterionAssessment?.criterionId).filter(Boolean) as string[],
+      );
+      const byCrit = new Map(assessmentsAfter.map((a) => [a.criterionId, a]));
+
+      let finalizedCriteriaCount = 0;
+      const stoppedCriteria: Array<{ criterionId: string; code: string; reason: string }> = [];
+
+      for (const criterion of version.criteria) {
+        const ca = byCrit.get(criterion.id);
+        if (criterionComplete(ca)) continue;
+        if (appealCritIds.has(criterion.id)) {
+          stoppedCriteria.push({ criterionId: criterion.id, code: criterion.code, reason: 'Đang có đơn phúc khảo chờ xử lý' });
+          continue;
+        }
+        if (blockedByUnresolved.has(criterion.id)) {
+          stoppedCriteria.push({ criterionId: criterion.id, code: criterion.code, reason: 'Còn minh chứng chưa duyệt' });
+          continue;
+        }
+        if (criterionReady(ca) && ca && ca.suggestedScore !== null) {
+          await tx.criterionAssessment.update({
+            where: { id: ca.id },
+            data: {
+              officialScore: ca.suggestedScore,
+              officialReason: QUICK_APPROVE_CRITERION_REASON,
+              status: CriterionAssessmentStatus.FINALIZED,
+              finalReviewerId: staff.id,
+              finalizedAt: new Date(),
+            },
+          });
+          await tx.auditLog.create({
+            data: {
+              userId: staff.id,
+              action: 'CRITERION_QUICK_FINALIZED',
+              entityType: 'CriterionAssessment',
+              entityId: ca.id,
+              oldValue: { status: ca.status, suggestedScore: ca.suggestedScore },
+              newValue: { officialScore: ca.suggestedScore, status: CriterionAssessmentStatus.FINALIZED, tag: 'QUICK_APPROVE' },
+            },
+          });
+          finalizedCriteriaCount++;
+        } else {
+          stoppedCriteria.push({ criterionId: criterion.id, code: criterion.code, reason: 'Chưa đủ căn cứ để chốt tự động' });
+        }
+      }
+
+      return {
+        approvedEvidenceCount,
+        finalizedCriteriaCount,
+        stoppedCriteriaCount: stoppedCriteria.length,
+        stoppedEvidences,
+        stoppedCriteria,
+      };
+    });
   }
 }

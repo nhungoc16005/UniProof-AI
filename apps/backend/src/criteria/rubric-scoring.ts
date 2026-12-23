@@ -262,7 +262,12 @@ export function evaluateRubricCriterion(maxScore: number, configValue: unknown, 
         return { status: 'NEEDS_VERIFICATION', suggestedScore: null, reason: 'Mức thành tích chưa được xác nhận hợp lệ.' };
       }
       score = Number(tiers[data.awardTier]);
-      reason = data.awardTier === 'CONSOLATION_OR_HIGHER' ? 'Có giải từ khuyến khích trở lên: 3 điểm.' : 'Có xác nhận tham gia nhưng không đạt giải: 2 điểm.';
+      reason =
+        data.awardTier === 'CONSOLATION_OR_HIGHER'
+          ? 'Có giải từ khuyến khích trở lên: 3 điểm.'
+          : data.awardTier === 'NONE'
+            ? 'Không tham gia hoặc không có giải: 0 điểm.'
+            : 'Có xác nhận tham gia nhưng không đạt giải: 2 điểm.';
       break;
     }
     case 'activity_threshold': {

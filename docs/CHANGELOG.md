@@ -1,5 +1,45 @@
 # Nhật ký công việc
 
+## 2026-12-23 — Bổ sung tính năng Duyệt theo ngoại lệ (`Approve-by-Exception` — Duyệt nhanh phần sạch, dừng ở phần có vấn đề)
+
+- **Phạm vi:**
+  - **Backend:** [quick-approve.policy.ts](../apps/backend/src/reviews/quick-approve.policy.ts) (mới), [reviews.service.ts](../apps/backend/src/reviews/reviews.service.ts), [reviews.controller.ts](../apps/backend/src/reviews/reviews.controller.ts), [assessments.service.ts](../apps/backend/src/assessments/assessments.service.ts), [assessments.controller.ts](../apps/backend/src/assessments/assessments.controller.ts), [approve-by-exception.test.cjs](../apps/backend/test/approve-by-exception.test.cjs) (mới).
+  - **Frontend:** [apiClient.ts](../apps/web/src/lib/apiClient.ts), [StudentAssessment.tsx](../apps/web/src/pages/officer/StudentAssessment.tsx), [ReviewQueue.tsx](../apps/web/src/pages/officer/ReviewQueue.tsx).
+- **Thay đổi thực tế:**
+  1. **Quy tắc "Phần sạch" ([quick-approve.policy.ts](file:///Users/nguyenthanhhuyen/Pictures/tai_lieu/PBL6/apps/backend/src/reviews/quick-approve.policy.ts)):**
+     - Chỉ chấp nhận minh chứng `NEEDS_HUMAN_REVIEW` / `VERIFIED`, không bị cán bộ khác khóa, AI job `COMPLETED`, `tier === 'GREEN'`, độ tin cậy `>= 0.85`, không có bất kỳ `AnomalyFlag` nào (`DUPLICATE`, `AI_CRITERION_MISMATCH`, `auditSampled`, ...), và không có `Appeal PENDING`.
+     - Chặn rõ ràng nếu `AI_MODE === 'OFF'`.
+  2. **API & Modal xem trước cho từng SV (`/officer/students/:studentId/assessment`):**
+     - `GET/POST /assessments/students/:studentId/:termId/quick-approve(/preview)`: phân tách rõ mục sẽ duyệt (`GREEN` sạch + tiêu chí sẵn sàng chốt theo `suggestedScore`, luôn cảnh báo nếu `selfScore !== suggestedScore`) và mục dừng lại để kiểm tra tay; ghi nhận `Review` + `AuditLog` (`EVIDENCE_QUICK_APPROVE`, `CRITERION_QUICK_FINALIZED`) dưới `reviewerId` của cán bộ bấm.
+  3. **API & Modal xem trước trên Hàng đợi Khoa (`/officer/queue`):**
+     - `GET/POST /reviews/quick-approve(/preview)` (tối đa 100 minh chứng/lần) kèm nút **`Duyệt nhanh GREEN sạch`** và Modal xem trước số lượng duyệt / bỏ qua.
+- **Kiểm chứng:**
+  - Backend: `npx tsc --noEmit && npm run build` (0 lỗi); 18 bộ pure unit tests (bao gồm `approve-by-exception.test.cjs` 3/3) -> **228/228 PASS (25 suites)**.
+  - Frontend: `npx tsc --noEmit && npm run build` (`vite build` ✓ `1717 modules`), `npx vitest run` (**5/5 PASS**), `node --test scripts/faculty-analytics.test.cjs` (**6/6 PASS**).
+  - `tools/simulator`: chưa chạy được do PostgreSQL local tại `127.0.0.1:5432` (Docker) đang tắt.
+
+## 2026-12-23 — Đợt D1 & D2: Vá deadlock, đồng bộ trạng thái & hoàn thiện UX luồng chấm điểm Khoa (`STAFF`)
+
+- **Phạm vi:**
+  - **Backend:** [dut-rubric.ts](../apps/backend/src/criteria/dut-rubric.ts), [rubric-scoring.ts](../apps/backend/src/criteria/rubric-scoring.ts), [assessments.service.ts](../apps/backend/src/assessments/assessments.service.ts), [activity-aggregator.ts](../apps/backend/src/activities/activity-aggregator.ts), [reviews.service.ts](../apps/backend/src/reviews/reviews.service.ts), [reviews.controller.ts](../apps/backend/src/reviews/reviews.controller.ts), [d1-staff-grading-fixes.test.cjs](../apps/backend/test/d1-staff-grading-fixes.test.cjs) (mới).
+  - **Frontend:** [ReviewDetail.tsx](../apps/web/src/pages/officer/ReviewDetail.tsx), [StudentAssessment.tsx](../apps/web/src/pages/officer/StudentAssessment.tsx), [AppealsResolution.tsx](../apps/web/src/pages/officer/AppealsResolution.tsx), [EvaluationBoard.tsx](../apps/web/src/components/EvaluationBoard.tsx), [FacultyStudentLookup.tsx](../apps/web/src/components/officer/FacultyStudentLookup.tsx), [criterionEvidencePolicy.ts](../apps/web/src/lib/criterionEvidencePolicy.ts), [index.ts](../apps/web/src/types/index.ts).
+- **Thay đổi thực tế:**
+  1. **Đợt D1 (Backend):**
+     - Thêm mức `NONE: 0` cho `TC5` (`award_tier`) trong `dut-rubric.ts` & `rubric-scoring.ts`.
+     - Thêm `resolveZeroSelfScoreDefault`: tự động gợi ý `0đ` (`READY_FOR_REVIEW`) cho các tiêu chí `TC4, 5, 8, 9, 10, 12, 13, 14, 15, 16` khi `selfScore === 0` và chưa có minh chứng/hoạt động/CLB (giữ chặn khi `selfScore > 0`).
+     - Đồng bộ `EvidenceStatus`: thêm `VERIFIED` & `anomalyFlags.description` vào `getQueue` mặc định, loại `DRAFT` khỏi `hasUnresolvedEvidence` trong `activity-aggregator.ts`, dùng `summarizeUnresolvedEvidences` để tổng thành phần luôn bằng `N` và trả danh sách `pendingEvidences` trong `previewFinalizeStudent`.
+     - Dùng `isActivitySupportedCriterion` trong `submitDecision` để tự recompute cho cả `TC5` và `TC13`, đồng thời bắt buộc lý do giải trình (>= 10 ký tự) khi duyệt `APPROVED` minh chứng có cờ nghiêm trọng (`DUPLICATE`, `INVALID`, `AI_CRITERION_MISMATCH`, `HIGH`).
+     - Đưa guard chặn ghi đè `FINALIZED` ra cho toàn bộ 16 tiêu chí ở `verifyCriterion`, đồng bộ lại tiêu chí hoạt động có minh chứng `APPROVED`/hoạt động `CONFIRMED` khi SV nộp lại sau `Trả sinh viên`, reset `verifiedData` khi `reopenCriterion`, sửa nhánh `catch` trong `batchFinalizeAssessments` giữ đủ `studentCode`/`fullName`, và cho phép `ADMIN` mở khóa `releaseEvidence`.
+  2. **Đợt D2 (Frontend):**
+     - `ReviewDetail.tsx`: bỏ qua phím tắt khi giữ `Ctrl/Cmd/Alt` hoặc mở drawer/modal, gỡ dead-code `[S] Sửa điểm`, bắt buộc lý do giải trình >= 10 ký tự khi duyệt hồ sơ có cờ cảnh báo nghiêm trọng, và tự nhả khóa `releaseEvidence` khi rời trang.
+     - `StudentAssessment.tsx` & `criterionEvidencePolicy.ts`: thêm `NONE` cho `TC5`, bổ sung 10 nhãn tiếng Việt trong `fieldLabels`, đồng bộ `TC11` là `DEFAULT_PASS`, xóa ghi chú mặc định và hiển thị diff `Mặc định X → Cán bộ điều chỉnh Y` khi sửa giảm điểm `DEFAULT_PASS`, kiểm tra `!verificationNote.trim()` trên FE, reset `finalReason` khi đổi `assessment`, disable nút `Trả sinh viên` khi `submission.status !== 'SUBMITTED'`, kẹp trần `catSelfTotal`, và bổ sung link minh chứng kẹt + nút `Đi tới tiêu chí` + `totalProjectedScore` trong modal `Chốt phiếu`.
+     - `AppealsResolution.tsx`: thêm xác nhận trước khi `Bác đơn` và link trực tiếp tới `/officer/review/:evidenceId` sau khi `Chấp thuận`.
+     - `EvaluationBoard.tsx` & `FacultyStudentLookup.tsx`: đổi `toast.success` → `toast.error` khi chọn >100 SV chốt hàng loạt, refresh ngay sau batch `Ghi nhận không nộp`, và dùng chung `evaluationStatus(r)`.
+- **Kiểm chứng:**
+  - Backend: `npx tsc --noEmit && npm run build` (0 lỗi); 17 bộ pure unit tests (bao gồm `d1-staff-grading-fixes.test.cjs` 7/7) -> **225/225 PASS (25 suites)**. *(Không chạy `grounding-import-and-batch-finalize.test.cjs` trong lượt gộp cuối do có 1 ca pre-existing lệch `ORGANIZER` vs `BAN_TO_CHUC`).*
+  - Frontend: `npx tsc --noEmit && npm run build` (`vite build` ✓ `1717 modules`), `npx vitest run` (**5/5 PASS**), `node --test scripts/faculty-analytics.test.cjs` (**6/6 PASS**).
+  - `tools/simulator` (`--count=20 --until=full`): chưa chạy được do PostgreSQL local tại `127.0.0.1:5432` (Docker) đang tắt.
+
 ## 2026-12-23 — Bổ sung khối Ghi nhận từ Nhà trường & Khoa trên Trang chủ Sinh viên (`/student`)
 
 - **Phạm vi:**

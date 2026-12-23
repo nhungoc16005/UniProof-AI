@@ -103,9 +103,28 @@ export const ReviewDetail: React.FC = () => {
     }
   };
 
+  const isClaimedRef = React.useRef(false);
+  useEffect(() => {
+    isClaimedRef.current = isClaimedByMe;
+  }, [isClaimedByMe]);
+
+  useEffect(() => {
+    const releaseOnLeave = () => {
+      if (!id || !isClaimedRef.current) return;
+      isClaimedRef.current = false;
+      void apiClient.releaseEvidence(id).catch(() => {});
+    };
+    window.addEventListener('pagehide', releaseOnLeave);
+    return () => {
+      window.removeEventListener('pagehide', releaseOnLeave);
+      releaseOnLeave();
+    };
+  }, [id]);
+
   const handleReleaseClaim = async () => {
     if (!id) return;
     try {
+      isClaimedRef.current = false;
       await apiClient.releaseEvidence(id);
       setIsClaimedByMe(false);
       navigate(backTo);
@@ -138,22 +157,35 @@ export const ReviewDetail: React.FC = () => {
   const canReview = evidence?.permissions?.canReview ?? false;
   const canRequestSupplement = canReview && !!evidence?.permissions?.reviewDeadline
     && Date.parse(evidence.permissions.reviewDeadline) > Date.now();
+  const hasSevereWarning =
+    evidence?.status === 'INVALID' ||
+    (evidence?.anomalyFlags || []).some(
+      (f: any) =>
+        f.flagType === 'DUPLICATE' ||
+        f.severity === 'HIGH' ||
+        (typeof f.description === 'string' && f.description.includes('[AI_CRITERION_MISMATCH]')),
+    );
 
-  // Global hotkeys for rapid review (A = Approve, S = Score adjust, B = Supplement, R = Reject, Esc = Cancel)
+  // Global hotkeys for rapid review (A = Approve, B = Supplement, R = Reject, Esc = Cancel)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (!canReview) return;
-      const target = e.target as HTMLElement;
-      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT') {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (confirmSupplementLimit || showAddSourceDrawer || showCriteriaGuideDrawer) return;
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      if (
+        target.tagName === 'INPUT' ||
+        target.tagName === 'TEXTAREA' ||
+        target.tagName === 'SELECT' ||
+        target.isContentEditable
+      ) {
         return;
       }
 
       if (e.key === 'a' || e.key === 'A') {
         e.preventDefault();
         setActiveAction('APPROVED');
-      } else if (e.key === 's' || e.key === 'S') {
-        e.preventDefault();
-        if (!evidence?.criterionAssessment?.criterion?.rubricVersionId) setActiveAction('SCORE_ADJUSTED');
       } else if (e.key === 'b' || e.key === 'B') {
         e.preventDefault();
         if (canRequestSupplement) setActiveAction('SUPPLEMENT_REQUESTED');
@@ -167,7 +199,7 @@ export const ReviewDetail: React.FC = () => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [evidence?.criterionAssessment?.criterion?.rubricVersionId, canReview]);
+  }, [canReview, canRequestSupplement, confirmSupplementLimit, showAddSourceDrawer, showCriteriaGuideDrawer]);
 
   if (isLoading) {
     return (
@@ -217,12 +249,12 @@ export const ReviewDetail: React.FC = () => {
         return;
       }
     }
-    if (!usesVersionedRubric && (decision === 'APPROVED' || decision === 'SCORE_ADJUSTED') && finalScoreInput === undefined) {
-      toast.error('Cần có điểm được xác định từ căn cứ đã đối chiếu trước khi duyệt.');
+    if (decision === 'APPROVED' && hasSevereWarning && reasonInput.trim().length < 10) {
+      toast.error('Hồ sơ đang có cảnh báo nghiêm trọng (trùng lặp/lệch tiêu chí/không hợp lệ). Vui lòng nhập lý do giải trình tối thiểu 10 ký tự.');
       return;
     }
-    if ((decision === 'REJECTED' || decision === 'SUPPLEMENT_REQUESTED' || decision === 'SCORE_ADJUSTED') && !reasonInput.trim()) {
-      toast.error('Bắt buộc phải nhập lý do khi Từ chối, Sửa điểm hoặc Yêu cầu bổ sung.');
+    if ((decision === 'REJECTED' || decision === 'SUPPLEMENT_REQUESTED') && !reasonInput.trim()) {
+      toast.error('Bắt buộc phải nhập lý do khi Từ chối hoặc Yêu cầu bổ sung.');
       return;
     }
 
@@ -232,13 +264,13 @@ export const ReviewDetail: React.FC = () => {
       await apiClient.reviewEvidence(evidence.id, {
         decision: decision,
         expectedVersion: evidence.version,
-        finalScore: !usesVersionedRubric && (decision === 'APPROVED' || decision === 'SCORE_ADJUSTED') ? finalScoreInput : undefined,
-        reason: reasonInput || (decision === 'APPROVED' ? 'Đã đối chiếu khớp minh chứng hợp lệ.' : ''),
+        reason: reasonInput.trim() || (decision === 'APPROVED' ? 'Đã đối chiếu khớp minh chứng hợp lệ.' : ''),
         rejectBasis: decision === 'REJECTED' ? rejectBasisInput : undefined,
         missingItem: decision === 'SUPPLEMENT_REQUESTED' ? missingItemInput : undefined,
         supplementDeadline: decision === 'SUPPLEMENT_REQUESTED' && deadlineInput ? new Date(deadlineInput + '+07:00').toISOString() : undefined,
       });
 
+      isClaimedRef.current = false;
       toast.success(`Đã hoàn tất xử lý hồ sơ: ${decision}`);
       navigate(backTo);
     } catch (err: any) {
@@ -684,21 +716,8 @@ export const ReviewDetail: React.FC = () => {
                     : 'bg-slate-50 text-slate-800 border-slate-200 hover:bg-slate-100'
                 }`}
               >
-                {usesVersionedRubric ? 'Xác nhận minh chứng [A]' : 'Duyệt hồ sơ [A]'}
+                Xác nhận minh chứng [A]
               </button>
-
-              {!usesVersionedRubric && <button
-                type="button"
-                disabled={!canReview || isSubmitting}
-                onClick={() => setActiveAction('SCORE_ADJUSTED')}
-                className={`py-2 px-2 text-xs font-bold rounded-xl border transition text-center ${
-                  activeAction === 'SCORE_ADJUSTED'
-                    ? 'bg-sky-600 text-white border-sky-600 shadow-sm'
-                    : 'bg-slate-50 text-slate-800 border-slate-200 hover:bg-slate-100'
-                }`}
-              >
-                Sửa điểm [S]
-              </button>}
 
               <button
                 type="button"
@@ -728,115 +747,42 @@ export const ReviewDetail: React.FC = () => {
             </div>
 
             {/* Action Form Submissions */}
-            {activeAction === 'APPROVED' && (() => {
-              if (usesVersionedRubric) return <div className="p-4 bg-emerald-50/70 border border-emerald-200 rounded-xl space-y-3 text-xs"><p className="text-sm text-emerald-950">Xác nhận tính hợp lệ của minh chứng. Điểm chính thức được cán bộ chốt riêng tại phiếu đánh giá tiêu chí của sinh viên.</p><button type="button" disabled={!canReview || isSubmitting} onClick={() => handleDecisionSubmit('APPROVED')} className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-sm transition">Xác nhận minh chứng hợp lệ</button></div>;
-              const appliedCriterion = evidence?.criterion || evidence?.aiSuggestions?.[0]?.criterion;
-              const maxLimit = appliedCriterion?.maxScore ?? 0;
-              return (
-                <div className="p-4 bg-emerald-50/70 border border-emerald-200 rounded-xl space-y-3 text-xs">
-                  {/* Cap Tracker Widget */}
-                  {appliedCriterion && (
-                    <div className="p-2.5 bg-white/90 border border-emerald-200 rounded-lg space-y-1">
-                      <div className="flex items-center justify-between text-emerald-950 font-bold">
-                        <span className="truncate pr-2">Mục áp dụng: {appliedCriterion.name}</span>
-                        <span className="shrink-0 bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded text-[11px] border border-emerald-300">
-                          Trần tối đa: {maxLimit}đ
-                        </span>
-                      </div>
-                      {finalScoreInput !== undefined && finalScoreInput > maxLimit && (
-                        <p className="text-[11px] text-amber-700 font-bold pt-0.5">
-                          Cảnh báo: Điểm duyệt ({finalScoreInput}đ) vượt mức trần tối đa quy định ({maxLimit}đ)!
-                        </p>
-                      )}
-                    </div>
-                  )}
-
-                  <div className="flex items-center justify-between">
-                    <span className="font-semibold text-emerald-950">Điểm phê duyệt chính thức:</span>
-                    <div className="flex items-center gap-1.5">
-                      <input
-                        type="number"
-                        step="0.5"
-                        max={maxLimit}
-                        value={finalScoreInput}
-                        onChange={(e) => setFinalScoreInput(e.target.value === '' ? undefined : parseFloat(e.target.value))}
-                        className="w-24 p-1.5 border border-emerald-300 rounded font-bold text-center bg-white text-emerald-900 text-sm"
-                      />
-                      <span className="font-bold text-emerald-900">điểm</span>
-                    </div>
+            {activeAction === 'APPROVED' && (
+              <div className={`p-4 rounded-xl space-y-3 text-xs border ${hasSevereWarning ? 'bg-amber-50 border-amber-300' : 'bg-emerald-50/70 border-emerald-200'}`}>
+                {hasSevereWarning ? (
+                  <div className="rounded-lg bg-rose-50 border border-rose-200 p-2.5 text-rose-900 space-y-1">
+                    <p className="font-bold">⚠️ Cảnh báo: Minh chứng đang có cờ nghi vấn / trùng lặp / lệch tiêu chí!</p>
+                    <p className="text-[11px]">Nếu vẫn xác nhận hợp lệ, bạn bắt buộc phải ghi rõ lý do giải trình (tối thiểu 10 ký tự).</p>
                   </div>
-                  <button
-                    type="button"
-                    disabled={isSubmitting || finalScoreInput === undefined || finalScoreInput > maxLimit}
-                    onClick={() => handleDecisionSubmit('APPROVED')}
-                    className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-sm transition"
-                  >
-                    Xác nhận Duyệt hồ sơ & Ghi điểm
-                  </button>
+                ) : (
+                  <p className="text-sm text-emerald-950">
+                    Xác nhận tính hợp lệ của minh chứng. Điểm chính thức được cán bộ chốt riêng tại phiếu đánh giá tiêu chí của sinh viên.
+                  </p>
+                )}
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-800 mb-1">
+                    {hasSevereWarning ? 'Lý do giải trình phê duyệt (bắt buộc, tối thiểu 10 ký tự):' : 'Ghi chú xác nhận (tùy chọn):'}
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={reasonInput}
+                    onChange={(e) => setReasonInput(e.target.value)}
+                    placeholder={hasSevereWarning ? 'VD: Đã đối chiếu danh sách gốc của Ban tổ chức, xác nhận hợp lệ...' : 'Có thể để trống để dùng ghi chú mặc định...'}
+                    className="w-full p-2 border border-slate-300 rounded-xl bg-white"
+                  />
                 </div>
-              );
-            })()}
-
-            {activeAction === 'SCORE_ADJUSTED' && (() => {
-              const appliedCriterion = evidence?.criterion || evidence?.aiSuggestions?.[0]?.criterion;
-              const maxLimit = appliedCriterion?.maxScore ?? 0;
-              return (
-                <div className="p-4 bg-sky-50/70 border border-sky-200 rounded-xl space-y-3 text-xs">
-                  {/* Cap Tracker Widget */}
-                  {appliedCriterion && (
-                    <div className="p-2.5 bg-white/90 border border-sky-200 rounded-lg space-y-1">
-                      <div className="flex items-center justify-between text-sky-950 font-bold">
-                        <span className="truncate pr-2">Mục áp dụng: {appliedCriterion.name}</span>
-                        <span className="shrink-0 bg-sky-100 text-sky-800 px-2 py-0.5 rounded text-[11px] border border-sky-300">
-                          Trần tối đa: {maxLimit}đ
-                        </span>
-                      </div>
-                      {finalScoreInput !== undefined && finalScoreInput > maxLimit && (
-                        <p className="text-[11px] text-amber-700 font-bold pt-0.5">
-                          Cảnh báo: Điểm sửa ({finalScoreInput}đ) vượt mức trần tối đa ({maxLimit}đ)!
-                        </p>
-                      )}
-                    </div>
-                  )}
-
-                  <div className="flex items-center justify-between">
-                    <span className="font-semibold text-sky-950">Điểm điều chỉnh mới:</span>
-                    <div className="flex items-center gap-1.5">
-                      <input
-                        type="number"
-                        step="0.5"
-                        max={maxLimit}
-                        value={finalScoreInput}
-                        onChange={(e) => setFinalScoreInput(e.target.value === '' ? undefined : parseFloat(e.target.value))}
-                        className="w-24 p-1.5 border border-sky-300 rounded font-bold text-center bg-white text-sky-900 text-sm"
-                      />
-                      <span className="font-bold text-sky-900">điểm</span>
-                    </div>
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-semibold text-sky-950 mb-1">
-                      Lý do điều chỉnh điểm:
-                    </label>
-                    <textarea
-                      rows={2}
-                      value={reasonInput}
-                      onChange={(e) => setReasonInput(e.target.value)}
-                      placeholder="VD: Điều chỉnh về mức 3.0đ do đạt giải khuyến khích theo Điều 5."
-                      className="w-full p-2 border border-sky-300 rounded-xl bg-white"
-                      required
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    disabled={!canReview || isSubmitting}
-                    onClick={() => handleDecisionSubmit('SCORE_ADJUSTED')}
-                    className="w-full py-2.5 bg-sky-600 hover:bg-sky-700 text-white font-bold rounded-xl shadow-sm transition"
-                  >
-                    Lưu điểm điều chỉnh
-                  </button>
-                </div>
-              );
-            })()}
+                <button
+                  type="button"
+                  disabled={!canReview || isSubmitting || (hasSevereWarning && reasonInput.trim().length < 10)}
+                  onClick={() => handleDecisionSubmit('APPROVED')}
+                  className={`w-full py-2.5 text-white font-bold rounded-xl shadow-sm transition disabled:opacity-40 ${
+                    hasSevereWarning ? 'bg-amber-600 hover:bg-amber-700' : 'bg-emerald-600 hover:bg-emerald-700'
+                  }`}
+                >
+                  {hasSevereWarning ? 'Xác nhận phê duyệt bất chấp cảnh báo' : 'Xác nhận minh chứng hợp lệ'}
+                </button>
+              </div>
+            )}
 
             {activeAction === 'SUPPLEMENT_REQUESTED' && (
               <div className="p-4 bg-amber-50/70 border border-amber-200 rounded-xl space-y-3 text-xs">
@@ -1010,13 +956,6 @@ export const ReviewDetail: React.FC = () => {
         >
           [A] Xác nhận minh chứng
         </button>
-        {!usesVersionedRubric && <button
-          disabled={!canReview || isSubmitting}
-                onClick={() => setActiveAction('SCORE_ADJUSTED')}
-          className="px-3 py-1 bg-sky-600 hover:bg-sky-700 text-white font-bold rounded-full transition"
-        >
-          [S] Sửa điểm
-        </button>}
         <button
           disabled={!canRequestSupplement || isSubmitting}
                 onClick={() => setActiveAction('SUPPLEMENT_REQUESTED')}

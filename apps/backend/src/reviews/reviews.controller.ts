@@ -39,6 +39,32 @@ export class ReviewsController {
     });
   }
 
+  @Get('reviews/quick-approve/preview')
+  @Roles(Role.STAFF)
+  @ApiOperation({ summary: 'Xem trước danh sách minh chứng AI GREEN sạch đủ điều kiện duyệt nhanh' })
+  previewQuickApprove(
+    @CurrentUser() officer: any,
+    @Query('termId') termId?: string,
+    @Query('classId') classId?: string,
+    @Query('limit') limit?: number,
+  ) {
+    return this.reviewsService.previewQuickApproveQueue(officer, {
+      termId,
+      classId,
+      limit: limit ? Number(limit) : 100,
+    });
+  }
+
+  @Post('reviews/quick-approve')
+  @Roles(Role.STAFF)
+  @ApiOperation({ summary: 'Duyệt nhanh theo ngoại lệ các minh chứng AI GREEN sạch' })
+  executeQuickApprove(
+    @CurrentUser() officer: any,
+    @Body() body: { termId?: string; classId?: string; evidenceIds?: string[] },
+  ) {
+    return this.reviewsService.executeQuickApproveQueue(officer, body);
+  }
+
   @Post('evidence/:id/claim')
   @Roles(Role.STAFF)
   @ApiOperation({ summary: 'Khóa hồ sơ để bắt đầu duyệt (Chống xung đột 409 Conflict)' })
@@ -47,8 +73,8 @@ export class ReviewsController {
   }
 
   @Post('evidence/:id/release')
-  @Roles(Role.STAFF)
-  @ApiOperation({ summary: 'Mở khóa hồ sơ khi cán bộ thoát hoặc hoàn thành' })
+  @Roles(Role.STAFF, Role.ADMIN)
+  @ApiOperation({ summary: 'Mở khóa hồ sơ khi cán bộ thoát hoặc hoàn thành (ADMIN có thể cưỡng chế mở khóa)' })
   async releaseEvidence(@Param('id') id: string, @CurrentUser() officer: any) {
     return this.reviewsService.releaseEvidence(id, officer);
   }

@@ -1,4 +1,4 @@
-import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { Injectable, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
 import { createHash } from 'crypto';
 import { AiProcessingJobStatus, EvidenceStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../common/prisma/prisma.service';
@@ -40,7 +40,7 @@ export class EvidenceProcessingWorker implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly prisma: PrismaService,
     private readonly evidenceService: EvidenceService,
-    private readonly mockAdapter: AiMockAdapter = new AiMockAdapter(),
+    @Optional() private readonly mockAdapter: AiMockAdapter = new AiMockAdapter(),
   ) {}
 
   onModuleInit() {

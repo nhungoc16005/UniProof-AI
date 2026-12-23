@@ -222,6 +222,13 @@ export interface PreviewFinalizeResult {
   canFinalize: boolean;
   blockers: string[];
   warnings: string[];
+  totalProjectedScore?: number;
+  pendingEvidences?: Array<{
+    id: string;
+    status: string;
+    declaredActivityName: string | null;
+    criterionCode: string | null;
+  }>;
   criteria: Array<{
     id: string;
     code: string;

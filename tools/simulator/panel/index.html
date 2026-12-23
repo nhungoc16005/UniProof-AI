@@ -1,0 +1,830 @@
+<!doctype html>
+<html lang="vi">
+
+<head>
+  <meta charset="UTF-8" />
+  <title>EduPoint · Bảng Điều Khiển Test Giả Lập</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      width: 100%;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0f172a;
+      color: #0f172a;
+      font-size: 12px;
+      overflow: hidden;
+    }
+
+    /* Layout container */
+    .workspace {
+      display: flex;
+      width: 100%;
+      height: 100%;
+      position: relative;
+    }
+
+    #appFrame {
+      flex: 1;
+      width: 100%;
+      height: 100%;
+      border: none;
+      background: #fff;
+    }
+
+    /* Floating panel (default) */
+    .panel {
+      position: fixed;
+      top: 14px;
+      right: 14px;
+      width: 495px;
+      max-width: calc(100vw - 24px);
+      max-height: calc(100vh - 28px);
+      display: flex;
+      flex-direction: column;
+      background: #ffffff;
+      color: #0f172a;
+      border: 1px solid #cbd5e1;
+      border-radius: 14px;
+      box-shadow: 0 20px 50px rgba(15, 23, 42, 0.28);
+      z-index: 9999;
+      overflow: hidden;
+    }
+
+    .panel.minimized {
+      width: auto !important;
+      max-height: none !important;
+      top: 14px !important;
+      right: 14px !important;
+      left: auto !important;
+    }
+
+    .panel.minimized .panel-body {
+      display: none;
+    }
+
+    /* Split docked mode */
+    .workspace.split .panel {
+      position: static;
+      width: 480px;
+      min-width: 400px;
+      max-width: 50vw;
+      height: 100%;
+      max-height: 100%;
+      border-radius: 0;
+      border-top: none;
+      border-right: none;
+      border-bottom: none;
+      border-left: 1px solid #cbd5e1;
+      box-shadow: none;
+    }
+
+    .workspace.split .titlebar {
+      cursor: default;
+      border-radius: 0;
+    }
+
+    /* Titlebar */
+    .titlebar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 9px 12px;
+      background: #0f172a;
+      color: #f8fafc;
+      cursor: move;
+      user-select: none;
+      flex-shrink: 0;
+    }
+
+    .title-left {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-weight: 800;
+      font-size: 12px;
+      flex-wrap: wrap;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #22c55e;
+      display: inline-block;
+      flex-shrink: 0;
+    }
+
+    .dot.busy {
+      background: #f59e0b;
+      animation: pulse 1s infinite;
+    }
+
+    .dot.down {
+      background: #ef4444;
+    }
+
+    @keyframes pulse {
+
+      0%,
+      100% {
+        opacity: 1
+      }
+
+      50% {
+        opacity: .35
+      }
+    }
+
+    .win-btns {
+      display: flex;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .icon-btn {
+      background: #1e293b;
+      color: #e2e8f0;
+      border: 1px solid #334155;
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-size: 11px;
+      cursor: pointer;
+      font-weight: 700;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .icon-btn:hover {
+      background: #334155;
+    }
+
+    /* Body */
+    .panel-body {
+      overflow-y: auto;
+      padding: 10px 12px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      background: #f8fafc;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 700;
+      background: #1e3a8a;
+      color: #dbeafe;
+    }
+
+    .pill.green {
+      background: #065f46;
+      color: #d1fae5;
+    }
+
+    .pill.amber {
+      background: #92400e;
+      color: #fef3c7;
+    }
+
+    .pill.red {
+      background: #991b1b;
+      color: #fee2e2;
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+
+    .stat {
+      background: #fff;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 6px 8px;
+    }
+
+    .stat .k {
+      font-size: 10px;
+      color: #64748b;
+    }
+
+    .stat .v {
+      font-size: 13px;
+      font-weight: 800;
+      margin-top: 1px;
+      color: #0f172a;
+    }
+
+    .accounts {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+    }
+
+    .acc {
+      background: #fff;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 6px 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .acc .role {
+      font-size: 10px;
+      font-weight: 800;
+      color: #1d4ed8;
+    }
+
+    .acc code {
+      font-size: 10.5px;
+      color: #0f172a;
+      display: block;
+      word-break: break-all;
+    }
+
+    .acc .mk {
+      font-size: 10px;
+      color: #64748b;
+    }
+
+    .tabs {
+      display: flex;
+      gap: 4px;
+      background: #e2e8f0;
+      padding: 3px;
+      border-radius: 9px;
+    }
+
+    .tab {
+      flex: 1;
+      border: none;
+      background: transparent;
+      padding: 7px 8px;
+      border-radius: 7px;
+      font-weight: 700;
+      font-size: 11.5px;
+      cursor: pointer;
+      color: #475569;
+    }
+
+    .tab.active {
+      background: #fff;
+      color: #1d4ed8;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, .08);
+    }
+
+    .tab-pane {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .card {
+      background: #fff;
+      border: 1px solid #e2e8f0;
+      border-radius: 9px;
+      padding: 9px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .card-title {
+      font-weight: 700;
+      font-size: 12.5px;
+      color: #0f172a;
+    }
+
+    .card-desc {
+      font-size: 11px;
+      color: #64748b;
+      line-height: 1.4;
+    }
+
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    select,
+    input[type="number"] {
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      padding: 5px 8px;
+      font-size: 12px;
+      background: #fff;
+      color: #0f172a;
+      max-width: 100%;
+    }
+
+    select {
+      flex: 1;
+      min-width: 170px;
+    }
+
+    .btn {
+      border: none;
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      background: #2563eb;
+      color: #fff;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      text-decoration: none;
+    }
+
+    .btn:hover:not(:disabled) {
+      filter: brightness(0.94);
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn.secondary {
+      background: #f1f5f9;
+      color: #0f172a;
+      border: 1px solid #cbd5e1;
+    }
+
+    .btn.danger {
+      background: #dc2626;
+    }
+
+    .btn.green {
+      background: #059669;
+    }
+
+    .btn.amber {
+      background: #d97706;
+    }
+
+    .banner {
+      border-radius: 8px;
+      padding: 8px 10px;
+      border: 1px solid #a7f3d0;
+      background: #ecfdf5;
+      color: #065f46;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 11.5px;
+    }
+
+    .banner.err {
+      border-color: #fecaca;
+      background: #fef2f2;
+      color: #991b1b;
+    }
+
+    .logbox {
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-family: ui-monospace, monospace;
+      font-size: 10.5px;
+      max-height: 120px;
+      overflow-y: auto;
+      line-height: 1.45;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="workspace" id="workspace">
+    <iframe id="appFrame" title="EduPoint Web Simulator"></iframe>
+
+    <div class="panel" id="panel">
+      <div class="titlebar" id="titlebar">
+        <div class="title-left">
+          <span class="dot" id="statusDot"></span>
+          <span>EduPoint Sim</span>
+          <span class="pill">AI_MODE=MOCK</span>
+          <span class="pill" id="bePill">BE...</span>
+          <span class="pill amber" id="busyPill" style="display:none">⏳ Đang chạy</span>
+        </div>
+        <div class="win-btns">
+          <button class="icon-btn" id="layoutBtn" title="Chuyển giữa Cửa sổ nổi và Chia đôi 2 cột">◫ Chia đôi</button>
+          <button class="icon-btn" id="reloadFrameBtn" title="Tải lại giao diện EduPoint">↻ App</button>
+          <a class="icon-btn" id="openFeBtn" href="http://127.0.0.1:5174/" target="_blank" rel="noopener"
+            title="Mở FE ở tab mới">↗</a>
+          <button class="icon-btn" id="minBtn" title="Thu gọn / Mở rộng">─</button>
+        </div>
+      </div>
+
+      <div class="panel-body">
+        <div class="toolbar">
+          <div class="row">
+            <button class="btn secondary" id="refreshBtn">↻ Làm mới</button>
+            <button class="btn danger" id="resetBtn">🔄 Reset DB giả lập</button>
+          </div>
+          <span style="font-size:11px;color:#64748b" id="frameUrlLabel">App: :5174</span>
+        </div>
+
+        <div class="stats" id="statsGrid"></div>
+
+        <div class="accounts" id="accountsGrid"></div>
+
+        <div id="resultBanner" style="display:none"></div>
+
+        <div class="tabs">
+          <button class="tab active" data-tab="student">👨‍🎓 Sinh viên</button>
+          <button class="tab" data-tab="staff">👩‍🏫 Khoa / Staff</button>
+          <button class="tab" data-tab="admin">🧑‍💼 Admin</button>
+        </div>
+
+        <!-- TAB 1: SINH VIÊN -->
+        <div class="tab-pane" id="tab-student">
+          <div class="card">
+            <div class="card-title">1. Khởi tạo kỳ &amp; SV tự chấm theo Học vụ (<code>sim.sv.0001</code>)</div>
+            <div class="card-desc">Bơm Hoạt động Trường/Khoa, CLB TC4, BCS TC14, Học vụ TC1/3/7 và tự điền điểm SV tự
+              chấm khớp gói Học vụ đã chọn.</div>
+            <div class="row">
+              <select id="acadPreset">
+                <option value="normal">Học vụ: Bình thường</option>
+                <option value="good_up">Học vụ: Giỏi &amp; tăng điểm (TC3 = 5đ)</option>
+                <option value="below_no_warn">Học vụ: Yếu KHÔNG cảnh báo (TC3 = 1đ)</option>
+                <option value="below_warn">Học vụ: Yếu + cảnh báo học tập (TC3 = 0đ)</option>
+                <option value="absent_debt">Học vụ: Vắng SHCD &amp; nợ học phí (TC7 = 0đ)</option>
+              </select>
+              <button class="btn" onclick="runAction('student/init', { academicPreset: val('acadPreset') })">Khởi tạo +
+                SV tự chấm</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">2. Sinh minh chứng AI Mock &amp; nộp/xem điểm gợi ý</div>
+            <div class="card-desc">Tạo minh chứng nháp kèm điểm SV tự chấm (giữ nguyên điểm Học vụ), sau đó bạn tự bấm
+              Nộp trên web hoặc bấm nút Nộp + Chờ AI bên dưới.</div>
+            <div class="row">
+              <select id="aiScenario">
+                <option value="MIX">MIX (Đạt + Nghi ngờ + Lỗi: GREEN + YELLOW + RED)</option>
+                <option value="GREEN">GREEN (Hợp lệ rõ nét)</option>
+                <option value="YELLOW">YELLOW (Nghi ngờ nhẹ)</option>
+                <option value="RED">RED (Sai tên/MSSV - lỗi)</option>
+                <option value="DUPLICATE">DUPLICATE (Trùng SHA-256)</option>
+                <option value="SLOW">SLOW (Trễ 4s - LOADING)</option>
+                <option value="TIMEOUT">TIMEOUT (Quá thời gian)</option>
+                <option value="ERROR">ERROR (Lỗi HTTP 500)</option>
+              </select>
+              <button class="btn" onclick="runAction('student/draft', { aiScenario: val('aiScenario') })">Tạo minh chứng
+                nháp</button>
+              <button class="btn green" onclick="runAction('student/submit-ai')">Nộp phiếu + Chờ AI chấm</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">3. Kiểm tra hạn nộp &amp; Gia hạn riêng cho SV</div>
+            <div class="row">
+              <button class="btn amber" onclick="runAction('student/deadline', { mode: 'expire' })">Hết hạn nộp</button>
+              <button class="btn green" onclick="runAction('student/deadline', { mode: 'reopen' })">Mở lại hạn</button>
+              <button class="btn" onclick="runAction('student/deadline', { mode: 'extend' })">Gia hạn riêng</button>
+              <button class="btn secondary" onclick="runAction('student/deadline', { mode: 'revoke_ext' })">Thu hồi gia
+                hạn</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">4. Đổi trạng thái kỳ để test khóa UI</div>
+            <label style="display:inline-flex;align-items:center;gap:5px;font-size:11px;color:#b45309">
+              <input type="checkbox" id="forceTermState" /> Ép trạng thái trên riêng DB sim nếu chưa đủ điều kiện
+            </label>
+            <div class="row">
+              <button class="btn danger"
+                onclick="runAction('term/state', { target: 'CLOSED', force: checked('forceTermState') })">Chốt
+                CLOSED</button>
+              <button class="btn amber"
+                onclick="runAction('term/state', { target: 'CORRECTION_ONLY', force: checked('forceTermState') })">correctionOnly</button>
+              <button class="btn green" onclick="runAction('term/state', { target: 'ACTIVE' })">Mở ACTIVE</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">5. Đẩy nhanh tới ĐÃ CÔNG BỐ (để tự test Phúc khảo)</div>
+            <label style="display:inline-flex;align-items:center;gap:5px;font-size:11px">
+              <input type="checkbox" id="withRejected" checked /> Kèm 1 minh chứng REJECTED để test phúc khảo minh chứng
+            </label>
+            <div class="row">
+              <button class="btn"
+                onclick="runAction('student/fast-publish', { withRejected: checked('withRejected') })">Đẩy nhanh tới ĐÃ
+                CÔNG BỐ</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: KHOA / STAFF -->
+        <div class="tab-pane" id="tab-staff" style="display:none">
+          <div class="card">
+            <div class="card-title">1. Bơm N SV ĐÃ NỘP + Minh chứng AI Mock (CHƯA duyệt)</div>
+            <div class="card-desc">Tạo N SV song song, phủ đủ GREEN / YELLOW / RED / DUPLICATE / TIMEOUT / KHÔNG NỘP /
+              NHÁP, chờ AI xong rồi DỪNG để Khoa duyệt.</div>
+            <div class="row">
+              <button class="btn secondary" onclick="setVal('staffCount', 10)">10</button>
+              <button class="btn secondary" onclick="setVal('staffCount', 30)">30</button>
+              <button class="btn secondary" onclick="setVal('staffCount', 50)">50</button>
+              <button class="btn secondary" onclick="setVal('staffCount', 100)">100</button>
+              <input id="staffCount" type="number" min="4" max="100" value="20" style="width:66px" />
+              <select id="facultyScope">
+                <option value="BOTH">Cả 2 Khoa (CNTT &amp; Điện)</option>
+                <option value="CNTT">Chỉ Khoa CNTT</option>
+              </select>
+              <button class="btn"
+                onclick="runAction('staff/pump-students', { count: Number(val('staffCount')), facultyScope: val('facultyScope') })">Bơm
+                N SV</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">2. Bơm thêm Hoạt động, Căn cứ &amp; SV sạch trơn (DEFAULT_PASS)</div>
+            <div class="row">
+              <button class="btn" onclick="runAction('staff/pump-grounding')">Bơm Hoạt động &amp; Dữ liệu căn
+                cứ</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">3. Chuẩn bị đơn Phúc khảo chờ Khoa duyệt</div>
+            <div class="row">
+              <span>Số đơn:</span>
+              <input id="appealCount" type="number" min="1" max="5" value="3" style="width:60px" />
+              <button class="btn"
+                onclick="runAction('staff/prepare-appeals', { appealCount: Number(val('appealCount')) })">Chuẩn bị Phúc
+                khảo</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">4. Kiểm tra hạn chấm của Khoa (REVIEW)</div>
+            <div class="row">
+              <button class="btn amber" onclick="runAction('staff/review-deadline', { mode: 'expire' })">Hết hạn chấm
+                Khoa</button>
+              <button class="btn green" onclick="runAction('staff/review-deadline', { mode: 'extend' })">Mở gia hạn chấm
+                Khoa</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 3: ADMIN / CTSV -->
+        <div class="tab-pane" id="tab-admin" style="display:none">
+          <div class="card">
+            <div class="card-title">1. Cho Khoa duyệt &amp; bàn giao hết lên CTSV (CHƯA công bố)</div>
+            <div class="card-desc">Duyệt minh chứng theo AI Mock, ghi nhận không nộp, chốt hàng loạt &amp; gửi CTSV để
+              bạn tự test Trả Khoa / Loại trừ / Công bố.</div>
+            <div class="row">
+              <span>Chừa lại chưa bàn giao:</span>
+              <input id="leaveUnsent" type="number" min="0" max="20" value="0" style="width:60px" />
+              <button class="btn"
+                onclick="runAction('admin/faculty-send', { leaveUnsent: Number(val('leaveUnsent')) })">Khoa duyệt &amp;
+                bàn giao CTSV</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">2. Tác vụ nhanh cho Admin</div>
+            <div class="row">
+              <button class="btn amber" onclick="runAction('admin/failed-ai')">Job AI lỗi (TIMEOUT &amp; 500)</button>
+              <button class="btn" onclick="runAction('admin/profile-issue')">SV báo sai hồ sơ</button>
+              <button class="btn" onclick="runAction('admin/prepare-appeals', { appealCount: 2 })">Phúc khảo chờ nhắc
+                Khoa</button>
+              <button class="btn green" onclick="runAction('admin/ready-close')">Sẵn sàng Chốt CLOSED</button>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div style="font-weight:700;margin-bottom:4px;font-size:11px;color:#475569">Nhật ký hoạt động trực tiếp:</div>
+          <div class="logbox" id="logBox">Đang tải...</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const val = (id) => document.getElementById(id).value;
+    const setVal = (id, v) => { document.getElementById(id).value = v; };
+    const checked = (id) => document.getElementById(id).checked;
+
+    const workspace = document.getElementById('workspace');
+    const panel = document.getElementById('panel');
+    const titlebar = document.getElementById('titlebar');
+    const appFrame = document.getElementById('appFrame');
+    let webBaseUrl = 'http://127.0.0.1:5174';
+    let frameInitialized = false;
+
+    // Kéo thả panel khi ở chế độ nổi
+    let dragging = false, offX = 0, offY = 0;
+    titlebar.addEventListener('mousedown', (e) => {
+      if (e.target.closest('button, a') || workspace.classList.contains('split')) return;
+      dragging = true;
+      const r = panel.getBoundingClientRect();
+      offX = e.clientX - r.left;
+      offY = e.clientY - r.top;
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (!dragging) return;
+      const x = Math.max(4, Math.min(window.innerWidth - panel.offsetWidth - 4, e.clientX - offX));
+      const y = Math.max(4, Math.min(window.innerHeight - 44, e.clientY - offY));
+      panel.style.left = x + 'px';
+      panel.style.top = y + 'px';
+      panel.style.right = 'auto';
+    });
+    window.addEventListener('mouseup', () => (dragging = false));
+
+    // Thu gọn / Mở rộng
+    document.getElementById('minBtn').onclick = () => {
+      panel.classList.toggle('minimized');
+      document.getElementById('minBtn').textContent = panel.classList.contains('minimized') ? '□' : '─';
+    };
+
+    // Chuyển Cửa sổ nổi <-> Chia đôi 2 cột
+    document.getElementById('layoutBtn').onclick = () => {
+      const isSplit = workspace.classList.toggle('split');
+      panel.classList.remove('minimized');
+      document.getElementById('minBtn').textContent = '─';
+      if (isSplit) {
+        panel.style.left = '';
+        panel.style.top = '';
+        panel.style.right = '';
+      }
+      document.getElementById('layoutBtn').textContent = isSplit ? '❐ Nổi' : '◫ Chia đôi';
+    };
+
+    // Tải lại iframe
+    document.getElementById('reloadFrameBtn').onclick = () => {
+      try {
+        appFrame.contentWindow.location.reload();
+      } catch {
+        appFrame.src = appFrame.src || webBaseUrl;
+      }
+    };
+
+    window.navigateApp = (url) => {
+      try {
+        const parsed = new URL(url, webBaseUrl);
+        const target = `${webBaseUrl}${parsed.pathname}${parsed.search}${parsed.hash}`;
+        appFrame.src = target;
+        document.getElementById('frameUrlLabel').textContent = `App: ${parsed.pathname}${parsed.search}`;
+      } catch {
+        appFrame.src = url;
+      }
+    };
+
+    // Chuyển tab vai trò
+    document.querySelectorAll('.tab').forEach((btn) => {
+      btn.onclick = () => {
+        document.querySelectorAll('.tab').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        ['student', 'staff', 'admin'].forEach((t) => {
+          document.getElementById('tab-' + t).style.display = btn.dataset.tab === t ? 'flex' : 'none';
+        });
+      };
+    });
+
+    window.copyText = (txt, btn) => {
+      navigator.clipboard?.writeText(txt);
+      const old = btn.textContent;
+      btn.textContent = '✓';
+      setTimeout(() => (btn.textContent = old), 900);
+    };
+
+    window.runAction = async (path, body = {}) => {
+      const banner = document.getElementById('resultBanner');
+      banner.style.display = 'none';
+      setButtonsDisabled(true);
+      document.getElementById('busyPill').style.display = 'inline-flex';
+      document.getElementById('statusDot').className = 'dot busy';
+      try {
+        const res = await fetch('/api/action/' + path, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        const data = await res.json();
+        showBanner(res.ok, data.message || data.error || 'Hoàn tất.', data.nextUrl, data.nextLabel);
+        if (res.ok) {
+          try { appFrame.contentWindow.location.reload(); } catch {}
+        }
+      } catch (err) {
+        showBanner(false, err.message || 'Lỗi kết nối panel.');
+      } finally {
+        await refresh();
+      }
+    };
+
+    document.getElementById('resetBtn').onclick = () => {
+      if (!confirm('Xác nhận xóa sạch edupoint_sim_db và tạo lại kỳ trống cơ bản?')) return;
+      runAction('reset');
+    };
+    document.getElementById('refreshBtn').onclick = () => refresh();
+
+    function showBanner(ok, msg, nextUrl, nextLabel) {
+      const b = document.getElementById('resultBanner');
+      b.style.display = 'flex';
+      b.className = ok ? 'banner' : 'banner err';
+      const btns = nextUrl
+        ? `<div class="row">
+            <button class="btn green" onclick="navigateApp('${nextUrl}')">${nextLabel || 'Mở trong App'}</button>
+            <a class="btn secondary" href="${nextUrl}" target="_blank" rel="noopener">↗</a>
+          </div>`
+        : '';
+      b.innerHTML = `<span style="flex:1">${ok ? '✅' : '❌'} ${msg}</span>${btns}`;
+    }
+
+    function setButtonsDisabled(disabled) {
+      document.querySelectorAll('.panel-body button').forEach((b) => {
+        if (b.id !== 'refreshBtn' && !b.classList.contains('tab')) b.disabled = disabled;
+      });
+    }
+
+    async function refresh() {
+      try {
+        const s = await (await fetch('/api/state')).json();
+        webBaseUrl = `http://127.0.0.1:${s.ports.web || 5174}`;
+        if (!frameInitialized) {
+          frameInitialized = true;
+          appFrame.src = webBaseUrl + '/';
+          document.getElementById('openFeBtn').href = webBaseUrl + '/';
+        }
+
+        const be = document.getElementById('bePill');
+        be.textContent = s.backendUp ? `BE :${s.ports.backend}` : 'BE dừng';
+        be.className = 'pill ' + (s.backendUp ? 'green' : 'red');
+
+        document.getElementById('statusDot').className = 'dot ' + (s.busy ? 'busy' : (s.backendUp ? '' : 'down'));
+        document.getElementById('busyPill').style.display = s.busy ? 'inline-flex' : 'none';
+        setButtonsDisabled(s.busy);
+
+        const l = s.live || {};
+        const t = l.term;
+        const termText = t ? `${t.status}${t.correctionOnly ? ' (corr)' : ''}` : 'Chưa có';
+        document.getElementById('statsGrid').innerHTML = [
+          ['Kỳ hiện tại', t ? `${t.code} · ${termText}` : 'Chưa có'],
+          ['Sinh viên', l.studentCount ?? 0],
+          ['Đã nộp', l.submittedCount ?? 0],
+          ['AI chạy / lỗi', `${l.aiRunningCount ?? 0} / ${l.aiFailedCount ?? 0}`],
+          ['Phúc khảo', l.pendingAppealCount ?? 0],
+          ['Gửi / Công bố', `${l.sentHandoffCount ?? 0} / ${l.publishedCount ?? 0}`],
+        ].map(([k, v]) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
+
+        document.getElementById('accountsGrid').innerHTML = (s.accounts || []).map((a) => `
+          <div class="acc">
+            <div>
+              <div class="role">${a.role} · ${a.label}</div>
+              <code>${a.email}</code>
+              <span class="mk">MK: ${a.password}</span>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:3px">
+              <button class="btn secondary" style="padding:3px 6px;font-size:10px" onclick="copyText('${a.email}', this)">Email</button>
+              <button class="btn secondary" style="padding:3px 6px;font-size:10px" onclick="copyText('${a.password}', this)">MK</button>
+            </div>
+          </div>
+        `).join('');
+
+        document.getElementById('logBox').innerHTML = (s.logs || []).length
+          ? s.logs.slice().reverse().map((x) => `<div>${x}</div>`).join('')
+          : '<div>Chưa có hoạt động nào.</div>';
+      } catch { }
+    }
+
+    refresh();
+    setInterval(refresh, 2500);
+  </script>
+</body>
+
+</html>

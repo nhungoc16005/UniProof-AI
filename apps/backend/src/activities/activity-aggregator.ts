@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { Prisma, ActivityParticipantStatus, EvidenceStatus } from '@prisma/client';
 import { evaluateRubricCriterion } from '../criteria/rubric-scoring';
+import { unresolvedEvidenceStatuses } from '../evaluation-workflow/evaluation-policy';
 
 export function normalizeActivityRole(role?: string | null): string {
   if (!role) return 'PARTICIPANT';
@@ -110,11 +111,8 @@ export async function aggregateStudentActivitySources(
       })
     : [];
 
-  const hasUnresolvedEvidence = evidences.some(
-    (e) =>
-      e.status !== EvidenceStatus.APPROVED &&
-      e.status !== EvidenceStatus.REJECTED &&
-      e.status !== EvidenceStatus.WITHDRAWN
+  const hasUnresolvedEvidence = evidences.some((e) =>
+    (unresolvedEvidenceStatuses as readonly string[]).includes(e.status),
   );
 
   const approvedEvidences = evidences.filter((e) => e.status === EvidenceStatus.APPROVED);

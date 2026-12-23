@@ -36,8 +36,20 @@ const booleanFields = new Set([
   'excellentDutyConfirmation', 'awardEvidence', 'institutionAwardEvidence',
 ]);
 
+const DEFAULT_PASS_NOTE = 'Mặc định đạt tối đa theo quy chế (không ghi nhận vi phạm)';
+
 const fieldLabels: Record<string, string> = {
   leadershipRole: 'Có chức vụ cán bộ lớp / đoàn thể',
+  eligibleMembership: 'Đủ điều kiện tham gia CLB / nhóm NCKH',
+  tuitionCompliance: 'Đóng học phí đúng hạn (không bị khóa tài khoản)',
+  studentWeekParticipation: 'Tham gia đầy đủ tuần sinh hoạt công dân',
+  healthInsurance: 'Tham gia bảo hiểm y tế đầy đủ',
+  residenceDeclaration: 'Đăng ký tạm trú / tạm vắng đúng quy định',
+  organizerConfirmation: 'Có xác nhận của đơn vị tổ chức / CTV',
+  advisorConfirmation: 'Có xác nhận của giảng viên cố vấn / đơn vị phụ trách',
+  excellentDutyConfirmation: 'Hoàn thành xuất sắc nhiệm vụ được xác nhận',
+  awardEvidence: 'Có quyết định / giấy khen hợp lệ',
+  institutionAwardEvidence: 'Có quyết định / giấy khen cấp Trường trở lên',
   attendanceViolations: 'Số lần vi phạm chuyên cần',
   classWarnings: 'Số lần bị nhắc nhở/không được vào lớp',
   examBans: 'Số học phần không được thi do vắng',
@@ -102,6 +114,7 @@ export const CriterionCard: React.FC<CardProps> = ({ studentId, termId, criterio
     setVerifiedDraft(initial);
     setVerificationNote(assessment?.verificationNote || '');
     setFinalScore(String(assessment?.officialScore ?? assessment?.suggestedScore ?? ''));
+    setFinalReason('');
   }, [assessment?.id, assessment?.updatedAt]);
 
   const action = async (fn: () => Promise<unknown>, success: string) => {
@@ -353,6 +366,7 @@ export const CriterionCard: React.FC<CardProps> = ({ studentId, termId, criterio
                       className="h-9 w-full appearance-none rounded-lg border border-slate-200 bg-white pl-3 pr-8 text-xs font-medium text-slate-900 disabled:bg-slate-50 focus:border-[#1D6FC2] focus:ring-1 focus:ring-[#1D6FC2] focus:outline-none transition-colors cursor-pointer"
                     >
                       <option value="">Chưa xác minh</option>
+                      <option value="NONE">Không tham gia / Không đạt giải (0đ)</option>
                       <option value="PARTICIPATED">Có tham gia, chưa đạt giải</option>
                       <option value="CONSOLATION_OR_HIGHER">Từ giải khuyến khích trở lên</option>
                     </select>
@@ -385,7 +399,18 @@ export const CriterionCard: React.FC<CardProps> = ({ studentId, termId, criterio
                   step="0.5"
                   disabled={readOnly}
                   value={verifiedDraft.officialScore ?? ''}
-                  onChange={(event) => setVerifiedDraft((current) => ({ ...current, officialScore: event.target.value }))}
+                  onChange={(event) => {
+                    const nextVal = event.target.value;
+                    setVerifiedDraft((current) => ({ ...current, officialScore: nextVal }));
+                    if (
+                      evidencePolicy.kind === 'DEFAULT_PASS' &&
+                      nextVal !== '' &&
+                      Number(nextVal) !== criterion.maxScore &&
+                      verificationNote.trim() === DEFAULT_PASS_NOTE
+                    ) {
+                      setVerificationNote('');
+                    }
+                  }}
                   className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-900 disabled:bg-slate-50 focus:border-[#1D6FC2] focus:ring-1 focus:ring-[#1D6FC2] focus:outline-none transition-colors"
                 />
               </label>
@@ -407,16 +432,34 @@ export const CriterionCard: React.FC<CardProps> = ({ studentId, termId, criterio
           <div className="flex justify-end">
             <button
               disabled={readOnly || busy}
-              onClick={() =>
-                action(
+              onClick={() => {
+                if (!verificationNote.trim()) {
+                  setError('Vui lòng nhập nguồn / căn cứ xác minh trước khi lưu.');
+                  return;
+                }
+                const adjustedOnDefaultPass =
+                  evidencePolicy.kind === 'DEFAULT_PASS' &&
+                  ((verifiedDraft.officialScore !== undefined && verifiedDraft.officialScore !== '' && Number(verifiedDraft.officialScore) !== criterion.maxScore) ||
+                    Number(verifiedDraft.unexcusedAbsences || 0) > 0 ||
+                    Number(verifiedDraft.excusedAbsences || 0) > 0 ||
+                    Number(verifiedDraft.missedGroupDeadlines || 0) > 0 ||
+                    Number(verifiedDraft.communityViolations || 0) > 0 ||
+                    verifiedDraft.healthInsurance === 'false' ||
+                    verifiedDraft.residenceDeclaration === 'false');
+                if (adjustedOnDefaultPass && verificationNote.trim() === DEFAULT_PASS_NOTE) {
+                  setVerificationNote('');
+                  setError('Khi điều chỉnh giảm điểm so với mặc định, vui lòng ghi rõ lý do điều chỉnh.');
+                  return;
+                }
+                void action(
                   () =>
                     apiClient.verifyCriterion(studentId, termId, criterion.id, {
                       data: toVerifiedData(),
-                      note: verificationNote,
+                      note: verificationNote.trim(),
                     }),
                   'Đã lưu dữ liệu xác minh để tính điểm gợi ý.'
-                )
-              }
+                );
+              }}
               className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40 transition-colors shadow-xs"
             >
               Lưu xác minh & Tính điểm gợi ý
@@ -428,13 +471,20 @@ export const CriterionCard: React.FC<CardProps> = ({ studentId, termId, criterio
       {/* Suggestion Banner */}
       {(assessment?.suggestionReason || assessment?.status === 'READY_FOR_REVIEW') && (
         <div className="rounded-xl border border-purple-200 bg-purple-50/70 p-4 text-xs text-purple-950">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <Sparkles className="h-4 w-4 text-purple-600" />
               <span className="font-bold uppercase tracking-wider text-purple-800">Điểm gợi ý:</span>
               <span className="font-heading font-extrabold text-base text-purple-900 tabular-nums">
                 {assessment?.suggestedScore ?? 'Chưa thể tính'} / {criterion.maxScore} điểm
               </span>
+              {evidencePolicy.kind === 'DEFAULT_PASS' &&
+                assessment?.suggestedScore != null &&
+                assessment.suggestedScore !== criterion.maxScore && (
+                  <span className="rounded-full bg-amber-100 border border-amber-300 px-2 py-0.5 text-[10px] font-bold text-amber-900">
+                    Mặc định {criterion.maxScore} → Cán bộ điều chỉnh {assessment.suggestedScore}
+                  </span>
+                )}
             </div>
             {assessment?.status === 'READY_FOR_REVIEW' && (
               <span className="rounded-full bg-purple-200/80 px-2 py-0.5 text-[10px] font-bold text-purple-900">
@@ -663,6 +713,47 @@ export const StudentAssessment: React.FC = () => {
   const [isFinalizing, setIsFinalizing] = useState(false);
   const [finalizeError, setFinalizeError] = useState('');
   const [showReturnModal, setShowReturnModal] = useState(false);
+  const [showQuickApproveModal, setShowQuickApproveModal] = useState(false);
+  const [quickApprovePreview, setQuickApprovePreview] = useState<any>(null);
+  const [loadingQuickApprove, setLoadingQuickApprove] = useState(false);
+  const [executingQuickApprove, setExecutingQuickApprove] = useState(false);
+  const [quickApproveError, setQuickApproveError] = useState('');
+
+  const handleOpenQuickApproveModal = async () => {
+    if (!canFinalizeSheet) return;
+    setQuickApprovePreview(null);
+    setQuickApproveError('');
+    setShowQuickApproveModal(true);
+    setLoadingQuickApprove(true);
+    try {
+      const data = await apiClient.previewQuickApproveStudent(studentId, termId);
+      if (current.current === context) setQuickApprovePreview(data);
+    } catch (err: any) {
+      setQuickApproveError(err.response?.data?.message || err.message || 'Không kiểm tra được dữ liệu duyệt nhanh.');
+    } finally {
+      setLoadingQuickApprove(false);
+    }
+  };
+
+  const handleConfirmQuickApprove = async () => {
+    setExecutingQuickApprove(true);
+    setQuickApproveError('');
+    try {
+      const res = await apiClient.executeQuickApproveStudent(studentId, termId);
+      setShowQuickApproveModal(false);
+      await load();
+      toast.success(
+        `Đã duyệt nhanh ${res.approvedEvidenceCount} minh chứng GREEN sạch và chốt ${res.finalizedCriteriaCount} tiêu chí. ` +
+          (res.stoppedCriteriaCount > 0
+            ? `Còn ${res.stoppedCriteriaCount} tiêu chí dừng lại để kiểm tra tay.`
+            : 'Đã sạch toàn bộ phiếu!'),
+      );
+    } catch (err: any) {
+      setQuickApproveError(err.response?.data?.message || err.message || 'Không thực thi được duyệt nhanh.');
+    } finally {
+      setExecutingQuickApprove(false);
+    }
+  };
 
   const context = termId + ':' + studentId;
   const current = React.useRef(context);
@@ -982,6 +1073,17 @@ export const StudentAssessment: React.FC = () => {
               <button
                 type="button"
                 disabled={busy}
+                onClick={() => void handleOpenQuickApproveModal()}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-sky-300 bg-sky-50 px-3.5 py-2 text-xs font-semibold text-sky-800 hover:bg-sky-100 disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
+              >
+                <Sparkles className="h-3.5 w-3.5 text-sky-600" />
+                <span>Duyệt nhanh phần sạch</span>
+              </button>
+            )}
+            {canFinalizeSheet && (
+              <button
+                type="button"
+                disabled={busy}
                 onClick={handleOpenFinalizeModal}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
               >
@@ -991,7 +1093,8 @@ export const StudentAssessment: React.FC = () => {
             )}
             <button
               type="button"
-              disabled={busy || !!payload?.permissions?.reviewWindow?.reopened}
+              disabled={busy || !!payload?.permissions?.reviewWindow?.reopened || payload?.submission?.status !== 'SUBMITTED'}
+              title={payload?.submission?.status !== 'SUBMITTED' ? 'Chỉ trả phiếu khi sinh viên đang ở trạng thái đã nộp (SUBMITTED)' : undefined}
               onClick={() => {
                 setReturnReason('');
                 setShowReturnModal(true);
@@ -1085,7 +1188,10 @@ export const StudentAssessment: React.FC = () => {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {payload.categories.map((cat, idx) => {
-                  const catSelfTotal = cat.criteria.reduce((n, c) => n + (c.assessment?.selfScore ?? 0), 0);
+                  const catSelfTotal = Math.min(
+                    cat.maxScore,
+                    cat.criteria.reduce((n, c) => n + (c.assessment?.selfScore ?? 0), 0),
+                  );
                   const catOfficialTotal = Math.min(
                     cat.maxScore,
                     cat.criteria.reduce((n, c) => n + (c.assessment?.officialScore ?? 0), 0)
@@ -1419,13 +1525,40 @@ export const StudentAssessment: React.FC = () => {
               <div className="space-y-3 flex-1 overflow-y-auto">
                 {/* Blockers */}
                 {previewFinalize.blockers.length > 0 && (
-                  <div className="rounded-lg bg-rose-50 border border-rose-200 p-3 text-xs text-rose-800 space-y-1">
+                  <div className="rounded-lg bg-rose-50 border border-rose-200 p-3 text-xs text-rose-800 space-y-2">
                     <strong className="block font-semibold">Chưa thể chốt phiếu do còn các vấn đề sau:</strong>
                     <ul className="list-disc pl-4 space-y-0.5">
                       {previewFinalize.blockers.map((b, idx) => (
                         <li key={idx}>{b}</li>
                       ))}
                     </ul>
+                    {!!previewFinalize.pendingEvidences?.length && (
+                      <div className="pt-1.5 border-t border-rose-200/80 space-y-1">
+                        <span className="block text-[11px] font-semibold text-rose-900">Minh chứng cần xử lý:</span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {previewFinalize.pendingEvidences.map((ev) => (
+                            <Link
+                              key={ev.id}
+                              to={`/officer/review/${ev.id}?returnTo=${encodeURIComponent(location.pathname + location.search)}`}
+                              onClick={() => setShowFinalizeModal(false)}
+                              className="inline-flex items-center gap-1 rounded-md border border-rose-300 bg-white px-2 py-1 text-[11px] font-semibold text-rose-800 hover:bg-rose-100"
+                            >
+                              {ev.criterionCode ? `TC${ev.criterionCode}: ` : ''}
+                              {ev.declaredActivityName || 'Minh chứng'} ({ev.status}) →
+                            </Link>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {typeof previewFinalize.totalProjectedScore === 'number' && (
+                  <div className="flex items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs">
+                    <span className="font-semibold text-emerald-900">Tổng điểm dự kiến sau chốt:</span>
+                    <strong className="font-heading text-sm font-extrabold text-emerald-800 tabular-nums">
+                      {previewFinalize.totalProjectedScore} / 100 điểm
+                    </strong>
                   </div>
                 )}
 
@@ -1476,7 +1609,22 @@ export const StudentAssessment: React.FC = () => {
                             ) : c.status === 'READY_TO_FINALIZE' ? (
                               <span className="text-emerald-700 font-semibold text-[11px]">Sẵn sàng chốt</span>
                             ) : (
-                              <span className="text-slate-500 text-[11px]">{c.reason || c.status}</span>
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-rose-700 text-[11px]">{c.reason || c.status}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setShowFinalizeModal(false);
+                                    setOpened(c.id);
+                                    window.setTimeout(() => {
+                                      document.getElementById('criterion-' + c.id)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                                    }, 100);
+                                  }}
+                                  className="shrink-0 rounded border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-blue-700 hover:bg-blue-100 cursor-pointer"
+                                >
+                                  Đi tới tiêu chí
+                                </button>
+                              </div>
                             )}
                           </td>
                         </tr>
@@ -1509,6 +1657,102 @@ export const StudentAssessment: React.FC = () => {
                 className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 font-bold text-white transition disabled:opacity-40"
               >
                 {isFinalizing ? 'Đang chốt phiếu...' : 'Xác nhận Chốt phiếu'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showQuickApproveModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+          <div role="dialog" aria-modal="true" className="w-full max-w-2xl max-h-[88vh] flex flex-col rounded-2xl bg-white p-5 shadow-xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+              <div>
+                <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
+                  <Sparkles className="h-4 w-4 text-sky-600" />
+                  Duyệt nhanh phần sạch (Approve-by-Exception)
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Chỉ duyệt minh chứng AI GREEN sạch (≥ 85%, không có cờ nghi vấn) và chốt tiêu chí theo điểm gợi ý hệ thống.
+                </p>
+              </div>
+              <button type="button" onClick={() => setShowQuickApproveModal(false)} className="text-slate-400 hover:text-slate-700 p-1 rounded-md">✕</button>
+            </div>
+
+            {loadingQuickApprove ? (
+              <div className="p-8 text-center text-xs text-slate-500">Đang phân tích minh chứng và tiêu chí...</div>
+            ) : quickApproveError ? (
+              <div className="rounded-lg bg-rose-50 border border-rose-200 p-3 text-xs text-rose-800">{quickApproveError}</div>
+            ) : quickApprovePreview ? (
+              <div className="space-y-3 flex-1 overflow-y-auto text-xs">
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 space-y-1.5">
+                  <div className="font-bold text-emerald-900">
+                    Sẽ duyệt: {quickApprovePreview.evidencesToApprove?.length || 0} minh chứng GREEN sạch &amp; {quickApprovePreview.criteriaToFinalize?.length || 0} tiêu chí
+                  </div>
+                  {quickApprovePreview.evidencesToApprove?.length > 0 && (
+                    <ul className="list-disc pl-4 text-emerald-900 space-y-0.5">
+                      {quickApprovePreview.evidencesToApprove.map((ev: any) => (
+                        <li key={ev.id}>
+                          {ev.criterionCode ? `TC${ev.criterionCode}: ` : ''}{ev.declaredActivityName}
+                          {ev.confidence != null ? ` (AI ${Math.round(ev.confidence * 100)}%)` : ''}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {quickApprovePreview.criteriaToFinalize?.length > 0 && (
+                    <ul className="list-disc pl-4 text-emerald-800 space-y-0.5">
+                      {quickApprovePreview.criteriaToFinalize.map((c: any) => (
+                        <li key={c.criterionId}>
+                          <strong>TC{c.code}</strong> ({c.name}): chốt <strong>{c.suggestedScore ?? 'theo aggregator'}đ</strong>
+                          {c.scoreDiffers && (
+                            <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
+                              SV tự chấm {c.selfScore}đ → Chốt {c.suggestedScore}đ
+                            </span>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                {(quickApprovePreview.evidencesToStop?.length > 0 || quickApprovePreview.criteriaToStop?.length > 0) && (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 space-y-1.5">
+                    <div className="font-bold text-amber-900">
+                      Sẽ dừng lại để kiểm tra tay ({quickApprovePreview.criteriaToStop?.length || 0} tiêu chí):
+                    </div>
+                    <ul className="list-disc pl-4 text-amber-900 space-y-0.5">
+                      {(quickApprovePreview.criteriaToStop || []).map((c: any) => (
+                        <li key={c.criterionId}>
+                          <strong>TC{c.code}</strong> ({c.name}): {c.reason}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            ) : null}
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-200 text-xs">
+              <button
+                type="button"
+                disabled={executingQuickApprove}
+                onClick={() => setShowQuickApproveModal(false)}
+                className="px-3.5 py-2 rounded-lg border border-slate-200 font-semibold text-slate-600 hover:bg-slate-50"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                disabled={
+                  executingQuickApprove ||
+                  loadingQuickApprove ||
+                  !quickApprovePreview ||
+                  ((quickApprovePreview.evidencesToApprove?.length || 0) === 0 && (quickApprovePreview.criteriaToFinalize?.length || 0) === 0)
+                }
+                onClick={() => void handleConfirmQuickApprove()}
+                className="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-700 font-bold text-white transition disabled:opacity-40"
+              >
+                {executingQuickApprove ? 'Đang duyệt nhanh...' : 'Xác nhận duyệt nhanh'}
               </button>
             </div>
           </div>
