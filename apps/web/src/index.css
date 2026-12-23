@@ -23,6 +23,12 @@
     outline: none;
     box-shadow: 0 0 0 3px rgba(29, 111, 194, 0.25);
   }
+
+  /* Prevent duplicate native password reveal icon on Edge/Windows */
+  input[type='password']::-ms-reveal,
+  input[type='password']::-ms-clear {
+    display: none;
+  }
 }
 
 /* Genesis Interaction Elevations */

@@ -16,6 +16,12 @@ import {
 } from 'lucide-react';
 import { apiClient } from '../../lib/apiClient';
 import { Criterion, EvidenceInspectionResult } from '../../types';
+import { getCriterionEvidencePolicy } from '../../lib/criterionEvidencePolicy';
+import {
+  EVIDENCE_TYPE_OPTIONS,
+  detectEvidenceTypeFromInspection,
+} from '../../lib/evidenceTypes';
+import { useAuth } from '../../context/AuthContext';
 import { toast } from '../ui/Toast';
 
 interface BatchEvidenceUploadModalProps {
@@ -47,15 +53,6 @@ interface BatchItem {
 
 const MAX_FILES = 15;
 const MAX_SIZE_BYTES = 8 * 1024 * 1024;
-
-const EVIDENCE_TYPE_OPTIONS = [
-  { value: 'GIAY_KHEN', label: 'Giấy khen / Giấy chứng nhận' },
-  { value: 'GIAY_XAC_NHAN', label: 'Giấy xác nhận có dấu' },
-  { value: 'GIAY_HIEN_MAU', label: 'Giấy hiến máu' },
-  { value: 'VE_CHECKIN', label: 'Vé điện tử / Check-in' },
-  { value: 'ANH_SU_KIEN', label: 'Ảnh chụp tại sự kiện' },
-  { value: 'OTHER', label: 'Minh chứng khác' },
-];
 
 const readFileAsDataUrl = (file: File) =>
   new Promise<string>((resolve, reject) => {
@@ -91,6 +88,8 @@ export const BatchEvidenceUploadModal: React.FC<BatchEvidenceUploadModalProps> =
   criteria,
   onSaved,
 }) => {
+  const { terms } = useAuth();
+  const currentTerm = useMemo(() => terms.find((t) => t.id === termId) || null, [terms, termId]);
   const [items, setItems] = useState<BatchItem[]>([]);
   const [analyzingAll, setAnalyzingAll] = useState(false);
   const [savingAll, setSavingAll] = useState(false);
@@ -98,9 +97,14 @@ export const BatchEvidenceUploadModal: React.FC<BatchEvidenceUploadModalProps> =
   const [previewImage, setPreviewImage] = useState<{ url: string; name: string; title: string } | null>(null);
   const [detailItemId, setDetailItemId] = useState<string | null>(null);
 
+  const uploadableCriteria = useMemo(() => {
+    const filtered = criteria.filter((c) => getCriterionEvidencePolicy(c).required);
+    return filtered.length > 0 ? filtered : criteria;
+  }, [criteria]);
+
   const defaultCriterionId = useMemo(
-    () => criteria.find((c) => c.code === '12')?.id || criteria[0]?.id || '',
-    [criteria],
+    () => uploadableCriteria.find((c) => c.code === '12')?.id || uploadableCriteria[0]?.id || '',
+    [uploadableCriteria],
   );
   const detailItem = useMemo(
     () => (detailItemId ? items.find((it) => it.localId === detailItemId) || null : null),
@@ -131,7 +135,7 @@ export const BatchEvidenceUploadModal: React.FC<BatchEvidenceUploadModalProps> =
           file,
           fileData,
           previewUrl: isImage ? fileData : '',
-          evidenceType: 'GIAY_KHEN',
+          evidenceType: 'GIAY_CHUNG_NHAN',
           declaredActivityName: '',
           participationDate: '',
           declaredRole: 'PARTICIPANT',
@@ -179,7 +183,7 @@ export const BatchEvidenceUploadModal: React.FC<BatchEvidenceUploadModalProps> =
 
       try {
         const res = await apiClient.inspectUploadedEvidence({
-          activityName: target.declaredActivityName.trim() || cleanFileNameToTitle(target.file.name) || target.file.name,
+          activityName: target.declaredActivityName.trim(),
           evidenceType: target.evidenceType,
           declaredStudent: {
             fullName: user.fullName,
@@ -188,7 +192,9 @@ export const BatchEvidenceUploadModal: React.FC<BatchEvidenceUploadModalProps> =
           fileData: target.fileData,
           fileName: target.file.name,
           fileType: target.file.type,
-          enableWebSearch: false,
+          termStartDate: currentTerm?.startDate ? new Date(currentTerm.startDate).toISOString() : undefined,
+          termEndDate: currentTerm?.endDate ? new Date(currentTerm.endDate).toISOString() : undefined,
+          enableWebSearch: true,
           ocrEngine: 'auto',
         });
 
@@ -196,7 +202,7 @@ export const BatchEvidenceUploadModal: React.FC<BatchEvidenceUploadModalProps> =
         const pred = res.rubricPrediction || res.criterionAssessment?.mlPrediction;
         const predictedCode = pred?.predictedCriterionCode;
         const matchedCriterion = predictedCode
-          ? criteria.find((c) => String(c.code) === String(predictedCode))
+          ? uploadableCriteria.find((c) => String(c.code) === String(predictedCode))
           : undefined;
         const ocrDate = normalizeDateForInput(ocr?.issuedDateExtracted);
         const exifDate = normalizeDateForInput(res.exifData?.captureDate);
@@ -209,8 +215,10 @@ export const BatchEvidenceUploadModal: React.FC<BatchEvidenceUploadModalProps> =
           ? target.dateSource
           : 'NONE';
 
+        const detectedEvidenceType = detectEvidenceTypeFromInspection(res);
         updateItem(target.localId, {
           aiStatus: 'DONE',
+          evidenceType: detectedEvidenceType || target.evidenceType,
           declaredActivityName: ocr?.activityNameExtracted?.trim() || target.declaredActivityName,
           participationDate: extractedDate || target.participationDate,
           dateSource: nextDateSource,
@@ -430,11 +438,37 @@ export const BatchEvidenceUploadModal: React.FC<BatchEvidenceUploadModalProps> =
                         {item.aiStatus === 'DONE' && (
                           <>
                             {renderConfidenceBadge(item.aiConfidence)}
+                            {item.participationDate && currentTerm?.startDate && currentTerm?.endDate && (() => {
+                              const d = new Date(`${item.participationDate}T00:00:00`).getTime();
+                              const s = new Date(currentTerm.startDate).getTime();
+                              const e = new Date(currentTerm.endDate).getTime();
+                              if (Number.isFinite(d) && Number.isFinite(s) && Number.isFinite(e) && (d < s || d > e)) {
+                                return (
+                                  <span className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-bold text-rose-700">
+                                    <AlertTriangle className="h-3 w-3" />
+                                    Sai học kỳ (0đ)
+                                  </span>
+                                );
+                              }
+                              return null;
+                            })()}
                             {item.aiNameMatchRatio != null && (
-                              <span className="inline-flex items-center gap-1 text-[11px] text-slate-600">
-                                <CheckCircle2 className="h-3 w-3 text-emerald-600" />
-                                Khớp tên {item.aiNameMatchRatio}%
-                              </span>
+                              item.aiNameMatchRatio >= 75 ? (
+                                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700">
+                                  <CheckCircle2 className="h-3 w-3 text-emerald-600" />
+                                  Khớp tên {item.aiNameMatchRatio}%
+                                </span>
+                              ) : item.aiNameMatchRatio >= 40 ? (
+                                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700">
+                                  <AlertTriangle className="h-3 w-3 text-amber-600" />
+                                  Khớp tên thấp ({item.aiNameMatchRatio}%)
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-rose-700">
+                                  <AlertTriangle className="h-3 w-3 text-rose-600" />
+                                  Không khớp tên ({item.aiNameMatchRatio}%)
+                                </span>
+                              )
                             )}
                           </>
                         )}
@@ -605,7 +639,7 @@ export const BatchEvidenceUploadModal: React.FC<BatchEvidenceUploadModalProps> =
                             onChange={(e) => updateItem(item.localId, { criterionId: e.target.value })}
                             className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-900 focus:border-[#1D6FC2] focus:outline-none"
                           >
-                            {criteria.map((c) => (
+                            {uploadableCriteria.map((c) => (
                               <option key={c.id} value={c.id}>
                                 Mục {c.code}. {c.name} (Tối đa {c.maxScore}đ)
                               </option>

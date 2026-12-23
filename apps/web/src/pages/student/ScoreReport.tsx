@@ -5,6 +5,7 @@ import { StudentAssessmentNotice } from '../../components/StudentAssessmentNotic
 import { useAuth } from '../../context/AuthContext';
 import { apiClient } from '../../lib/apiClient';
 import { getCriterionEvidencePolicy, type EvidenceRequirementPolicy } from '../../lib/criterionEvidencePolicy';
+import { aggregateCriterionAiScore } from '../../lib/criterionAiScoring';
 import { Criterion, Evidence, EvidenceAiTestResult, RubricCategory, RubricPayload } from '../../types';
 import { BarChart3, Check, Eye, FilePlus2, FileText, Printer, Save, ScanText, Search, Trash2, X, BookOpen, Sparkles, ZoomIn } from 'lucide-react';
 import { BatchEvidenceUploadModal } from '../../components/student/BatchEvidenceUploadModal';
@@ -584,6 +585,27 @@ export const ScoreReport: React.FC = () => {
                               <FilePlus2 className="h-3.5 w-3.5" />
                               {criterionEvidences.length > 0 ? `Quản lý (${criterionEvidences.length})` : 'Thêm'}
                             </button>
+                            {criterionEvidences.length > 0 && (
+                              <ul className="space-y-1 pt-0.5">
+                                {criterionEvidences.map((ev) => (
+                                  <li key={ev.id}>
+                                    <button
+                                      type="button"
+                                      onClick={() => openEvidenceManager(criterion)}
+                                      title={ev.declaredActivityName}
+                                      className="w-full rounded-md border border-slate-200 bg-white px-2 py-1 text-left hover:border-blue-300 hover:bg-blue-50/40 transition"
+                                    >
+                                      <span className="block truncate text-[10px] font-semibold text-slate-800">
+                                        {ev.declaredActivityName || 'Minh chứng chưa đặt tên'}
+                                      </span>
+                                      <span className={`mt-0.5 inline-block rounded px-1.5 py-0.5 text-[9px] font-semibold ${evidenceBadgeTone(ev.status)}`}>
+                                        {evidenceStatusLabels[ev.status] || ev.status}
+                                      </span>
+                                    </button>
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
                             {needsEvidenceReminder && <p className="rounded border border-amber-200 bg-amber-50 px-1.5 py-1 text-[9px] leading-3 text-amber-800">Cần nộp minh chứng hoặc có xác nhận hoạt động</p>}
                           </div>
                         ) : (
@@ -591,10 +613,31 @@ export const ScoreReport: React.FC = () => {
                             <span className={`inline-block rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${evidencePolicy.kind === 'AUTO_SYNC' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-slate-300 bg-slate-100 text-slate-700'}`}>{criterion.confirmedActivities?.length?'Đã có căn cứ':evidencePolicy.badgeLabel}</span>
                             <p className="text-[9px] leading-3 text-slate-500">{evidencePolicy.hint}</p>
                             {criterionEvidences.length > 0 && (
-                              <button type="button" onClick={() => openEvidenceManager(criterion)} className="inline-flex w-full items-center justify-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[10px] font-semibold text-slate-700 hover:bg-slate-100">
-                                <FilePlus2 className="h-3 w-3" />
-                                Quản lý ({criterionEvidences.length})
-                              </button>
+                              <>
+                                <button type="button" onClick={() => openEvidenceManager(criterion)} className="inline-flex w-full items-center justify-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[10px] font-semibold text-slate-700 hover:bg-slate-100">
+                                  <FilePlus2 className="h-3 w-3" />
+                                  Quản lý ({criterionEvidences.length})
+                                </button>
+                                <ul className="space-y-1 pt-0.5">
+                                  {criterionEvidences.map((ev) => (
+                                    <li key={ev.id}>
+                                      <button
+                                        type="button"
+                                        onClick={() => openEvidenceManager(criterion)}
+                                        title={ev.declaredActivityName}
+                                        className="w-full rounded-md border border-slate-200 bg-white px-2 py-1 text-left hover:border-blue-300 hover:bg-blue-50/40 transition"
+                                      >
+                                        <span className="block truncate text-[10px] font-semibold text-slate-800">
+                                          {ev.declaredActivityName || 'Minh chứng chưa đặt tên'}
+                                        </span>
+                                        <span className={`mt-0.5 inline-block rounded px-1.5 py-0.5 text-[9px] font-semibold ${evidenceBadgeTone(ev.status)}`}>
+                                          {evidenceStatusLabels[ev.status] || ev.status}
+                                        </span>
+                                      </button>
+                                    </li>
+                                  ))}
+                                </ul>
+                              </>
                             )}
                           </div>
                         )}
@@ -605,68 +648,70 @@ export const ScoreReport: React.FC = () => {
                             <strong className="text-blue-800 font-bold text-xs">{assessment.suggestedScore} / {criterion.maxScore} đ</strong>
                             <span className="block text-[10px] text-slate-500 mt-0.5">Theo căn cứ đã xác minh</span>
                           </div>
-                        ) : criterionEvidences.length ? (
-                          <div className="space-y-1.5">
-                            {criterionEvidences.map((evidence, evIdx) => {
-                              const suggestion = evidence.aiSuggestions?.find((item) => item.criterionId === criterion.id || item.criterion?.id === criterion.id) || evidence.aiSuggestions?.[0];
-                              const storedOcr = (evidence as any).ocrResults?.[0];
-                              const job = evidence.aiProcessingJobs?.[0];
-                              const testResult = aiTestResults[evidence.id];
-                              const testSuggestion = testResult?.suggestions.find((item) => item.criterionId === criterion.id);
-                              const hasAiData = Boolean(testResult || suggestion || storedOcr);
-                              const confPct = testSuggestion?.confidenceScore != null
-                                ? Math.round(testSuggestion.confidenceScore * 100)
-                                : suggestion?.confidenceScore != null
-                                ? Math.round(suggestion.confidenceScore * 100)
-                                : testResult?.analysis.aiConfidenceScore != null
-                                ? Math.round(testResult.analysis.aiConfidenceScore)
-                                : null;
-                              const scoreVal = testSuggestion?.suggestedScore ?? suggestion?.suggestedScore ?? null;
-                              const isBusy = aiTestingEvidenceId === evidence.id || job?.status === 'PROCESSING' || job?.status === 'QUEUED' || evidence.status === 'PROCESSING';
-
-                              return (
-                                <div key={evidence.id} className="rounded-md border border-slate-100 bg-slate-50/70 px-2 py-1.5">
-                                  <div className="flex items-center justify-between gap-1">
-                                    <span className="font-semibold text-slate-700 truncate">
-                                      {criterionEvidences.length > 1 ? `#${evIdx + 1} · ` : ''}
-                                      {scoreVal != null
-                                        ? `Gợi ý ${scoreVal}đ`
-                                        : confPct != null
-                                        ? `Tin cậy ${confPct}%`
-                                        : isBusy
-                                        ? 'Đang phân tích…'
-                                        : 'Chưa phân tích'}
-                                    </span>
-                                  </div>
-                                  <div className="mt-1">
-                                    {hasAiData ? (
+                        ) : criterionEvidences.length ? (() => {
+                          const agg = aggregateCriterionAiScore(criterion, criterionEvidences, selectedTerm);
+                          const anyBusy = criterionEvidences.some(
+                            (ev) =>
+                              aiTestingEvidenceId === ev.id ||
+                              ev.aiProcessingJobs?.[0]?.status === 'PROCESSING' ||
+                              ev.aiProcessingJobs?.[0]?.status === 'QUEUED' ||
+                              ev.status === 'PROCESSING',
+                          );
+                          return (
+                            <div className="rounded-lg border border-blue-100 bg-blue-50/50 px-2.5 py-2 space-y-1.5">
+                              <div>
+                                {agg.score != null ? (
+                                  <strong className="text-blue-800 font-bold text-xs block">
+                                    {agg.score} / {criterion.maxScore} đ
+                                  </strong>
+                                ) : anyBusy ? (
+                                  <span className="font-semibold text-slate-600 text-[11px] block">Đang phân tích…</span>
+                                ) : (
+                                  <span className="font-semibold text-slate-500 text-[11px] block">Chờ phân tích</span>
+                                )}
+                                <span className="block text-[10px] text-slate-600 mt-0.5">{agg.summary}</span>
+                              </div>
+                              <div className="flex flex-wrap gap-1 pt-0.5">
+                                {criterionEvidences.map((evidence, evIdx) => {
+                                  const suggestion = evidence.aiSuggestions?.find((item) => item.criterionId === criterion.id || item.criterion?.id === criterion.id) || evidence.aiSuggestions?.[0];
+                                  const storedOcr = (evidence as any).ocrResults?.[0];
+                                  const testResult = aiTestResults[evidence.id];
+                                  const hasAiData = Boolean(testResult || suggestion || storedOcr);
+                                  if (hasAiData) {
+                                    return (
                                       <button
+                                        key={evidence.id}
                                         type="button"
                                         onClick={() => setExpandedAiEvidenceId(evidence.id)}
-                                        className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#1D6FC2] hover:underline"
+                                        className="inline-flex items-center gap-0.5 rounded border border-blue-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-[#1D6FC2] hover:bg-blue-50"
                                       >
-                                        <Eye className="h-3 w-3" />
-                                        Chi tiết AI
+                                        <Eye className="h-2.5 w-2.5" />
+                                        {criterionEvidences.length > 1 ? `Chi tiết #${evIdx + 1}` : 'Chi tiết AI'}
                                       </button>
-                                    ) : evidence.status === 'DRAFT' && Boolean(evidence.files?.length) ? (
+                                    );
+                                  }
+                                  if (evidence.status === 'DRAFT' && Boolean(evidence.files?.length)) {
+                                    return (
                                       <button
+                                        key={evidence.id}
                                         type="button"
                                         disabled={!canWrite || aiTestingEvidenceId !== null}
                                         onClick={() => {
                                           void testEvidenceAi(evidence).then(() => setExpandedAiEvidenceId(evidence.id));
                                         }}
-                                        className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#1D6FC2] hover:underline disabled:opacity-50"
+                                        className="inline-flex items-center gap-0.5 rounded border border-blue-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-[#1D6FC2] hover:bg-blue-50 disabled:opacity-50"
                                       >
-                                        <Sparkles className="h-3 w-3" />
-                                        {aiTestingEvidenceId === evidence.id ? 'Đang phân tích…' : 'Phân tích'}
+                                        <Sparkles className="h-2.5 w-2.5" />
+                                        {aiTestingEvidenceId === evidence.id ? 'Đang quét…' : criterionEvidences.length > 1 ? `Quét #${evIdx + 1}` : 'Phân tích'}
                                       </button>
-                                    ) : null}
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        ) : (
+                                    );
+                                  }
+                                  return null;
+                                })}
+                              </div>
+                            </div>
+                          );
+                        })() : (
                           <span className="text-slate-400">Chưa có căn cứ</span>
                         )}
                       </td>
@@ -907,7 +952,8 @@ export const ScoreReport: React.FC = () => {
                               <label className="text-[11px] font-semibold text-slate-700">
                                 Loại minh chứng
                                 <select value={evidenceForm.evidenceType} onChange={(event) => setEvidenceForm((current) => ({ ...current, evidenceType: event.target.value }))} className="mt-1 h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs">
-                                  <option value="GIAY_KHEN">Giấy khen / Giấy chứng nhận</option>
+                                  <option value="GIAY_CHUNG_NHAN">Giấy chứng nhận</option>
+                                  <option value="GIAY_KHEN">Giấy khen / Bằng khen</option>
                                   <option value="GIAY_XAC_NHAN">Giấy xác nhận có đóng dấu</option>
                                   <option value="GIAY_HIEN_MAU">Giấy chứng nhận hiến máu</option>
                                   <option value="VE_CHECKIN">Vé điện tử / check-in QR</option>

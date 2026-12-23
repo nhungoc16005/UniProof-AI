@@ -5,10 +5,16 @@ import { EvidenceStatus } from '../../types';
 interface StepperProps {
   currentStatus: EvidenceStatus;
   hasAiPrecheck?: boolean;
+  hasSourceVerification?: boolean;
   className?: string;
 }
 
-export const Stepper: React.FC<StepperProps> = ({ currentStatus, hasAiPrecheck = false, className = '' }) => {
+export const Stepper: React.FC<StepperProps> = ({
+  currentStatus,
+  hasAiPrecheck = false,
+  hasSourceVerification = false,
+  className = '',
+}) => {
   const steps = [
     { id: 1, title: 'Tiếp nhận' },
     { id: 2, title: 'Quét OCR' },
@@ -25,7 +31,7 @@ export const Stepper: React.FC<StepperProps> = ({ currentStatus, hasAiPrecheck =
 
   switch (currentStatus) {
     case 'DRAFT':
-      activeStep = hasAiPrecheck ? 5 : 1;
+      activeStep = hasSourceVerification ? 5 : hasAiPrecheck ? 4 : 1;
       break;
     case 'PROCESSING':
       activeStep = 3;
