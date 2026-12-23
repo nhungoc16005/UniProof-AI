@@ -42,6 +42,29 @@ export function buildDefaultPassData(
   return null;
 }
 
+function resolveDefaultPassPreview(
+  criterion: { id: string; code: string; maxScore: number; scoringConfig: unknown },
+  existing: any | undefined,
+) {
+  if (existing?.status === CriterionAssessmentStatus.FINALIZED) return existing;
+  if (existing?.verifiedData || (existing?.suggestedScore !== null && existing?.suggestedScore !== undefined)) {
+    return existing;
+  }
+  const defaultData = buildDefaultPassData(criterion);
+  if (!defaultData) return existing;
+  const evaluation = evaluateRubricCriterion(criterion.maxScore, criterion.scoringConfig, defaultData);
+  if (evaluation.suggestedScore === null) return existing;
+  return {
+    ...(existing || {}),
+    criterionId: criterion.id,
+    verifiedData: defaultData,
+    verificationNote: 'Mặc định đạt tối đa theo quy chế (không ghi nhận vi phạm)',
+    suggestedScore: evaluation.suggestedScore,
+    suggestionReason: evaluation.reason,
+    status: evaluation.status,
+  };
+}
+
 export function isEvidenceRequiredCriterion(criterion: { code?: string | null; scoringConfig?: unknown }): boolean {
   const config = criterion.scoringConfig as Record<string, unknown> | null | undefined;
   const kind = typeof config?.kind === 'string' ? config.kind : '';
@@ -896,11 +919,17 @@ export class AssessmentsService {
       handoffRevision: handoff?.revision ?? null,
       categories: sentSnapshot ? sentSnapshot.categories.map((category: any) => ({ ...category, criteria: category.criteria.map((criterion: any) => ({ ...criterion, assessment: criterion.assessment ? { ...criterion.assessment, evidences: byCriterion.get(criterion.id)?.evidences ?? [] } : null })) })) : result.categories.map((category) => ({
         ...category,
-        criteria: category.criteria.map((criterion) => ({
-          ...criterion,
-          assessment: byCriterion.get(criterion.id) || null,
-          clubGroundings: clubGroundings.filter(source => source.criterionCode === criterion.code),
-        })),
+        criteria: category.criteria.map((criterion) => {
+          const rawAssessment = byCriterion.get(criterion.id) || null;
+          const assessment = result.term?.evidenceBasisWorkflowEnabled
+            ? (resolveDefaultPassPreview(criterion, rawAssessment ?? undefined) ?? null)
+            : rawAssessment;
+          return {
+            ...criterion,
+            assessment,
+            clubGroundings: clubGroundings.filter(source => source.criterionCode === criterion.code),
+          };
+        }),
       })),
     };
   }
@@ -1136,7 +1165,10 @@ export class AssessmentsService {
     const criteriaSummary = version.criteria
       .sort((a, b) => a.code.localeCompare(b.code, 'vi', { numeric: true }))
       .map((criterion) => {
-        const ca = byCriterionId.get(criterion.id);
+        const rawCa = byCriterionId.get(criterion.id);
+        const ca = term.evidenceBasisWorkflowEnabled
+          ? resolveDefaultPassPreview(criterion, rawCa)
+          : rawCa;
         const isFinalized = criterionComplete(ca);
         const isReady = criterionReady(ca);
         const currentOfficial = ca?.officialScore ?? null;
