@@ -11,7 +11,7 @@ import { BookOpen, Search, X, CheckCircle, HelpCircle, Sparkles, RefreshCw, Chev
 
 interface BoundingBox {
   id: string;
-  field: 'name' | 'code' | 'activity' | 'organizer' | 'date';
+  field: string;
   label: string;
   top: number;
   left: number;
@@ -36,6 +36,7 @@ export const ReviewDetail: React.FC = () => {
 
 
   const [evidence, setEvidence] = useState<Evidence | null>(null);
+  const [imgDims, setImgDims] = useState<{ w: number; h: number } | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [claimLockMessage, setClaimLockMessage] = useState('');
   const [isClaimedByMe, setIsClaimedByMe] = useState(false);
@@ -225,8 +226,38 @@ export const ReviewDetail: React.FC = () => {
   const ai = evidence.aiSuggestions?.[0];
   const usesVersionedRubric = Boolean(evidence.criterionAssessment?.criterion?.rubricVersionId);
 
-  // OCR API currently returns extracted fields, not document coordinates.
-  const boundingBoxes: BoundingBox[] = [];
+  const rawOcrBoxes: Array<{ text?: string; confidence?: number; bbox?: number[] }> =
+    ((ocr as any)?.extractedFieldsJson?.ocrBoxes as any[]) ||
+    ((evidence.aiProcessingJobs?.[0]?.pipelineRuns?.[0]?.output as any)?.ocrExtraction?.ocrBoxes as any[]) ||
+    [];
+  const validOcrBoxes = Array.isArray(rawOcrBoxes)
+    ? rawOcrBoxes.filter((b) => Array.isArray(b?.bbox) && b.bbox.length >= 4)
+    : [];
+  const maxBoxX = validOcrBoxes.reduce((m, b) => Math.max(m, Number(b.bbox![2]) || 0), 0);
+  const maxBoxY = validOcrBoxes.reduce((m, b) => Math.max(m, Number(b.bbox![3]) || 0), 0);
+  const refW = imgDims?.w || maxBoxX || 1;
+  const refH = imgDims?.h || maxBoxY || 1;
+  const boundingBoxes: BoundingBox[] = validOcrBoxes.map((item, idx) => {
+    const [x1, y1, x2, y2] = item.bbox!.map((v) => Number(v) || 0);
+    const left = Math.max(0, Math.min(100, (x1 / refW) * 100));
+    const top = Math.max(0, Math.min(100, (y1 / refH) * 100));
+    const width = Math.max(1, Math.min(100 - left, ((x2 - x1) / refW) * 100));
+    const height = Math.max(1, Math.min(100 - top, ((y2 - y1) / refH) * 100));
+    const rawConf = Number(item.confidence ?? 0);
+    const conf = rawConf > 1 ? rawConf / 100 : rawConf;
+    const textVal = String(item.text || '').trim();
+    return {
+      id: `ocr-box-${idx}`,
+      field: `ocr_${idx}`,
+      label: textVal.length > 24 ? `${textVal.slice(0, 24)}…` : (textVal || `OCR #${idx + 1}`),
+      top,
+      left,
+      width,
+      height,
+      value: textVal,
+      confidence: Math.max(0, Math.min(1, conf)),
+    };
+  });
 
   const handleDecisionSubmit = async (decision: ReviewDecision, skipSupplementConfirm = false) => {
     if (!canReview) return;
@@ -424,6 +455,11 @@ export const ReviewDetail: React.FC = () => {
                     <img
                       src={primaryFile.fileUrl}
                       alt="Minh chứng"
+                      onLoad={(e) => {
+                        if (e.currentTarget.naturalWidth > 0 && e.currentTarget.naturalHeight > 0) {
+                          setImgDims({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight });
+                        }
+                      }}
                       className="max-h-[500px] w-auto object-contain rounded shadow-md block"
                     />
                   );
@@ -634,6 +670,34 @@ export const ReviewDetail: React.FC = () => {
                   )}
                 </div>
               ))}
+              {(() => {
+                const webVerif = (evidence.aiProcessingJobs?.[0]?.pipelineRuns?.[0]?.output as any)?.webVerification;
+                const gap = (verif as any)?.evidenceGap;
+                const yearMismatch = Boolean(webVerif?.yearMismatch || gap?.webYearMismatch);
+                const yearUnverified = !yearMismatch && Boolean(webVerif?.yearUnverified || gap?.webYearUnverified);
+                if (!yearMismatch && !yearUnverified) return null;
+                return (
+                  <div
+                    className={`rounded-xl border px-3 py-2 text-xs ${
+                      yearMismatch
+                        ? 'border-rose-300 bg-rose-50 text-rose-900'
+                        : 'border-amber-300 bg-amber-50 text-amber-900'
+                    }`}
+                  >
+                    <strong className="block font-bold">
+                      {yearMismatch
+                        ? 'Cảnh báo lệch năm đối chứng nguồn công khai'
+                        : 'Chưa xác minh được năm tổ chức từ nguồn công khai'}
+                    </strong>
+                    <p className="mt-0.5 leading-relaxed">
+                      {webVerif?.warning ||
+                        (yearMismatch
+                          ? 'Năm trên minh chứng không khớp với năm bài báo/nguồn công khai tìm thấy; cần cán bộ kiểm tra dấu hiệu chỉnh sửa năm.'
+                          : 'Không xác minh được năm tổ chức sự kiện trên bài viết đối chứng; cần cán bộ kiểm tra thủ công.')}
+                    </p>
+                  </div>
+                );
+              })()}
             </div>
           </div>
 

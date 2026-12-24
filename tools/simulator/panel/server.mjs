@@ -5,7 +5,8 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { BACKEND_DIR, SIM_PORT, SIM_WEB_PORT, getSimDbUrl } from '../lib/config.mjs';
 import { dbExists, dbInit } from '../lib/db.mjs';
-import { isHealthy, startServer } from '../lib/server.mjs';
+import { checkAiServiceHealth, getSimAiMode, getSimAiPipelineUrl, isHealthy, startServer, stopServer } from '../lib/server.mjs';
+import { createSnapshot, listSnapshots, restoreSnapshot } from '../lib/snapshot.mjs';
 import {
   SAMPLE_ACCOUNTS,
   actionAdminFacultySend,
@@ -21,6 +22,7 @@ import {
   actionStaffPrepareRejectedAppeal,
   actionStaffPrepareReturnRejected,
   actionStaffPumpGrounding,
+  actionStaffPumpMatrix18,
   actionStaffPumpStudents,
   actionStaffReviewDeadline,
   actionStudentDeadline,
@@ -127,6 +129,7 @@ const ACTION_MAP = {
   'student/fast-publish': actionStudentFastPublish,
   'student/deduct-default-pass': actionStudentDeductDefaultPass,
   'staff/pump-students': actionStaffPumpStudents,
+  'staff/pump-matrix-18': actionStaffPumpMatrix18,
   'staff/pump-grounding': actionStaffPumpGrounding,
   'staff/prepare-appeals': actionStaffPrepareAppeals,
   'staff/prepare-quick-approve': actionStaffPrepareQuickApprove,
@@ -162,15 +165,80 @@ export async function startPanelServer({ quiet = false } = {}) {
       const [backendUp, live] = await Promise.all([isHealthy(), readLiveStatus()]);
       return sendJson(res, 200, {
         ports: { panel: PANEL_PORT, backend: SIM_PORT, web: SIM_WEB_PORT },
-        aiMode: 'MOCK',
+        aiMode: getSimAiMode(),
+        aiPipelineUrl: getSimAiPipelineUrl(),
         backendUp,
         busy: state.busy,
         currentAction: state.currentAction,
         lastResult: state.lastResult,
         logs: state.logs,
         accounts: SAMPLE_ACCOUNTS,
+        snapshots: listSnapshots(),
         live,
       });
+    }
+
+    if (req.method === 'POST' && u.pathname === '/api/ai-mode') {
+      if (state.busy) return sendJson(res, 409, { error: `Đang thực hiện "${state.currentAction}".` });
+      const body = await readBody(req);
+      const nextMode = String(body.mode || '').toUpperCase() === 'ASSIST' ? 'ASSIST' : 'MOCK';
+      state.busy = true;
+      state.currentAction = 'ai-mode';
+      try {
+        if (nextMode === 'ASSIST') {
+          const aiUrl = getSimAiPipelineUrl();
+          const up = await checkAiServiceHealth(aiUrl);
+          if (!up) {
+            throw new Error(`AI Service Python (${aiUrl}) chưa chạy. Hãy bật "uvicorn src.main:app --port 8000" ở apps/ai-service trước khi chuyển sang ASSIST.`);
+          }
+        }
+        process.env.SIM_AI_MODE = nextMode;
+        stopServer(pushLog);
+        await startServer({ detached: true, log: pushLog });
+        pushLog(`🤖 Đã chuyển Backend Sim sang AI_MODE=${nextMode}.`);
+        return sendJson(res, 200, {
+          ok: true,
+          aiMode: nextMode,
+          message: `Đã chuyển sang AI_MODE=${nextMode}${nextMode === 'ASSIST' ? ` (nối Python ${getSimAiPipelineUrl()})` : ' (giả lập nhanh)'}.`,
+        });
+      } catch (err) {
+        return sendJson(res, 400, { error: err?.message || 'Chuyển chế độ AI thất bại.' });
+      } finally {
+        state.busy = false;
+        state.currentAction = null;
+      }
+    }
+
+    if (req.method === 'POST' && u.pathname === '/api/snapshots') {
+      if (state.busy) return sendJson(res, 409, { error: `Đang thực hiện "${state.currentAction}".` });
+      const body = await readBody(req);
+      state.busy = true;
+      state.currentAction = 'snapshot/create';
+      try {
+        const snap = await createSnapshot(body.label || 'Mốc thủ công', pushLog);
+        return sendJson(res, 200, { ok: true, message: `Đã lưu mốc "${snap.label}".`, snapshot: snap });
+      } catch (err) {
+        return sendJson(res, 400, { error: err?.message || 'Lưu mốc thất bại.' });
+      } finally {
+        state.busy = false;
+        state.currentAction = null;
+      }
+    }
+
+    if (req.method === 'POST' && u.pathname === '/api/snapshots/undo') {
+      if (state.busy) return sendJson(res, 409, { error: `Đang thực hiện "${state.currentAction}".` });
+      const body = await readBody(req);
+      state.busy = true;
+      state.currentAction = 'snapshot/undo';
+      try {
+        const snap = await restoreSnapshot(body.snapshotId || null, pushLog);
+        return sendJson(res, 200, { ok: true, message: `Đã khôi phục mốc "${snap.label}".`, snapshot: snap });
+      } catch (err) {
+        return sendJson(res, 400, { error: err?.message || 'Khôi phục thất bại.' });
+      } finally {
+        state.busy = false;
+        state.currentAction = null;
+      }
     }
 
     if (req.method === 'POST' && u.pathname.startsWith('/api/action/')) {
@@ -184,6 +252,34 @@ export async function startPanelServer({ quiet = false } = {}) {
       state.busy = true;
       state.currentAction = actionKey;
       try {
+        if (await dbExists()) {
+          const actionLabels = {
+            reset: 'Reset DB giả lập',
+            'student/init': 'Khởi tạo Preset SV 16/16',
+            'student/draft': 'Áp dụng chế độ minh chứng',
+            'student/submit-ai': 'Nộp phiếu + Chờ AI',
+            'student/deadline': 'Đổi hạn nộp SV',
+            'term/state': 'Đổi trạng thái kỳ',
+            'student/fast-publish': 'Đẩy nhanh ĐÃ CÔNG BỐ',
+            'student/deduct-default-pass': 'Khoa trừ TC6/TC11 & Công bố',
+            'staff/pump-students': `Bơm ${body.count || 20} SV`,
+            'staff/pump-matrix-18': 'Bơm trọn bộ 18 SV ma trận',
+            'staff/pump-grounding': 'Bơm hoạt động & căn cứ',
+            'staff/prepare-appeals': 'Chuẩn bị Phúc khảo',
+            'staff/prepare-quick-approve': 'Bơm ca Duyệt nhanh',
+            'staff/prepare-rejected-appeal': 'Tạo ca Phúc khảo REJECTED',
+            'staff/prepare-return-rejected': 'Tạo ca Trả SV REJECTED',
+            'staff/review-deadline': 'Đổi hạn chấm Khoa',
+            'admin/faculty-send': 'Khoa duyệt & bàn giao CTSV',
+            'admin/failed-ai': 'Tạo job AI lỗi',
+            'admin/profile-issue': 'SV báo sai hồ sơ',
+            'admin/prepare-appeals': 'Phúc khảo chờ nhắc Khoa',
+            'admin/lock-student': 'Khóa 1 SV giữa kỳ',
+            'admin/pump-three-batches': 'Bơm đủ 3 lô Import',
+            'admin/ready-close': 'Sẵn sàng chốt CLOSED',
+          };
+          await createSnapshot(`Trước khi bấm: ${actionLabels[actionKey] || actionKey}`, pushLog);
+        }
         const result = await handler(body, pushLog);
         state.lastResult = { ok: true, action: actionKey, at: new Date().toISOString(), ...result };
         return sendJson(res, 200, state.lastResult);

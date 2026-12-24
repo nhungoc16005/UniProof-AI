@@ -17,10 +17,13 @@ VITE_API_URL=http://127.0.0.1:3100/api npm --prefix apps/web run dev -- --port 5
 # → Mở http://localhost:5174
 ```
 
-Trên `http://127.0.0.1:4100`, chọn tab vai trò muốn test (**Test Sinh viên**, **Test Khoa / Staff**, **Test Admin / CTSV**), bấm nút chuẩn bị dữ liệu rồi chuyển sang `http://localhost:5174` để tự bấm kiểm tra từng bước:
-- **Test Sinh viên:** Khởi tạo kỳ + dữ liệu nền, sinh minh chứng AI Mock (`MIX`/`GREEN`/`YELLOW`/`RED`/`DUPLICATE`/`SLOW`/`TIMEOUT`/`ERROR`), test hết hạn/gia hạn, chuyển trạng thái kỳ (`CLOSED`/`correctionOnly`/`ACTIVE`), đẩy nhanh tới đã công bố, và tạo ca bị Khoa trừ điểm `TC6`/`TC11` kèm lý do.
-- **Test Khoa / Staff:** Bơm `N` SV đủ kịch bản AI, bơm hoạt động & căn cứ `DEFAULT_PASS`, chuẩn bị đơn phúc khảo, test hết hạn/gia hạn chấm Khoa (`REVIEW`), bơm ca chuẩn test **Duyệt nhanh phần sạch (`Approve-by-Exception`)**, tạo ca **Phúc khảo REJECTED đúng đường UI thật** (chỉ truyền `criterionAssessmentId`), và tạo ca **Trả sinh viên có sẵn minh chứng REJECTED**.
-- **Test Admin / CTSV:** Cho Khoa duyệt & bàn giao CTSV, tạo job AI lỗi (`TIMEOUT` & `500`), SV báo sai hồ sơ, phúc khảo chờ nhắc Khoa, **khóa 1 SV giữa kỳ (`isActive=false`)**, **bơm đủ 3 lô Import (Học vụ / CLB TC4 / BCS TC14)**, và chuẩn bị đủ điều kiện chốt `CLOSED`.
+Trên `http://127.0.0.1:4100`, giao diện mặc định chia đôi **Trái (Bảng điều khiển) / Phải (EduPoint `:5174`)** và tự động reload/chuyển trang sau mỗi thao tác:
+- **Thanh công cụ trên cùng:**
+  - `🤖 AI: MOCK / ASSIST (8000)`: chuyển nhanh giữa AI giả lập (`MOCK`) và AI Python thật (`ASSIST` cổng `8000`).
+  - `↩️ Quay lại trước khi bấm (Undo)` & `💾 Lưu mốc thủ công`: tự động chụp `pg_dump` + `.uploads` trước mọi nút ghi dữ liệu (tối đa 10 mốc trong `.snapshots/`), khôi phục cả DB lẫn ảnh minh chứng khi bấm Undo.
+- **Test Sinh viên:** 4 bộ **Preset 16/16 tiêu chí** (`all16_clean`, `all16_errors`, `violations`, `default_pass_clean`) + 5 gói Học vụ cơ bản, **3 chế độ minh chứng** (`ALL`/`PARTIAL`/`NONE`), test hết hạn/gia hạn, chuyển trạng thái kỳ (`CLOSED`/`correctionOnly`/`ACTIVE`), đẩy nhanh tới đã công bố, và ca bị Khoa trừ `TC6`/`TC11` kèm lý do.
+- **Test Khoa / Staff:** **`🎯 Bơm trọn bộ 18 SV phủ 100% mọi trường hợp & bất cập`** (17 CNTT `SV01–SV17` + 1 Điện `SV18` test IDOR), bơm `N` SV, bơm hoạt động & căn cứ `DEFAULT_PASS`, chuẩn bị đơn phúc khảo, test hết hạn/gia hạn chấm Khoa (`REVIEW`), ca **Duyệt nhanh phần sạch (`Approve-by-Exception`)**, ca **Phúc khảo REJECTED đúng đường UI thật**, và ca **Trả sinh viên có sẵn minh chứng REJECTED**.
+- **Test Admin / CTSV:** Cho Khoa duyệt & bàn giao CTSV, tạo job AI lỗi (`TIMEOUT` & `500`), SV báo sai hồ sơ, phúc khảo chờ nhắc Khoa, khóa 1 SV giữa kỳ (`isActive=false`), bơm đủ 3 lô Import (Học vụ / CLB `TC4` / BCS `TC14`), và chuẩn bị đủ điều kiện chốt `CLOSED`.
 
 ## 2. Các lệnh CLI khác
 

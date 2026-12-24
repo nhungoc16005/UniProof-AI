@@ -143,7 +143,7 @@ class FaceAndVisionService:
         image_bytes: Optional[bytes] = None,
     ) -> SceneVisionResult:
         cv_pred = FaceAndVisionService.classify_visual_scene(image_bytes)
-        cv_suffix = f" · CV MobileNetV3: {cv_pred[0]} ({round(cv_pred[1] * 100)}%)" if cv_pred else ""
+        cv_suffix = f" · CV EfficientNet-B0: {cv_pred[0]} ({round(cv_pred[1] * 100)}%)" if cv_pred else ""
         if cv_pred and cv_pred[0] == "KHONG_PHAI_MINH_CHUNG" and cv_pred[1] >= 0.70:
             return SceneVisionResult(
                 detectedBannerText=(ocr_text or "")[:500] or None,

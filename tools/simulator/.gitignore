@@ -1,4 +1,4 @@
+.snapshots/
 .uploads/
 .logs/
-.sim-server.pid
-.env
+*.pid

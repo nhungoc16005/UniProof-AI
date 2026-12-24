@@ -77,14 +77,31 @@ async function ensureStaff(admin, faculties, code, email, fullName) {
   return { ...l.data.user, facultyCode: code, api };
 }
 
+export function assignMatrix18Faculties(students) {
+  const cntt = students.filter((s) => s.facultyCode === 'CNTT');
+  const dien = students.filter((s) => s.facultyCode === 'DIEN');
+  const selected = [...cntt.slice(0, 17)];
+  if (selected.length < 17) {
+    for (const s of students) {
+      if (selected.length >= 17) break;
+      if (!selected.includes(s) && s !== dien[0]) selected.push(s);
+    }
+  }
+  const sv18 = dien.find((s) => !selected.includes(s)) || students.find((s) => !selected.includes(s)) || null;
+  if (sv18) selected.push(sv18);
+  return selected.slice(0, 18);
+}
+
 async function ensureStudents(admin, faculties, classes, targetCount = 1, facultyScope = 'BOTH') {
   const targetClasses = facultyScope === 'CNTT' ? classes.filter((c) => c.facultyCode === 'CNTT') : classes;
+  const cnttClasses = classes.filter((c) => c.facultyCode === 'CNTT');
+  const dienClasses = classes.filter((c) => c.facultyCode === 'DIEN');
   const existingAll = [];
   let page = 1;
   while (true) {
     const res = await admin.get('/users', { query: { role: 'STUDENT', page, pageSize: 100 } });
     const items = asList(res);
-    for (const u of items) if (u.email?.startsWith('sim.sv.') && u.isActive) existingAll.push(u);
+    for (const u of items) if (u.email?.startsWith('sim.sv.')) existingAll.push(u);
     if (page >= (res.meta?.pagination?.totalPages || 1) || !items.length) break;
     page++;
   }
@@ -94,7 +111,12 @@ async function ensureStudents(admin, faculties, classes, targetCount = 1, facult
     const num = String(i + 1).padStart(4, '0');
     const email = `sim.sv.${num}@sv.dut.udn.vn`;
     if (!byEmail.has(email)) {
-      const cls = targetClasses[i % targetClasses.length];
+      let cls;
+      if (facultyScope === 'MATRIX18') {
+        cls = i < 17 ? cnttClasses[i % cnttClasses.length] : i === 17 ? (dienClasses[0] || targetClasses[0]) : targetClasses[i % targetClasses.length];
+      } else {
+        cls = targetClasses[i % targetClasses.length];
+      }
       missing.push({
         fullName: `SIM Sinh Viên ${num}`,
         email,
@@ -115,7 +137,7 @@ async function ensureStudents(admin, faculties, classes, targetCount = 1, facult
     page = 1;
     while (true) {
       const res = await admin.get('/users', { query: { role: 'STUDENT', page, pageSize: 100 } });
-      for (const u of asList(res)) if (u.email?.startsWith('sim.sv.') && u.isActive) byEmail.set(u.email, u);
+      for (const u of asList(res)) if (u.email?.startsWith('sim.sv.')) byEmail.set(u.email, u);
       if (page >= (res.meta?.pagination?.totalPages || 1)) break;
       page++;
     }
@@ -125,10 +147,29 @@ async function ensureStudents(admin, faculties, classes, targetCount = 1, facult
   for (let i = 0; i < targetCount; i++) {
     const email = `sim.sv.${String(i + 1).padStart(4, '0')}@sv.dut.udn.vn`;
     const u = byEmail.get(email);
-    if (u) wanted.push(u);
+    if (u) wanted.push({ user: u, index: i });
   }
 
-  const students = await pool(wanted, 10, async (u) => {
+  const students = await pool(wanted, 10, async ({ user: u, index }) => {
+    const patchData = {};
+    if (u.isActive === false) patchData.isActive = true;
+    if (facultyScope === 'MATRIX18' && index <= 17) {
+      const wantCode = index < 17 ? 'CNTT' : 'DIEN';
+      const curCode = faculties.find((f) => f.id === u.facultyId)?.code;
+      if (curCode !== wantCode) {
+        const targetCls = wantCode === 'CNTT' ? cnttClasses[index % cnttClasses.length] : dienClasses[0];
+        if (targetCls) {
+          patchData.classId = targetCls.id;
+          patchData.facultyId = targetCls.facultyId;
+          u.classId = targetCls.id;
+          u.facultyId = targetCls.facultyId;
+        }
+      }
+    }
+    if (Object.keys(patchData).length) {
+      await admin.patch(`/users/${u.id}`, patchData);
+      u.isActive = true;
+    }
     const api = new Api(u.studentCode);
     const temp = credMap.get(u.email);
     const res = temp
@@ -153,7 +194,7 @@ async function ensureStudents(admin, faculties, classes, targetCount = 1, facult
 
 async function ensureActiveTerm(admin, log) {
   const terms = asList(await admin.get('/terms'));
-  let term = terms.find((t) => t.status === 'ACTIVE' || t.status === 'REVIEWING') || terms[0];
+  let term = terms.find((t) => t.status === 'ACTIVE' || t.status === 'REVIEWING') || terms.find((t) => t.status === 'UPCOMING');
   if (!term) {
     const now = Date.now();
     const res = await admin.post('/terms', {
@@ -293,44 +334,162 @@ async function syncStudentSelfScoresFromSuggested(svApi, termId, overridesByCode
 }
 
 export async function actionStudentInit(body, log) {
-  const preset = body.academicPreset || 'normal';
+  const preset = body.academicPreset || 'all16_clean';
   const ctx = await ensureBaseContext(log, { studentCount: 1 });
   const sv = ctx.students[0];
   const stf = ctx.staffByFac.get(sv.facultyCode);
 
-  log(`Bơm hoạt động Trường & Khoa cho ${sv.studentCode}...`);
-  await createAndConfirmActivity({
-    api: ctx.admin, termId: ctx.term.id, criterionId: ctx.criteriaByCode.get('8').id,
-    name: `[SIM] Diễn đàn Sinh viên Trường (${Date.now().toString().slice(-4)})`,
-    organizer: 'Đoàn Thanh niên ĐHBK',
-    participants: [{ studentCode: sv.studentCode, formRole: 'THAM_GIA_CHINH' }],
-  });
-  await createAndConfirmActivity({
-    api: stf.api, termId: ctx.term.id, criterionId: ctx.criteriaByCode.get('12').id,
-    name: `[SIM] Chủ nhật xanh Khoa (${Date.now().toString().slice(-4)})`,
-    organizer: `Đoàn Khoa ${sv.facultyCode}`,
-    participants: [{ studentCode: sv.studentCode, formRole: 'THAM_GIA_CHINH' }],
-  });
+  const attachEv = async (code, title, fileName, seed) => {
+    const crit = ctx.criteriaByCode.get(code);
+    if (!crit) return;
+    const ev = await sv.api.post('/evidence', {
+      termId: ctx.term.id,
+      criterionId: crit.id,
+      declaredActivityName: title,
+      declaredRole: 'THAM_GIA_CHINH',
+      evidenceType: 'GIAY_XAC_NHAN',
+      participationDate: iso(Date.now() - days(3)),
+      draft: true,
+    });
+    if (!ev.ok) return;
+    await sv.api.post(`/evidence/${ev.data.id}/files/upload`, {
+      fileName,
+      fileType: 'image/png',
+      fileData: pngDataUrl(seed),
+    });
+  };
 
-  log(`Nhập CLB TC4 & Ban cán sự TC14 cho ${sv.studentCode}...`);
-  const clb = [{ studentCode: sv.studentCode, criterionCode: '4', organizationName: 'CLB Nghiên cứu Khoa học & AI', roleTitle: 'Thành viên' }];
-  await ctx.admin.post('/grounding-import/preview', { termId: ctx.term.id, type: 'CLUB_LEADERSHIP', source: 'SIM_CLB.xlsx', rows: clb });
-  await ctx.admin.post('/grounding-import/confirm', { termId: ctx.term.id, previewTermId: ctx.term.id, type: 'CLUB_LEADERSHIP', source: 'SIM_CLB.xlsx', validRows: clb });
+  if (preset === 'all16_clean' || preset === 'all16_errors') {
+    log(`Bơm đầy đủ Hoạt động (TC8,9,10,12,13), CLB TC4, BCS TC14 & Học vụ cho ${sv.studentCode}...`);
+    for (const [code, name, org] of [
+      ['8', `[SIM] Diễn đàn Sinh viên Trường (${Date.now().toString().slice(-4)})`, 'Đoàn Trường'],
+      ['9', `[SIM] Hội thao Sinh viên (${Date.now().toString().slice(-4)})`, 'Đoàn Trường'],
+      ['10', `[SIM] Tuyên truyền Pháp luật (${Date.now().toString().slice(-4)})`, 'Đoàn Trường'],
+      ['12', `[SIM] Chủ nhật xanh Khoa (${Date.now().toString().slice(-4)})`, `Đoàn Khoa ${sv.facultyCode}`],
+      ['13', `[SIM] Cộng tác viên Tổ chức (${Date.now().toString().slice(-4)})`, 'Phòng CTSV'],
+    ]) {
+      await createAndConfirmActivity({
+        api: code === '12' ? stf.api : ctx.admin,
+        termId: ctx.term.id,
+        criterionId: ctx.criteriaByCode.get(code).id,
+        name,
+        organizer: org,
+        participants: [{ studentCode: sv.studentCode, formRole: code === '13' ? 'BAN_TO_CHUC' : 'THAM_GIA_CHINH' }],
+      });
+    }
+    const clb = [{ studentCode: sv.studentCode, criterionCode: '4', organizationName: 'CLB Nghiên cứu Khoa học & AI', roleTitle: 'Thành viên' }];
+    await ctx.admin.post('/grounding-import/preview', { termId: ctx.term.id, type: 'CLUB_LEADERSHIP', source: 'SIM_CLB.xlsx', rows: clb });
+    await ctx.admin.post('/grounding-import/confirm', { termId: ctx.term.id, previewTermId: ctx.term.id, type: 'CLUB_LEADERSHIP', source: 'SIM_CLB.xlsx', validRows: clb });
 
-  const bcs = [{ studentCode: sv.studentCode, criterionCode: '14', organizationName: `Ban cán sự ${sv.facultyCode}_22T1`, roleTitle: 'Lớp trưởng' }];
-  await stf.api.post('/grounding-import/preview', { termId: ctx.term.id, type: 'CLUB_LEADERSHIP', source: 'SIM_BCS.xlsx', rows: bcs });
-  await stf.api.post('/grounding-import/confirm', { termId: ctx.term.id, previewTermId: ctx.term.id, type: 'CLUB_LEADERSHIP', source: 'SIM_BCS.xlsx', validRows: bcs });
+    const bcs = [{ studentCode: sv.studentCode, criterionCode: '14', organizationName: `Ban cán sự ${sv.facultyCode}_22T1`, roleTitle: 'Lớp trưởng' }];
+    await stf.api.post('/grounding-import/preview', { termId: ctx.term.id, type: 'CLUB_LEADERSHIP', source: 'SIM_BCS.xlsx', rows: bcs });
+    await stf.api.post('/grounding-import/confirm', { termId: ctx.term.id, previewTermId: ctx.term.id, type: 'CLUB_LEADERSHIP', source: 'SIM_BCS.xlsx', validRows: bcs });
 
-  log(`Nhập dữ liệu Học vụ (${preset}) cho ${sv.studentCode}...`);
-  const acad = academicPresetRows(sv.studentCode, preset);
-  await ctx.admin.post('/grounding-import/preview', { termId: ctx.term.id, type: 'ACADEMIC', source: 'SIM_HocVu.xlsx', rows: acad });
-  await ctx.admin.post('/grounding-import/confirm', { termId: ctx.term.id, previewTermId: ctx.term.id, type: 'ACADEMIC', source: 'SIM_HocVu.xlsx', validRows: acad });
+    const acad = academicPresetRows(sv.studentCode, 'good_up');
+    await ctx.admin.post('/grounding-import/preview', { termId: ctx.term.id, type: 'ACADEMIC', source: 'SIM_HocVu.xlsx', rows: acad });
+    await ctx.admin.post('/grounding-import/confirm', { termId: ctx.term.id, previewTermId: ctx.term.id, type: 'ACADEMIC', source: 'SIM_HocVu.xlsx', validRows: acad });
 
-  const saved = await syncStudentSelfScoresFromSuggested(sv.api, ctx.term.id, {}, log, true);
-  if (saved) log(`Đã đồng bộ điểm SV tự chấm khớp theo gói Học vụ (${preset}).`);
+    if (preset === 'all16_clean') {
+      await attachEv('5', '[SIM:GREEN] Giải NCKH Sinh viên', 'mock_green_tc5.png', `p1-5-${Date.now()}`);
+      await attachEv('15', '[SIM:GREEN] Giấy khen Hoàn thành xuất sắc', 'mock_green_tc15.png', `p1-15-${Date.now()}`);
+      await attachEv('16', '[SIM:GREEN] Giấy khen Cấp Trường', 'mock_green_tc16.png', `p1-16-${Date.now()}`);
+    } else {
+      await attachEv('8', '[SIM:GREEN] Minh chứng chuẩn', 'mock_green_p2.png', `p2-g-${Date.now()}`);
+      await attachEv('9', '[SIM:YELLOW] Minh chứng nghi ngờ nhẹ', 'mock_yellow_p2.png', `p2-y-${Date.now()}`);
+      await attachEv('10', '[SIM:RED] Minh chứng sai thông tin', 'mock_red_p2.png', `p2-r-${Date.now()}`);
+      await attachEv('12', '[SIM:DUP_1] Minh chứng gốc', 'mock_dup_p2a.png', 'PRESET2_DUP_SEED');
+      await attachEv('12', '[SIM:DUP_2] Minh chứng trùng SHA256', 'mock_dup_p2b.png', 'PRESET2_DUP_SEED');
+      await attachEv('15', '[SIM:TIMEOUT] Minh chứng AI quá giờ', 'mock_timeout_p2.png', `p2-t-${Date.now()}`);
+      await attachEv('16', '[SIM:SLOW] Minh chứng AI xử lý chậm', 'mock_slow_p2.png', `p2-s-${Date.now()}`);
+    }
+    const saved = await syncStudentSelfScoresFromSuggested(sv.api, ctx.term.id, {}, log, true);
+    if (saved) log(`Đã khởi tạo Preset "${preset}" đủ 16/16 tiêu chí cho ${sv.studentCode}.`);
+  } else if (preset === 'violations') {
+    const acadRows = [
+      { studentCode: sv.studentCode, criterionCode: '1', data: { examBans: 1, classWarnings: 1 } },
+      { studentCode: sv.studentCode, criterionCode: '3', data: { academicTier: 'BELOW_AVERAGE', improvedFromPreviousTerm: false, academicWarning: true } },
+      {
+        studentCode: sv.studentCode,
+        criterionCode: '7',
+        data: {
+          tuitionCompliance: false, studentWeekParticipation: false, disciplinaryViolation: false,
+          nonCauseAccountLocks: 1, classTaskFailures: 1, unexcusedClassMeetingAbsences: 1,
+          excusedClassMeetingAbsences: 0, requiredSurveyParticipation: true,
+        },
+      },
+    ];
+    await ctx.admin.post('/grounding-import/preview', { termId: ctx.term.id, type: 'ACADEMIC', source: 'SIM_ViPham.xlsx', rows: acadRows });
+    await ctx.admin.post('/grounding-import/confirm', { termId: ctx.term.id, previewTermId: ctx.term.id, type: 'ACADEMIC', source: 'SIM_ViPham.xlsx', validRows: acadRows });
+    const saved = await syncStudentSelfScoresFromSuggested(sv.api, ctx.term.id, {}, log, true);
+    if (saved) log(`Đã khởi tạo Preset Vi phạm Học vụ & Nội quy (TC1, TC3=0đ, TC7=0đ) cho ${sv.studentCode}.`);
+  } else if (preset === 'default_pass_clean') {
+    await createAndConfirmActivity({
+      api: ctx.admin,
+      termId: ctx.term.id,
+      criterionId: ctx.criteriaByCode.get('9').id,
+      name: `[SIM] Văn nghệ TC9 (Chính + Cổ vũ) ${Date.now().toString().slice(-4)}`,
+      organizer: 'Đoàn Trường',
+      participants: [{ studentCode: sv.studentCode, formRole: 'THAM_GIA_CHINH' }],
+    });
+    await createAndConfirmActivity({
+      api: ctx.admin,
+      termId: ctx.term.id,
+      criterionId: ctx.criteriaByCode.get('9').id,
+      name: `[SIM] Cổ vũ Thể thao TC9 ${Date.now().toString().slice(-4)}`,
+      organizer: 'Đoàn Trường',
+      participants: [{ studentCode: sv.studentCode, formRole: 'CO_VU' }],
+    });
+    await createAndConfirmActivity({
+      api: stf.api,
+      termId: ctx.term.id,
+      criterionId: ctx.criteriaByCode.get('12').id,
+      name: `[SIM] Tình nguyện HĐPVCĐ TC12 ${Date.now().toString().slice(-4)}`,
+      organizer: `Đoàn Khoa ${sv.facultyCode}`,
+      participants: [{ studentCode: sv.studentCode, formRole: 'THAM_GIA_CHINH' }],
+    });
+    const saved = await syncStudentSelfScoresFromSuggested(
+      sv.api,
+      ctx.term.id,
+      { '5': 0, '13': 0, '16': 0 },
+      log,
+      true,
+    );
+    if (saved) log(`Đã khởi tạo Preset Sạch trơn (DEFAULT_PASS TC2/6/11, TC5/13/16=0đ, TC9 cổ vũ, TC12) cho ${sv.studentCode}.`);
+  } else {
+    log(`Bơm hoạt động Trường & Khoa cho ${sv.studentCode}...`);
+    await createAndConfirmActivity({
+      api: ctx.admin, termId: ctx.term.id, criterionId: ctx.criteriaByCode.get('8').id,
+      name: `[SIM] Diễn đàn Sinh viên Trường (${Date.now().toString().slice(-4)})`,
+      organizer: 'Đoàn Thanh niên ĐHBK',
+      participants: [{ studentCode: sv.studentCode, formRole: 'THAM_GIA_CHINH' }],
+    });
+    await createAndConfirmActivity({
+      api: stf.api, termId: ctx.term.id, criterionId: ctx.criteriaByCode.get('12').id,
+      name: `[SIM] Chủ nhật xanh Khoa (${Date.now().toString().slice(-4)})`,
+      organizer: `Đoàn Khoa ${sv.facultyCode}`,
+      participants: [{ studentCode: sv.studentCode, formRole: 'THAM_GIA_CHINH' }],
+    });
+
+    log(`Nhập CLB TC4 & Ban cán sự TC14 cho ${sv.studentCode}...`);
+    const clb = [{ studentCode: sv.studentCode, criterionCode: '4', organizationName: 'CLB Nghiên cứu Khoa học & AI', roleTitle: 'Thành viên' }];
+    await ctx.admin.post('/grounding-import/preview', { termId: ctx.term.id, type: 'CLUB_LEADERSHIP', source: 'SIM_CLB.xlsx', rows: clb });
+    await ctx.admin.post('/grounding-import/confirm', { termId: ctx.term.id, previewTermId: ctx.term.id, type: 'CLUB_LEADERSHIP', source: 'SIM_CLB.xlsx', validRows: clb });
+
+    const bcs = [{ studentCode: sv.studentCode, criterionCode: '14', organizationName: `Ban cán sự ${sv.facultyCode}_22T1`, roleTitle: 'Lớp trưởng' }];
+    await stf.api.post('/grounding-import/preview', { termId: ctx.term.id, type: 'CLUB_LEADERSHIP', source: 'SIM_BCS.xlsx', rows: bcs });
+    await stf.api.post('/grounding-import/confirm', { termId: ctx.term.id, previewTermId: ctx.term.id, type: 'CLUB_LEADERSHIP', source: 'SIM_BCS.xlsx', validRows: bcs });
+
+    log(`Nhập dữ liệu Học vụ (${preset}) cho ${sv.studentCode}...`);
+    const acad = academicPresetRows(sv.studentCode, preset);
+    await ctx.admin.post('/grounding-import/preview', { termId: ctx.term.id, type: 'ACADEMIC', source: 'SIM_HocVu.xlsx', rows: acad });
+    await ctx.admin.post('/grounding-import/confirm', { termId: ctx.term.id, previewTermId: ctx.term.id, type: 'ACADEMIC', source: 'SIM_HocVu.xlsx', validRows: acad });
+
+    const saved = await syncStudentSelfScoresFromSuggested(sv.api, ctx.term.id, {}, log, true);
+    if (saved) log(`Đã đồng bộ điểm SV tự chấm khớp theo gói (${preset}) cho ${sv.studentCode}.`);
+  }
 
   return {
-    message: `Đã xong! Kỳ ${ctx.term.code}, dữ liệu nền (${preset}) và điểm SV tự chấm đã sẵn sàng cho ${sv.studentCode}.`,
+    message: `Đã xong! Kỳ ${ctx.term.code}, Preset "${preset}" đã sẵn sàng cho ${sv.studentCode}.`,
     nextUrl: feUrl(`/student/scores?termId=${ctx.term.id}`),
     nextLabel: 'Mở Phiếu rèn luyện SV',
   };
@@ -607,7 +766,10 @@ export async function actionStaffPumpStudents(body, log) {
   const count = Math.max(4, Math.min(100, Number(body.count ?? 20)));
   const facultyScope = body.facultyScope === 'CNTT' ? 'CNTT' : 'BOTH';
   log(`Khởi tạo ${count} SV (${facultyScope})...`);
-  const ctx = await ensureBaseContext(log, { studentCount: count, facultyScope });
+  const ctx = await ensureBaseContext(log, {
+    studentCount: count,
+    facultyScope: count >= 18 && facultyScope === 'BOTH' ? 'MATRIX18' : facultyScope,
+  });
 
   // Bơm hoạt động nền cho ~40% SV
   const sampleAct = ctx.students.slice(0, Math.max(2, Math.floor(count * 0.4)));
@@ -625,7 +787,11 @@ export async function actionStaffPumpStudents(body, log) {
   // Nộp & tải minh chứng AI Mock song song
   const tc8 = ctx.criteriaByCode.get('8');
   log('Đang cho SV tự chấm & tải minh chứng AI Mock...');
-  await pool(ctx.students, 10, async (sv, i) => {
+  const extraStudents = count >= 18 ? ctx.students.slice(18) : ctx.students;
+  if (count >= 18) {
+    await seedMatrix18(ctx, log);
+  }
+  await pool(extraStudents, 10, async (sv, i) => {
     const scenario = scenarioForStaffPump(i);
     if (scenario === 'NOT_SUBMITTED') return;
     const mine = await sv.api.get('/assessments/me', { query: { termId: ctx.term.id } });
@@ -1247,5 +1413,236 @@ export async function actionAdminPumpThreeBatches(_body, log) {
     message: 'Đã xong! Mở /admin/grounding-import để kiểm tra Xem chi tiết lô, Xuất Excel lô, cột Người nhập & tách biệt TC4/TC14.',
     nextUrl: feUrl(`/admin/grounding-import?termId=${ctx.term.id}`),
     nextLabel: 'Mở Lịch sử Import (Admin)',
+  };
+}
+
+const MATRIX_18_NAMES = [
+  'SV01 [Sạch 100% · AI GREEN · Đủ TC1-16]',
+  'SV02 [Hỗn hợp · GREEN + YELLOW + RED]',
+  'SV03 [Trùng ảnh DUPLICATE]',
+  'SV04 [AI Lỗi TIMEOUT/500 & Lệch tiêu chí]',
+  'SV05 [Vi phạm nặng · TC3 Yếu+Cảnh báo & TC7]',
+  'SV06 [TC3 Yếu KHÔNG cảnh báo & TC1 Cấm thi]',
+  'SV07 [TC9 Cổ vũ & TC12 Kép HĐPVCĐ]',
+  'SV08 [Có TC14 BCS + Giấy khen TC15/TC16]',
+  'SV09 [KHÔNG TC14 + Nộp giấy khen TC15/TC16]',
+  'SV10 [Sạch trơn · DEFAULT_PASS & TC5=0đ]',
+  'SV11 [Bị trừ TC6=2đ, TC11=0đ kèm lý do]',
+  'SV12 [Trả SV có minh chứng REJECTED]',
+  'SV13 [Cần bổ sung & Gia hạn SUBMISSION]',
+  'SV14 [Không nộp phiếu]',
+  'SV15 [TK bị khóa isActive=false]',
+  'SV16 [Phúc khảo REJECTED + Báo sai hồ sơ]',
+  'SV17 [Đủ 3 lô Import: Học vụ / CLB TC4 / BCS TC14]',
+  'SV18 [Khoa Điện · Test IDOR]',
+];
+
+async function seedMatrix18(ctx, log) {
+  const group = assignMatrix18Faculties(ctx.students);
+
+  for (let i = 0; i < Math.min(18, group.length); i++) {
+    const sv = group[i];
+    sv.fullName = MATRIX_18_NAMES[i];
+    await ctx.admin.patch(`/users/${sv.id}`, { fullName: MATRIX_18_NAMES[i] });
+  }
+
+  const stfCntt = ctx.staffByFac.get('CNTT');
+  const stfDien = ctx.staffByFac.get('DIEN') || stfCntt;
+
+  const uploadDraft = async (sv, code, title, fileName, seed, activityId = undefined) => {
+    const crit = ctx.criteriaByCode.get(code);
+    if (!crit) return null;
+    const ev = await sv.api.post('/evidence', {
+      termId: ctx.term.id,
+      criterionId: crit.id,
+      ...(activityId ? { activityId } : {}),
+      declaredActivityName: title,
+      declaredRole: 'THAM_GIA_CHINH',
+      evidenceType: 'GIAY_XAC_NHAN',
+      participationDate: iso(Date.now() - days(3)),
+      draft: true,
+    });
+    if (!ev.ok) return null;
+    await sv.api.post(`/evidence/${ev.data.id}/files/upload`, {
+      fileName,
+      fileType: 'image/png',
+      fileData: pngDataUrl(seed),
+    });
+    return ev.data;
+  };
+
+  const saveAndSubmit = async (sv, overrides = {}, fillMax = true) => {
+    await syncStudentSelfScoresFromSuggested(sv.api, ctx.term.id, overrides, null, fillMax);
+    await sv.api.post('/assessments/me/submit', {}, { query: { termId: ctx.term.id } });
+  };
+
+  // Bơm hoạt động & Import nền cho các SV trong ma trận
+  const [sv1, sv2, sv3, sv4, sv5, sv6, sv7, sv8, sv9, sv10, sv11, sv12, sv13, sv14, sv15, sv16, sv17, sv18] = group;
+  log('Đang bơm Ma trận 18 trường hợp kinh điển...');
+
+  // Hoạt động TC9 Cổ vũ & TC12 Kép cho SV07 + SV01
+  const act9Main = await createAndConfirmActivity({
+    api: ctx.admin, termId: ctx.term.id, criterionId: ctx.criteriaByCode.get('9').id,
+    name: '[SIM:M18] Văn nghệ Trường (Chính)', organizer: 'Đoàn Trường',
+    participants: [sv1, sv7].filter(Boolean).map((s) => ({ studentCode: s.studentCode, formRole: 'THAM_GIA_CHINH' })),
+  });
+  await createAndConfirmActivity({
+    api: ctx.admin, termId: ctx.term.id, criterionId: ctx.criteriaByCode.get('9').id,
+    name: '[SIM:M18] Cổ vũ Hội thao (Cổ vũ)', organizer: 'Đoàn Trường',
+    participants: [sv7].filter(Boolean).map((s) => ({ studentCode: s.studentCode, formRole: 'CO_VU' })),
+  });
+  await createAndConfirmActivity({
+    api: stfCntt.api, termId: ctx.term.id, criterionId: ctx.criteriaByCode.get('12').id,
+    name: '[SIM:M18] Chiến dịch Tình nguyện CNTT', organizer: 'Đoàn Khoa CNTT',
+    participants: [sv1, sv7].filter(Boolean).map((s) => ({ studentCode: s.studentCode, formRole: 'THAM_GIA_CHINH' })),
+  });
+
+  // Lô Học vụ (Admin) cho SV01, SV05, SV06, SV17
+  const acadBatch = [
+    ...(sv1 ? academicPresetRows(sv1.studentCode, 'good_up') : []),
+    ...(sv17 ? academicPresetRows(sv17.studentCode, 'good_up') : []),
+    ...(sv5 ? [
+      { studentCode: sv5.studentCode, criterionCode: '1', data: { examBans: 0, classWarnings: 1 } },
+      { studentCode: sv5.studentCode, criterionCode: '3', data: { academicTier: 'BELOW_AVERAGE', improvedFromPreviousTerm: false, academicWarning: true } },
+      { studentCode: sv5.studentCode, criterionCode: '7', data: { tuitionCompliance: false, studentWeekParticipation: false, disciplinaryViolation: false, nonCauseAccountLocks: 1, classTaskFailures: 1, unexcusedClassMeetingAbsences: 1, excusedClassMeetingAbsences: 0, requiredSurveyParticipation: true } },
+    ] : []),
+    ...(sv6 ? [
+      { studentCode: sv6.studentCode, criterionCode: '1', data: { examBans: 1, classWarnings: 0 } },
+      { studentCode: sv6.studentCode, criterionCode: '3', data: { academicTier: 'BELOW_AVERAGE', improvedFromPreviousTerm: false, academicWarning: false } },
+    ] : []),
+  ];
+  if (acadBatch.length) {
+    await ctx.admin.post('/grounding-import/preview', { termId: ctx.term.id, type: 'ACADEMIC', source: 'SIM_M18_HocVu_Admin.xlsx', rows: acadBatch });
+    await ctx.admin.post('/grounding-import/confirm', { termId: ctx.term.id, previewTermId: ctx.term.id, type: 'ACADEMIC', source: 'SIM_M18_HocVu_Admin.xlsx', validRows: acadBatch });
+  }
+
+  // Lô CLB TC4 (Admin) cho SV01, SV08, SV17
+  const clbBatch = [sv1, sv8, sv17].filter(Boolean).map((s) => ({
+    studentCode: s.studentCode, criterionCode: '4', organizationName: 'CLB Nghiên cứu Khoa học ĐHBK', roleTitle: 'Thành viên',
+  }));
+  if (clbBatch.length) {
+    await ctx.admin.post('/grounding-import/preview', { termId: ctx.term.id, type: 'CLUB_LEADERSHIP', source: 'SIM_M18_CLB_TC4_Admin.xlsx', rows: clbBatch });
+    await ctx.admin.post('/grounding-import/confirm', { termId: ctx.term.id, previewTermId: ctx.term.id, type: 'CLUB_LEADERSHIP', source: 'SIM_M18_CLB_TC4_Admin.xlsx', validRows: clbBatch });
+  }
+
+  // Lô BCS TC14 (Khoa CNTT) cho SV01, SV08, SV17
+  const bcsBatch = [sv1, sv8, sv17].filter((s) => s && s.facultyCode === 'CNTT').map((s) => ({
+    studentCode: s.studentCode, criterionCode: '14', organizationName: 'Ban cán sự 22T_CNTT1', roleTitle: 'Lớp trưởng',
+  }));
+  if (bcsBatch.length) {
+    await stfCntt.api.post('/grounding-import/preview', { termId: ctx.term.id, type: 'CLUB_LEADERSHIP', source: 'SIM_M18_BCS_TC14_Khoa.xlsx', rows: bcsBatch });
+    await stfCntt.api.post('/grounding-import/confirm', { termId: ctx.term.id, previewTermId: ctx.term.id, type: 'CLUB_LEADERSHIP', source: 'SIM_M18_BCS_TC14_Khoa.xlsx', validRows: bcsBatch });
+  }
+
+  // Tạo minh chứng và nộp phiếu cho từng SV (trừ SV14 Không nộp)
+  if (sv1) {
+    await uploadDraft(sv1, '8', '[SIM:GREEN] Kỹ năng mềm sạch', 'mock_green_m1.png', 'm18-sv1-8');
+    await uploadDraft(sv1, '15', '[SIM:GREEN] Giấy khen xuất sắc', 'mock_green_m1_15.png', 'm18-sv1-15');
+    await uploadDraft(sv1, '16', '[SIM:GREEN] Giấy khen cấp Trường', 'mock_green_m1_16.png', 'm18-sv1-16');
+    await saveAndSubmit(sv1, { '5': 0, '10': 0, '13': 0 });
+  }
+  if (sv2) {
+    await uploadDraft(sv2, '8', '[SIM:GREEN] Minh chứng sạch', 'mock_green_m2.png', 'm18-sv2-g');
+    await uploadDraft(sv2, '9', '[SIM:YELLOW] Minh chứng mờ nhẹ', 'mock_yellow_m2.png', 'm18-sv2-y');
+    await uploadDraft(sv2, '10', '[SIM:RED] Minh chứng sai tên', 'mock_red_m2.png', 'm18-sv2-r');
+    await saveAndSubmit(sv2);
+  }
+  if (sv3) {
+    await uploadDraft(sv3, '8', '[SIM:DUP_A] Minh chứng gốc', 'mock_dup_m3a.png', 'M18_SHARED_DUP_SEED');
+    await uploadDraft(sv3, '9', '[SIM:DUP_B] Minh chứng trùng hash', 'mock_dup_m3b.png', 'M18_SHARED_DUP_SEED');
+    await saveAndSubmit(sv3);
+  }
+  if (sv4) {
+    await uploadDraft(sv4, '8', '[SIM:TIMEOUT] Minh chứng AI timeout', 'mock_timeout_m4.png', 'm18-sv4-t');
+    await uploadDraft(sv4, '9', '[SIM:ERROR] Minh chứng AI HTTP 500', 'mock_error_m4.png', 'm18-sv4-e');
+    await uploadDraft(sv4, '15', '[SIM:RED] Giấy khen lệch tiêu chí', 'mock_red_m4.png', 'm18-sv4-r');
+    await saveAndSubmit(sv4);
+  }
+  if (sv5) await saveAndSubmit(sv5, { '4': 0, '5': 0, '8': 0, '9': 0, '10': 0, '12': 0, '13': 0, '14': 0, '15': 0, '16': 0 });
+  if (sv6) await saveAndSubmit(sv6, { '4': 0, '5': 0, '8': 0, '9': 0, '10': 0, '12': 0, '13': 0, '14': 0, '15': 0, '16': 0 });
+  if (sv7) {
+    await uploadDraft(sv7, '9', '[SIM:GREEN] Minh chứng gắn activityId chống cộng đôi', 'mock_green_m7.png', 'm18-sv7-9', act9Main?.id);
+    await saveAndSubmit(sv7, { '4': 0, '5': 0, '8': 0, '10': 0, '13': 0, '14': 0, '15': 0, '16': 0 });
+  }
+  if (sv8) {
+    await uploadDraft(sv8, '15', '[SIM:GREEN] Giấy khen xuất sắc (có TC14)', 'mock_green_m8_15.png', 'm18-sv8-15');
+    await uploadDraft(sv8, '16', '[SIM:GREEN] Giấy khen Trường (có TC14)', 'mock_green_m8_16.png', 'm18-sv8-16');
+    await saveAndSubmit(sv8, { '4': 0, '5': 0, '8': 0, '9': 0, '10': 0, '12': 0, '13': 0 });
+  }
+  if (sv9) {
+    await uploadDraft(sv9, '15', '[SIM:GREEN] Giấy khen nhưng KHÔNG có TC14', 'mock_green_m9_15.png', 'm18-sv9-15');
+    await uploadDraft(sv9, '16', '[SIM:GREEN] Giấy khen Trường KHÔNG TC14', 'mock_green_m9_16.png', 'm18-sv9-16');
+    await saveAndSubmit(sv9, { '4': 0, '5': 0, '8': 0, '9': 0, '10': 0, '12': 0, '13': 0, '14': 0 });
+  }
+  if (sv10) await saveAndSubmit(sv10, { '4': 0, '5': 0, '8': 0, '9': 0, '10': 0, '12': 0, '13': 0, '14': 0, '15': 0, '16': 0 });
+  const ev11 = sv11 ? await uploadDraft(sv11, '8', '[SIM:GREEN] Minh chứng SV11', 'mock_green_m11.png', 'm18-sv11') : null;
+  if (sv11) await saveAndSubmit(sv11);
+  const ev12 = sv12 ? await uploadDraft(sv12, '8', '[SIM:RED] Minh chứng bị từ chối trước khi Trả SV', 'mock_red_m12.png', 'm18-sv12') : null;
+  if (sv12) await saveAndSubmit(sv12);
+  const ev13 = sv13 ? await uploadDraft(sv13, '8', '[SIM:YELLOW] Minh chứng cần bổ sung', 'mock_yellow_m13.png', 'm18-sv13') : null;
+  if (sv13) await saveAndSubmit(sv13);
+  // SV14: Không nộp phiếu
+  if (sv15) {
+    await saveAndSubmit(sv15);
+    await ctx.admin.patch(`/users/${sv15.id}`, { isActive: false });
+  }
+  const ev16 = sv16 ? await uploadDraft(sv16, '8', '[SIM:RED] Minh chứng bị từ chối chờ phúc khảo', 'mock_red_m16.png', 'm18-sv16') : null;
+  if (sv16) {
+    await saveAndSubmit(sv16);
+    await sv16.api.post('/profile-data-issues', {
+      category: 'CLASS_MISMATCH',
+      content: `[SIM:M18] SV16 (${sv16.studentCode}) báo sai lớp sinh hoạt`,
+    });
+  }
+  if (sv17) await saveAndSubmit(sv17, { '5': 0, '8': 0, '9': 0, '10': 0, '12': 0, '13': 0, '15': 0, '16': 0 });
+  if (sv18) {
+    await uploadDraft(sv18, '8', '[SIM:GREEN] Minh chứng Khoa Điện (test IDOR)', 'mock_green_m18.png', 'm18-sv18');
+    await saveAndSubmit(sv18);
+  }
+
+  log('Đang chờ AI Worker (MOCK) xử lý xong 18 trường hợp...');
+  await waitAiIdle(ctx.admin, ctx.term.id, 120_000);
+
+  // Hậu xử lý trạng thái cho SV11 (trừ TC6=2đ, TC11=0đ), SV12 (REJECTED + Trả SV), SV13 (SUPPLEMENT + Gia hạn), SV16 (REJECTED)
+  if (sv11 && ev11) {
+    await stfCntt.api.post(`/evidence/${ev11.id}/claim`, {});
+    await stfCntt.api.post(`/evidence/${ev11.id}/review`, { action: 'APPROVED', comment: 'Xác nhận hợp lệ' });
+    const tc6 = ctx.criteriaByCode.get('6');
+    const tc11 = ctx.criteriaByCode.get('11');
+    if (tc6) await stfCntt.api.put(`/assessments/students/${sv11.id}/${ctx.term.id}/${tc6.id}/final`, { score: 2, reason: '[SIM:M18] Trừ 3đ TC6 do vi phạm tác phong' });
+    if (tc11) await stfCntt.api.put(`/assessments/students/${sv11.id}/${ctx.term.id}/${tc11.id}/final`, { score: 0, reason: '[SIM:M18] Trừ hết 10đ TC11 do thiếu BHYT' });
+  }
+  if (sv12 && ev12) {
+    await stfCntt.api.post(`/evidence/${ev12.id}/claim`, {});
+    await stfCntt.api.post(`/evidence/${ev12.id}/review`, { action: 'REJECTED', comment: 'Minh chứng không hợp lệ (test Trả SV)', rejectBasis: 'INCONSISTENT_OR_DUPLICATE' });
+    await stfCntt.api.post(`/assessments/students/${sv12.id}/${ctx.term.id}/return`, { reason: '[SIM:M18] Trả SV kiểm tra lại minh chứng REJECTED' });
+  }
+  if (sv13 && ev13) {
+    await stfCntt.api.post(`/evidence/${ev13.id}/claim`, {});
+    await stfCntt.api.post(`/evidence/${ev13.id}/review`, {
+      action: 'SUPPLEMENT_REQUESTED',
+      comment: '[SIM:M18] Yêu cầu bổ sung minh chứng rõ hơn',
+      missingItem: 'Ảnh chụp rõ tên & ngày',
+      deadline: iso(Date.now() + days(5)),
+    });
+    await ctx.admin.post('/deadline-extensions', {
+      termId: ctx.term.id, targetType: 'STUDENT', targetId: sv13.id, type: 'SUBMISSION',
+      deadline: iso(Date.now() + days(10)), reason: '[SIM:M18] Gia hạn SUBMISSION cho SV13 bổ sung',
+    });
+  }
+  if (sv16 && ev16) {
+    await stfCntt.api.post(`/evidence/${ev16.id}/claim`, {});
+    await stfCntt.api.post(`/evidence/${ev16.id}/review`, { action: 'REJECTED', comment: 'Từ chối mẫu để SV16 test phúc khảo', rejectBasis: 'INCONSISTENT_OR_DUPLICATE' });
+  }
+  log('✅ Đã bơm hoàn tất Ma trận 18 SV kinh điển (SV01..SV18).');
+}
+
+export async function actionStaffPumpMatrix18(_body, log) {
+  const ctx = await ensureBaseContext(log, { studentCount: 18, facultyScope: 'MATRIX18' });
+  await seedMatrix18(ctx, log);
+  return {
+    message: 'Đã bơm trọn bộ 18 SV phủ 100% mọi trường hợp (SV01–SV18)! Mở /officer/queue hoặc /officer/evaluations để kiểm tra ngay.',
+    nextUrl: feUrl(`/officer/evaluations?termId=${ctx.term.id}`),
+    nextLabel: 'Mở Bảng đánh giá Khoa',
   };
 }

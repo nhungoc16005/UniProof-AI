@@ -2,6 +2,7 @@ import base64
 import binascii
 import io
 import os
+import re
 from datetime import date
 from urllib.parse import urlparse
 
@@ -148,11 +149,40 @@ class UnifiedPipelineOrchestrator:
 
         # Bước 2: Tra cứu nguồn hoạt động công khai (cổng tin DUT / bài báo).
         if req.enableWebSearch and not skip_public_search:
+            ocr_act = (ocr.activityNameExtracted or "").strip() if ocr else ""
+            decl_act = (activity_name or "").strip()
+            filename_noise_re = re.compile(
+                r"^(?:gemini[\s_]*generated|img[\s_\-\d]|dsc[\s_\-\d]|screenshot|ảnh chụp|z\d{10,}|"
+                r"photo|image|download|tải xuống|att\.|locket[\s_]|[0-9a-f]{12,})",
+                re.IGNORECASE,
+            )
+            if len(ocr_act) >= 5:
+                search_activity = ocr_act
+            elif decl_act and not filename_noise_re.search(decl_act):
+                search_activity = decl_act
+            else:
+                search_activity = ""
+
             year = str(req.participationDate.year) if req.participationDate else None
+            if not year and ocr and ocr.issuedDateExtracted and len(ocr.issuedDateExtracted) >= 4:
+                if ocr.issuedDateExtracted[:4].isdigit():
+                    year = ocr.issuedDateExtracted[:4]
+            if year and year in search_activity:
+                year = None
+
+            raw_org = (ocr.organizerExtracted or "").strip() if ocr else ""
+            raw_org = re.sub(r"^(?:đơn\s*vị\s*tổ\s*chức|ban\s*tổ\s*chức)\s*[:\-]?\s*", "", raw_org, flags=re.IGNORECASE).strip()
+            has_valid_org_kw = bool(re.search(r"trường|đại\s*học|đoàn|hội|khoa|clb|câu\s*lạc\s*bộ|bệnh\s*viện|dut|due|ued|vku|đhđn", raw_org, re.IGNORECASE))
+            clean_org = (
+                raw_org
+                if (has_valid_org_kw and 4 <= len(raw_org) <= 45 and "cộng hòa" not in raw_org.lower() and "cong hoa" not in raw_org.lower())
+                else None
+            )
+
             web = await WebSearchVerifierService.verify_event(
-                activity_name,
+                search_activity,
                 year,
-                ocr.organizerExtracted,
+                clean_org,
             )
         elif skip_public_search:
             web = WebVerificationResult(

@@ -1,4 +1,6 @@
 {
+  "architecture": "efficientnet_b0",
+  "inputSize": 224,
   "classes": [
     "GIAY_HIEN_MAU",
     "GIAY_KHEN_GCN",
@@ -8,72 +10,11 @@
     "SU_KIEN_TINH_NGUYEN",
     "SU_KIEN_VAN_NGHE_THE_THAO"
   ],
-  "test_samples": 42,
-  "accuracy": 1.0,
-  "macro_f1": 1.0,
-  "confusion_matrix": [
-    [
-      6,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0
-    ],
-    [
-      0,
-      6,
-      0,
-      0,
-      0,
-      0,
-      0
-    ],
-    [
-      0,
-      0,
-      6,
-      0,
-      0,
-      0,
-      0
-    ],
-    [
-      0,
-      0,
-      0,
-      6,
-      0,
-      0,
-      0
-    ],
-    [
-      0,
-      0,
-      0,
-      0,
-      6,
-      0,
-      0
-    ],
-    [
-      0,
-      0,
-      0,
-      0,
-      0,
-      6,
-      0
-    ],
-    [
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      6
-    ]
-  ]
+  "trainedAt": "2026-12-23T10:00:03.340850+00:00",
+  "strategy": "2-stage_freeze_unfreeze_diffLR_mixup_randomErasing_earlyStop",
+  "bestEpoch": 9,
+  "trainSamples": 397,
+  "testSamples": 99,
+  "testAccuracy": 0.8384,
+  "macroF1": 0.7442
 }

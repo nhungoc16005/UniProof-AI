@@ -522,3 +522,135 @@ test('worker classifies HTTP_5XX and CONTRACT_MISMATCH error codes into AiPipeli
     }
   }
 });
+
+test('AI integration: webVerification.yearMismatch creates HIGH AnomalyFlag and marks evidenceGap.webYearMismatch', async () => {
+  const payload = {
+    suggestions: [{ criterionId: 'criterion', suggestedScore: 3, reasoning: 'Web check', confidenceScore: 0.7 }],
+    analysis: {
+      schemaVersion: '1.0',
+      aiConfidenceScore: 65,
+      pipelineMode: 'DOCUMENT_PIPELINE',
+      tier: 'YELLOW_WEAK',
+      recommendation: 'Cần kiểm tra năm trên minh chứng',
+      scoreBreakdown: [{ component: 'web', weight: 20, score: 0, source: 'webVerification', status: 'FAIL' }],
+      documentChecks: [{ key: 'web', status: 'FAIL', details: 'Lệch năm', message_vi: 'Lệch năm', score_delta: -20, evidence: {} }],
+      ocrExtraction: {
+        available: true,
+        rawText: 'Giấy chứng nhận 2026',
+        studentNameExtracted: 'Student',
+        nameMatchRatio: 95,
+        codeMatched: true,
+        codeMismatch: false,
+        ocrBoxes: [{ text: 'Giấy chứng nhận', confidence: 0.96, bbox: [10, 20, 200, 60] }],
+      },
+      webVerification: {
+        articleTitle: 'Sự kiện năm 2024',
+        articleUrl: 'https://dut.udn.vn/tin-2024',
+        confidenceBoost: 0,
+        yearMismatch: true,
+        yearUnverified: false,
+        matchedYears: ['2024'],
+        warning: 'Năm trên giấy (2026) không khớp nguồn đối chứng (2024).',
+      },
+    },
+  };
+  const { writes } = await runClaimed({
+    aiMode: 'ASSIST',
+    fetchImpl: async () => ({ ok: true, json: async () => payload }),
+  });
+  const anomaly = writes.find(([k]) => k === 'anomaly');
+  assert.ok(anomaly, 'Expected AnomalyFlag for yearMismatch');
+  assert.equal(anomaly[1].data.severity, 'HIGH');
+  assert.match(anomaly[1].data.description, /2026|2024|Lệch năm|không khớp/i);
+  const verif = writes.find(([k]) => k === 'verification');
+  assert.equal(verif[1].data.evidenceGap.webYearMismatch, true);
+  assert.equal(verif[1].data.activityExistsVerified, false);
+  const ocr = writes.find(([k]) => k === 'ocr');
+  assert.equal(Array.isArray(ocr[1].data.extractedFieldsJson.ocrBoxes), true);
+  assert.equal(ocr[1].data.extractedFieldsJson.ocrBoxes.length, 1);
+});
+
+test('AI integration: issuedDateExtracted outside term startDate..endDate triggers termDateMismatch HIGH AnomalyFlag', async () => {
+  const writes = [];
+  const evidence = {
+    id: 'evidence',
+    studentId: 'student',
+    termId: 'term',
+    version: 2,
+    status: 'PROCESSING',
+    declaredActivityName: 'Hội thảo',
+    files: [{ id: 'file-1', fileUrl: 'evidence/a.png', fileType: 'image/png', fileName: 'a.png' }],
+    student: { id: 'student', fullName: 'Nguyen Van A', studentCode: '102220001' },
+    term: { id: 'term', status: 'ACTIVE', startDate: new Date('2026-09-01'), endDate: new Date('2026-12-31') },
+    criterionAssessment: { criterion: { id: 'criterion', code: '8', maxScore: 5, rubricVersionId: 'rubric' } },
+  };
+  const run = { id: 'run', attempt: 1, inputVersion: 2, rubricVersionId: 'rubric', steps: [{ id: 'step' }] };
+  const tx = {
+    $queryRaw: async () => {},
+    evidence: { findUniqueOrThrow: async () => evidence, update: async (args) => { writes.push(['evidence', args]); } },
+    evidenceFile: { update: async () => {} },
+    ocrResult: { create: async (args) => { writes.push(['ocr', args]); } },
+    verificationResult: { create: async (args) => { writes.push(['verification', args]); } },
+    anomalyFlag: { create: async (args) => { writes.push(['anomaly', args]); } },
+    aiSuggestion: { create: async (args) => { writes.push(['suggestion', args]); } },
+    notification: { create: async (args) => { writes.push(['notification', args]); } },
+    aiProcessingJob: { findUnique: async () => ({ status: 'PROCESSING', attempts: 1 }), update: async (args) => { writes.push(['job', args]); } },
+    assessmentSubmission: { findUnique: async () => ({ status: 'SUBMITTED' }) },
+    assessmentHandoff: { findUnique: async () => ({ status: 'WORKING' }) },
+    aiPipelineRun: { update: async (args) => { writes.push(['run', args]); } },
+    aiPipelineStep: { update: async (args) => { writes.push(['step', args]); } },
+  };
+  const prisma = {
+    evidenceFile: { findMany: async () => [] },
+    criterion: { findMany: async () => [{ id: 'criterion', maxScore: 5 }] },
+    aiProcessingJob: {
+      findUnique: async (args) => (args && args.include ? { id: 'job', attempts: 1, evidenceId: 'evidence', evidence } : { status: 'PROCESSING' }),
+      updateMany: async () => {},
+    },
+    aiPipelineRun: { create: async () => run },
+    assessmentSubmission: { findUnique: async () => ({ status: 'SUBMITTED' }) },
+    $transaction: async (cb) => cb(tx),
+  };
+  const payload = {
+    suggestions: [{ criterionId: 'criterion', suggestedScore: 5, reasoning: 'Date outside term', confidenceScore: 0.9 }],
+    analysis: {
+      schemaVersion: '1.0',
+      aiConfidenceScore: 90,
+      pipelineMode: 'DOCUMENT_PIPELINE',
+      tier: 'GREEN',
+      recommendation: 'Hợp lệ',
+      scoreBreakdown: [{ component: 'quality', weight: 20, score: 20, source: 'qualityCheck', status: 'PASS' }],
+      documentChecks: [{ key: 'quality', status: 'PASS', details: 'Đạt', message_vi: 'Đạt', score_delta: 20, evidence: {} }],
+      ocrExtraction: {
+        available: true,
+        rawText: 'Ngày cấp 15/03/2025',
+        studentNameExtracted: 'Nguyen Van A',
+        nameMatchRatio: 98,
+        codeMatched: true,
+        codeMismatch: false,
+        issuedDateExtracted: '15/03/2025',
+      },
+    },
+  };
+  const originalFetch = global.fetch;
+  const originalUrl = process.env.AI_PIPELINE_URL;
+  const originalMode = process.env.AI_MODE;
+  process.env.AI_MODE = 'ASSIST';
+  process.env.AI_PIPELINE_URL = 'http://ai-service.test';
+  global.fetch = async () => ({ ok: true, json: async () => payload });
+  try {
+    const worker = new EvidenceProcessingWorker(prisma, { getFileUrl: async () => 'http://file.test/a.png' });
+    await worker.processClaimed('job');
+    const anomaly = writes.find(([k]) => k === 'anomaly');
+    assert.ok(anomaly, 'Expected HIGH AnomalyFlag for issuedDate outside term');
+    assert.equal(anomaly[1].data.severity, 'HIGH');
+    assert.match(anomaly[1].data.description, /ngoài khoảng ngày học kỳ/i);
+    const verif = writes.find(([k]) => k === 'verification');
+    assert.equal(verif[1].data.status, 'INVALID');
+    assert.equal(verif[1].data.evidenceGap.termDateMismatch, true);
+  } finally {
+    global.fetch = originalFetch;
+    if (originalUrl === undefined) delete process.env.AI_PIPELINE_URL; else process.env.AI_PIPELINE_URL = originalUrl;
+    if (originalMode === undefined) delete process.env.AI_MODE; else process.env.AI_MODE = originalMode;
+  }
+});

@@ -245,15 +245,7 @@ class OcrExtractorService:
 
         name_ratio = 0.0
         if declared_name and student_name:
-            name_ratio = round(
-                SequenceMatcher(
-                    None,
-                    OcrExtractorService._normalize(declared_name),
-                    OcrExtractorService._normalize(student_name),
-                ).ratio()
-                * 100,
-                1,
-            )
+            name_ratio = OcrExtractorService._vietnamese_name_match_ratio(declared_name, student_name)
 
         code_matched = bool(
             declared_student_code
@@ -594,6 +586,51 @@ class OcrExtractorService:
         return re.sub(r"[^a-z0-9]", "", "".join(c for c in decomposed if unicodedata.category(c) != "Mn"))
 
     @staticmethod
+    def _vietnamese_name_match_ratio(declared_name: str, extracted_name: str) -> float:
+        """So khớp họ tên tiếng Việt theo từ và ưu tiên tên chính (từ cuối) để tránh trùng họ phổ biến bị đội %."""
+        def _tokens(val: str) -> list[str]:
+            decomposed = unicodedata.normalize("NFD", val.casefold())
+            plain = "".join(c for c in decomposed if unicodedata.category(c) != "Mn").replace("đ", "d")
+            return [tok for tok in re.sub(r"[^a-z]+", " ", plain).split() if tok]
+
+        d_toks = _tokens(declared_name)
+        e_toks = _tokens(extracted_name)
+        if not d_toks or not e_toks:
+            return 0.0
+
+        def _tok_sim(a: str, b: str) -> float:
+            if a == b:
+                return 1.0
+            if len(a) >= 4 and len(b) >= 4 and a[0] == b[0]:
+                r = SequenceMatcher(None, a, b).ratio()
+                if r >= 0.8:
+                    return 0.85
+            return 0.0
+
+        given_sim = _tok_sim(d_toks[-1], e_toks[-1])
+        used: set[int] = set()
+        matched = 0.0
+        for dt in d_toks:
+            best_idx = -1
+            best_s = 0.0
+            for idx, et in enumerate(e_toks):
+                if idx in used:
+                    continue
+                s = _tok_sim(dt, et)
+                if s > best_s:
+                    best_s = s
+                    best_idx = idx
+            if best_idx >= 0 and best_s > 0.0:
+                used.add(best_idx)
+                matched += best_s
+
+        token_ratio = matched / max(len(d_toks), len(e_toks))
+        if given_sim > 0.0:
+            return round(min(100.0, token_ratio * 100.0), 1)
+        # Tên chính (từ cuối) khác hẳn nhau -> trần tối đa 25% để không bao giờ bị đội lên 50-60% chỉ vì trùng họ Nguyễn
+        return round(min(25.0, token_ratio * 60.0), 1)
+
+    @staticmethod
     def _extract_name(text: str, declared_name: Optional[str] = None) -> Optional[str]:
         non_name_prefixes = (
             "tinh nguyen vien", "thanh vien", "ban to chuc", "tham gia",
@@ -620,7 +657,7 @@ class OcrExtractorService:
         patterns = (
             r"(?:họ\s*và\s*tên|họ\s*tên|sinh\s*viên|người\s*hiến|"
             r"ho\s*va\s*ten|ho\s*ten|sinh\s*vien|nguoi\s*hien)"
-            r"\s*[:\-]\s*(.+?)(?=\s+(?:mssv|mã\s*sinh\s*viên|ma\s*sinh\s*vien|cccd|cmnd)\s*[:\-]|\n|$)",
+            r"\s*[:\-]\s*(.+?)(?=\s{2,}|\s+(?:mssv|mã\s*(?:số\s*)?sinh\s*viên|ma\s*(?:so\s*)?sinh\s*vien|cccd|cmnd|lớp|lop|đơn\s*vị|don\s*vi|chứng\s*nhận|chung\s*nhan|giấy\s*khen|giay\s*khen)\b|\n|$)",
             r"(?:this\s+is\s+to\s+certify\s+that|awarded\s+to|presented\s+to)\s*[:\-]?\s*\n?\s*([^\n,;]{4,60})",
             r"(?:chứng nhận|tặng)[ \t]+(?:sinh viên[ \t]+)?([^\n,;]{5,60})",
         )
@@ -673,11 +710,13 @@ class OcrExtractorService:
 
     @staticmethod
     def _extract_student_code(text: str) -> Optional[str]:
+        norm_text = "".join(
+            ch for ch in unicodedata.normalize("NFD", text) if unicodedata.category(ch) != "Mn"
+        ).replace("đ", "d").replace("Đ", "D")
         match = re.search(
-            r"(?:MSSV|Mã\s*(?:sinh\s*viên|số\s*(?:SV|sinh\s*viên))|"
-            r"Ma\s*(?:sinh\s*vien|so\s*(?:SV|sinh\s*vien))|Student\s*ID)"
-            r"\s*[:.]?\s*(\d{8,12})",
-            text,
+            r"(?:MSSV|Ma\s*(?:sinh\s*vien|so\s*(?:SV|sinh\s*vien))|Student\s*ID)"
+            r"(?:\s*\([^)]{1,16}\))?\s*[:.\-]?\s*(\d{8,12})",
+            norm_text,
             re.IGNORECASE,
         )
         return match.group(1) if match else None
@@ -699,7 +738,19 @@ class OcrExtractorService:
         if field_match:
             return field_match.group(1).strip(" \"'“”")
 
-        # 2. Mẫu "ĐÃ THAM GIA / ĐÃ HOÀN THÀNH" diikuti tên hoạt động ở cùng dòng hoặc dòng kế tiếp
+        # 2. Mẫu "ĐÃ THAM GIA / ĐÃ HOÀN THÀNH" đi kèm tên hoạt động ở cùng dòng hoặc dòng kế tiếp
+        lead_in_re = re.compile(
+            r"(?:(?:\b(?:tại|trong|cho|của|ở|at|in|for|of|the|as\s+a?\s*volunteer\s+at)\b)\s*$|"
+            r"\b(?:xuất\s+sắc\s+nhiệm\s+vụ|nhiệm\s+vụ\s+(?:tại|tình\s+nguyện)|"
+            r"đóng\s+góp\s+tích\s+cực|tích\s+cực\s+hỗ\s+trợ|"
+            r"for\s+duty\s+finishing|completing\s+his|role\s+as\s+volunteer)\b)",
+            re.IGNORECASE,
+        )
+        meta_line_re = re.compile(
+            r"^(?:ngày|lớp|mssv|mã\s*số|đơn\s*vị|khoa\s*:|đà\s*nẵng|da\s*nang|tm\.|"
+            r"ban\s*chấp\s*hành|ký\s*tên|chứng\s*nhận|cảm\s*ơn|thank\s*you)\b",
+            re.IGNORECASE,
+        )
         for idx, line in enumerate(lines):
             inline_after = re.search(
                 r"(?:đã\s+tham\s+gia|đã\s+hoàn\s+thành|tích\s+cực\s+tham\s+gia|tham\s+gia(?:\s+hỗ\s+trợ)?)\s+([^\n.;]{6,140})",
@@ -707,41 +758,83 @@ class OcrExtractorService:
                 re.IGNORECASE,
             )
             if inline_after:
-                candidate = inline_after.group(1).strip(" \"'“”:.-")
+                candidate = inline_after.group(1).strip(" :.-")
+                # Nếu phần sau "đã hoàn thành / đã tham gia" chỉ là câu dẫn song ngữ
+                # (vd "xuất sắc nhiệm vụ tại / for duty finishing his/ her role as volunteer at") -> lấy DÒNG KẾ TIẾP
+                if lead_in_re.search(candidate) and idx + 1 < len(lines):
+                    next_line = lines[idx + 1].strip(" \"'“”:.-")
+                    if len(next_line) >= 4 and not meta_line_re.search(next_line):
+                        return next_line[:160]
                 # Nếu sau "Đã tham gia" chỉ là danh từ chung (vd "Chương trình") còn tên thật nằm ở dòng dưới -> nối thêm dòng dưới
                 if re.match(
                     r"^(?:chương\s*trình|cuộc\s*thi|hoạt\s*động|chiến\s*dịch|hội\s*thi|ngày\s*hội|hội\s*nghị|hội\s*thảo|hội\s*thao|giải\s*thưởng)$",
-                    candidate,
+                    candidate.strip("\"'“”"),
                     re.IGNORECASE,
                 ) and idx + 1 < len(lines):
                     next_line = lines[idx + 1].strip(" \"'“”:.-")
-                    if len(next_line) >= 4 and not re.search(r"^(?:ngày|lớp|mssv|đơn vị)\b", next_line, re.IGNORECASE):
-                        return f"{candidate} {next_line}"[:140]
-                if len(candidate) >= 6 and not re.match(r"^(?:và|trong|tại|ngày|năm)\b", candidate, re.IGNORECASE):
-                    return candidate[:140]
+                    if len(next_line) >= 4 and not meta_line_re.search(next_line):
+                        clean_cand = candidate.strip(" \"'“”")
+                        return f"{clean_cand} {next_line}"[:160]
+
+                # Nối tiếp dòng dưới khi dấu ngoặc kép chưa đóng hoặc dòng dưới bắt đầu bằng chữ thường (câu bị ngắt dòng)
+                cur_idx = idx
+                for _ in range(2):
+                    if cur_idx + 1 >= len(lines):
+                        break
+                    nxt = lines[cur_idx + 1].strip()
+                    if not nxt or meta_line_re.search(nxt):
+                        break
+                    unclosed_double = candidate.count('"') % 2 == 1
+                    unclosed_curly = ("“" in candidate) and ("”" not in candidate)
+                    lowercase_cont = bool(nxt) and nxt[0].islower()
+                    if unclosed_double or unclosed_curly or lowercase_cont:
+                        candidate = f"{candidate} {nxt}".strip()
+                        cur_idx += 1
+                        if unclosed_double and candidate.count('"') % 2 == 0:
+                            break
+                        if unclosed_curly and "”" in candidate:
+                            break
+                    else:
+                        break
+
+                # Nếu có cụm tên nằm trong ngoặc kép đã đóng và theo sau là địa điểm ("... 2026" tại địa bàn ...), cắt gọn tại dấu ngoặc đóng
+                quoted_trim = re.match(r'^(.+?["”])(?:\s+(?:tại|ở|do|trong\s+khuôn\s+khổ)\b.*)?$', candidate, re.IGNORECASE)
+                if quoted_trim:
+                    candidate = quoted_trim.group(1)
+                candidate = candidate.strip(" :.-")
+                if len(candidate) >= 2 and ((candidate[0] == '"' and candidate[-1] == '"') or (candidate[0] == '“' and candidate[-1] == '”')):
+                    candidate = candidate[1:-1].strip()
+                if len(candidate) >= 6 and not lead_in_re.search(candidate) and not re.match(r"^(?:và|trong|tại|ngày|năm)\b", candidate, re.IGNORECASE):
+                    return candidate[:160]
             if re.search(r"^(?:đã\s+tham\s+gia|đã\s+hoàn\s+thành|tham\s+gia|volunteer\s+in|participated\s+in)\b[:\s-]*$", line, re.IGNORECASE):
                 if idx + 1 < len(lines):
                     next_line = lines[idx + 1].strip(" \"'“”:.-")
-                    if len(next_line) >= 5 and not re.search(r"^(?:ngày|năm học|lớp|mssv|đơn vị)\b", next_line, re.IGNORECASE):
+                    if len(next_line) >= 5 and not meta_line_re.search(next_line):
                         return next_line[:140]
 
-        # 3. Từ khóa sự kiện / học thuật / phong trào phổ biến trên GCN
+        # 3. Từ khóa sự kiện / học thuật / phong trào phổ biến trên GCN (Việt + song ngữ quốc tế)
         activity_match = re.search(
             r"\b(?:chương trình|chuong trinh|cuộc thi|cuoc thi|hội thi|hoi thi|"
             r"hội nghị|hoi nghi|hội thảo|hoi thao|hội thao|hoi thao|"
             r"ngày hội|ngay hoi|chiến dịch|chien dich|giải thưởng|giai thuong|"
             r"giải chạy|giai chay|tọa đàm|toa dam|talkshow|workshop|"
-            r"phong trào|phong trao|lớp tập huấn|lop tap huan|diễn đàn|dien dan)"
-            r"\s+[^\n.;]{4,130}",
+            r"phong trào|phong trao|lớp tập huấn|lop tap huan|diễn đàn|dien dan|"
+            r"hackathon|marathon|festival|summit|bootcamp|challenge|tedx|olympic)"
+            r"(?:\s+[^\n.;]{3,130})?",
             text,
             re.IGNORECASE,
         )
         if activity_match:
+            # Nếu từ khóa (vd Marathon) nằm ở giữa dòng -> lấy cả dòng chứa sự kiện đó
+            for line in lines:
+                if activity_match.group(0).lower() in line.lower() and not meta_line_re.search(line):
+                    if not lead_in_re.search(line) and len(line) <= 140:
+                        return line.strip(" \"'“”")
             return activity_match.group(0).strip(" \"'“”")
 
         # 4. Fallback tiếng Anh (ví dụ World Cleanup Day 2026, Star Awards 2026)
         en_match = re.search(
-            r"(?:volunteer\s+in|participated\s+in|in\s+the)\s+([^\n.;]{5,120})",
+            r"(?:volunteer\s+(?:in|at)|participated\s+in|in\s+the)\s+([^\n.;]{5,120})",
             text,
             re.IGNORECASE,
         )
@@ -752,12 +845,32 @@ class OcrExtractorService:
 
     @staticmethod
     def _extract_organizer(text: str) -> Optional[str]:
-        match = re.search(
-            r"(?:đơn vị tổ chức|ban tổ chức|trường đại học|đoàn trường|hội sinh viên)\s*[:\-]?\s*([^\n]{3,100})",
+        if not text:
+            return None
+        certify_phrase_re = re.compile(
+            r"(?:chứng\s*nhận|chung\s*nhan|certifies|certify|trân\s*trọng|kính\s*tặng|trao\s*tặng|"
+            r"trưởng\s*ban\s*tổ\s*chức|head\s*of\s*(?:the\s*)?organizing)",
+            re.IGNORECASE,
+        )
+        for match in re.finditer(
+            r"(?:đơn vị tổ chức|ban tổ chức|trường đại học|đoàn trường|hội sinh viên)\s*[:\-]?\s*([^\n]{0,100})",
+            text,
+            re.IGNORECASE,
+        ):
+            cand = re.sub(r"\s+", " ", match.group(0)).strip(" :.-")
+            if len(cand) < 5 or certify_phrase_re.search(cand):
+                continue
+            return cand
+
+        # Fallback cho GCN sự kiện/thương hiệu: "Cảm ơn bạn đã là một phần của <Đơn vị>" / "part of <Đơn vị>"
+        part_of = re.search(
+            r"(?:một\s+phần\s+của|part\s+of)\s+([^\n.;,]{3,80})",
             text,
             re.IGNORECASE,
         )
-        return match.group(0).strip() if match else None
+        if part_of:
+            return part_of.group(1).strip(" \"'“”.!")
+        return None
 
     @staticmethod
     def _extract_date(text: str) -> Optional[str]:

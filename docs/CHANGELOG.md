@@ -1,5 +1,22 @@
 # Nhật ký công việc
 
+## 2026-12-24 — Tích hợp chọn lọc nhánh AI (`origin/feature/ai-ocr-search-training-20261223`) lên `integrate/ai-ocr-20261223`
+
+- **Phạm vi:**
+  - **AI Service (lấy nguyên từ nhánh AI):** Toàn bộ `apps/ai-service/` (13 file: OCR 360°, bóc tách song ngữ, lọc dấu đỏ, đối chiếu nguồn 4 tầng phát hiện lệch năm, model EfficientNet-B0 `event_scene_classifier.pt` & `rubric_classifier.joblib`); cập nhật nhãn log `CV EfficientNet-B0` ở [face_verifier.py](../apps/ai-service/src/face_verifier.py); thêm `*.sqlite3` vào [.gitignore](../.gitignore).
+  - **Backend (port chọn lọc, giữ nguyên chống `initialInspection` & `sanitizeEvidenceForStudent`):** [evidence-processing.worker.ts](../apps/backend/src/evidence/evidence-processing.worker.ts), [ai-mock.adapter.ts](../apps/backend/src/evidence/ai-mock.adapter.ts), [evidence-processing-worker.test.cjs](../apps/backend/test/evidence-processing-worker.test.cjs).
+  - **Frontend (port chọn lọc, không đè các trang SV):** [ReviewDetail.tsx](../apps/web/src/pages/officer/ReviewDetail.tsx), [Login.tsx](../apps/web/src/pages/Login.tsx), [Account.tsx](../apps/web/src/pages/Account.tsx).
+  - *(Bỏ qua `research/**`, `evidence.service.ts`, `rubric-scoring.ts`, `student/EvidenceDetail.tsx`, `EvidenceList.tsx`, `ScoreReport.tsx`, `BatchEvidenceUploadModal.tsx`, và `docs/CHANGELOG.md` của nhánh AI; không đổi `schema.prisma`.)*
+- **Thay đổi thực tế:**
+  1. `EvidenceProcessingWorker`: Đọc `webVerification.yearMismatch`/`yearUnverified`/`warning`, đối chiếu `ocrExtraction.issuedDateExtracted` với `term.startDate..term.endDate` → sinh `AnomalyFlag` (`HIGH`/`LOW`) để cảnh báo Khoa và tự chặn `Approve-by-Exception`; lưu `ocrBoxes` vào `OcrResult.extractedFieldsJson`.
+  2. `AiMockAdapter`: Bổ sung 4 trường mặc định (`yearMismatch`, `yearUnverified`, `matchedYears`, `warning`) vào `webVerification`.
+  3. `ReviewDetail.tsx`: Hiển thị cảnh báo lệch năm/chưa xác minh năm cho Cán bộ Khoa và nối `ocrBoxes` thật vào nút `Khung OCR`.
+  4. `Login.tsx` & `Account.tsx`: Port nút ẩn/hiện mật khẩu.
+- **Kiểm chứng:**
+  - Python: `python3 -m py_compile apps/ai-service/src/*.py` → **0 lỗi** *(môi trường `python3` hệ thống chưa cài `pytest` nên chưa chạy `pytest`)*.
+  - Backend: `npx tsc --noEmit && npm run build` (**0 lỗi**); `node --test test/evidence-processing-worker.test.cjs test/ai-mock-adapter.test.cjs test/approve-by-exception.test.cjs test/evidence-criterion-sync.test.cjs` → **41/41 PASS** (gồm 2 ca mới cho `yearMismatch` & `termDateMismatch`).
+  - Frontend: `npx tsc --noEmit && npm run build` (**0 lỗi**, `1717 modules`); `npx vitest run` (**5/5 PASS**); `node --test scripts/*.test.cjs` (**39/39 PASS**, 8 suites).
+
 ## 2026-12-23 — Tự đồng bộ căn cứ & điểm gợi ý cho TC4, TC14, TC15, TC16 khi duyệt minh chứng & `quick-approve`
 
 - **Phạm vi:**

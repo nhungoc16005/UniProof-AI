@@ -270,6 +270,10 @@ export class AiMockAdapter {
         articleTitle: null,
         articleUrl: null,
         confidenceBoost: 0,
+        yearMismatch: false,
+        yearUnverified: false,
+        matchedYears: [],
+        warning: null,
       },
       faceVerification: {
         status: 'NOT_CHECKED',

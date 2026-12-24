@@ -237,6 +237,59 @@ class LocalVietnameseTesseractTests(unittest.TestCase):
         self.assertIn("Lê Thị Minh Châu", result.rawText)
         self.assertIn("102210001", result.rawText)
 
+    def test_extract_activity_name_joins_wrapped_multiline_quote(self):
+        raw = (
+            "GIẤY CHỨNG NHẬN\n"
+            "Sinh viên: NGUYỄN HỮU HÒA BÌNH  CHỨNG NHẬN\n"
+            "Mã số sinh viên (MSSV): 107240010\n"
+            'Đã tích cực tham gia chiến dịch tình nguyện "Mùa hè xanh và hoạt\n'
+            'động phục vụ cộng đồng năm học 2025 - 2026" tại địa bàn thành\n'
+            "phố Đà Nẵng\n"
+            "Đà Nẵng, ngày 15 tháng 08 năm 2026"
+        )
+        parsed = OcrExtractorService.parse_text(
+            raw,
+            available=True,
+            error=None,
+            declared_name="Nguyễn Hữu Hòa Bình",
+            declared_student_code="107240010",
+        )
+        self.assertEqual(parsed.studentNameExtracted, "NGUYỄN HỮU HÒA BÌNH")
+        self.assertEqual(parsed.nameMatchRatio, 100.0)
+        self.assertEqual(parsed.studentCodeExtracted, "107240010")
+        self.assertEqual(
+            parsed.activityNameExtracted,
+            'chiến dịch tình nguyện "Mùa hè xanh và hoạt động phục vụ cộng đồng năm học 2025 - 2026"',
+        )
+
+    def test_vietnamese_name_match_ratio_rejects_different_given_name(self):
+        self.assertEqual(
+            OcrExtractorService._vietnamese_name_match_ratio("Nguyễn Hữu Hòa Bình", "Nguyễn Hữu Hòa Bình"),
+            100.0,
+        )
+        self.assertEqual(
+            OcrExtractorService._vietnamese_name_match_ratio("Nguyễn Hữu Hòa Bình", "Hòa Bình"),
+            50.0,
+        )
+        diff_ratio = OcrExtractorService._vietnamese_name_match_ratio("Nguyễn Hữu Hòa Bình", "Nguyễn Thị Thùy Linh")
+        self.assertLessEqual(diff_ratio, 20.0)
+
+    def test_extract_bilingual_volunteer_certificate_activity_and_organizer(self):
+        raw = (
+            "VnExpress Marathon VELOSAR\n"
+            "GIẤY CHỨNG NHẬN TÌNH NGUYỆN VIÊN\n"
+            "VOLUNTEER CERTIFICATE\n"
+            "Ban tổ chức chứng nhận / Proudly certifies the holder of this certificate\n"
+            "Nguyễn Hữu Hòa Bình\n"
+            "đã hoàn thành xuất sắc nhiệm vụ tại / for duty finishing his/ her role as volunteer at\n"
+            "VnExpress Marathon Da Nang 2025\n"
+            "Cảm ơn bạn đã là một phần của VnExpress Marathon\n"
+            "Da Nang, 20/7/2025\n"
+        )
+        self.assertEqual(OcrExtractorService._extract_activity_name(raw), "VnExpress Marathon Da Nang 2025")
+        self.assertEqual(OcrExtractorService._extract_organizer(raw), "VnExpress Marathon")
+        self.assertEqual(OcrExtractorService._extract_date(raw), "2025-07-20")
+
 
 if __name__ == "__main__":
     unittest.main()

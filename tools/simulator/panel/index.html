@@ -69,20 +69,68 @@
       display: none;
     }
 
-    /* Split docked mode */
+    /* Split docked mode (default: left ~36%, right ~64%) */
     .workspace.split .panel {
       position: static;
-      width: 480px;
-      min-width: 400px;
-      max-width: 50vw;
+      width: 36%;
+      min-width: 380px;
+      max-width: 560px;
       height: 100%;
       max-height: 100%;
       border-radius: 0;
       border-top: none;
-      border-right: none;
+      border-left: none;
       border-bottom: none;
-      border-left: 1px solid #cbd5e1;
+      border-right: 1px solid #cbd5e1;
       box-shadow: none;
+      order: -1;
+    }
+
+    .right-pane {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      min-width: 0;
+      background: #fff;
+      position: relative;
+    }
+
+    .frame-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      background: #f1f5f9;
+      border-bottom: 1px solid #cbd5e1;
+      font-size: 11px;
+    }
+
+    .frame-path {
+      flex: 1;
+      background: #fff;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-family: ui-monospace, monospace;
+      color: #334155;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .fe-offline {
+      position: absolute;
+      inset: 38px 0 0 0;
+      background: #f8fafc;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+      gap: 10px;
+      z-index: 20;
     }
 
     .workspace.split .titlebar {
@@ -427,20 +475,37 @@
 </head>
 
 <body>
-  <div class="workspace" id="workspace">
-    <iframe id="appFrame" title="EduPoint Web Simulator"></iframe>
+  <div class="workspace split" id="workspace">
+    <div class="right-pane">
+      <div class="frame-bar">
+        <button class="btn secondary" style="padding:4px 8px" id="frameBackBtn" title="Quay lại trang trước">←</button>
+        <button class="btn secondary" style="padding:4px 8px" id="frameReloadBarBtn" title="Tải lại trang EduPoint ngay">↻ Tải lại ngay</button>
+        <div class="frame-path" id="framePathBar">http://localhost:5174/</div>
+        <a class="btn secondary" style="padding:4px 8px" id="frameOpenTabBtn" href="http://localhost:5174/" target="_blank" rel="noopener">↗ Mở tab riêng</a>
+      </div>
+      <iframe id="appFrame" title="EduPoint Web Simulator"></iframe>
+      <div class="fe-offline" id="feOfflineBox">
+        <div style="font-size:15px;font-weight:800;color:#0f172a">Frontend EduPoint (:5174) chưa chạy</div>
+        <div style="font-size:12px;color:#475569;max-width:480px">Mở một terminal mới và chạy lệnh sau để bật giao diện EduPoint song song:</div>
+        <div style="display:flex;gap:6px;align-items:center;background:#0f172a;color:#e2e8f0;padding:8px 10px;border-radius:8px;font-family:ui-monospace,monospace;font-size:11px">
+          <span id="viteCmdText">VITE_API_URL=http://127.0.0.1:3100/api npm --prefix apps/web run dev -- --port 5174</span>
+          <button class="btn" style="padding:4px 8px;font-size:10.5px" onclick="copyText(document.getElementById('viteCmdText').textContent, this)">Copy</button>
+        </div>
+        <button class="btn green" onclick="checkFeAndReload()">↻ Kiểm tra &amp; Tải lại</button>
+      </div>
+    </div>
 
     <div class="panel" id="panel">
       <div class="titlebar" id="titlebar">
         <div class="title-left">
           <span class="dot" id="statusDot"></span>
           <span>EduPoint Sim</span>
-          <span class="pill">AI_MODE=MOCK</span>
+          <button class="icon-btn" id="aiModeBtn" onclick="toggleAiMode()" title="Chuyển giữa AI_MODE=MOCK và AI_MODE=ASSIST (Python cổng 8000)">🤖 AI: MOCK</button>
           <span class="pill" id="bePill">BE...</span>
           <span class="pill amber" id="busyPill" style="display:none">⏳ Đang chạy</span>
         </div>
         <div class="win-btns">
-          <button class="icon-btn" id="layoutBtn" title="Chuyển giữa Cửa sổ nổi và Chia đôi 2 cột">◫ Chia đôi</button>
+          <button class="icon-btn" id="layoutBtn" title="Chuyển giữa Cửa sổ nổi và Chia đôi 2 cột">❐ Nổi</button>
           <button class="icon-btn" id="reloadFrameBtn" title="Tải lại giao diện EduPoint">↻ App</button>
           <a class="icon-btn" id="openFeBtn" href="http://localhost:5174/" target="_blank" rel="noopener"
             title="Mở FE ở tab mới">↗</a>
@@ -454,7 +519,20 @@
             <button class="btn secondary" id="refreshBtn">↻ Làm mới</button>
             <button class="btn danger" id="resetBtn">🔄 Reset DB giả lập</button>
           </div>
-          <span style="font-size:11px;color:#64748b" id="frameUrlLabel">App: :5174</span>
+          <label style="display:inline-flex;align-items:center;gap:4px;font-size:11px;color:#334155;cursor:pointer">
+            <input type="checkbox" id="autoNavigateChk" checked /> Tự động chuyển sang trang cần test
+          </label>
+        </div>
+
+        <div class="card" style="background:#fffbeb;border-color:#fde68a;padding:7px 9px">
+          <div class="row" style="justify-content:space-between">
+            <button class="btn amber" id="undoBtn" onclick="undoSnapshot()">↩️ Quay lại trước khi bấm (Undo)</button>
+            <button class="btn secondary" id="saveSnapBtn" onclick="saveManualSnapshot()">💾 Lưu mốc thủ công</button>
+          </div>
+          <div class="row">
+            <select id="snapshotSelect" style="font-size:11px;padding:4px 6px"></select>
+            <button class="btn secondary" style="padding:4px 8px;font-size:11px" onclick="restoreSelectedSnapshot()">Khôi phục mốc chọn</button>
+          </div>
         </div>
 
         <div class="stats" id="statsGrid"></div>
@@ -477,14 +555,18 @@
               chấm khớp gói Học vụ đã chọn.</div>
             <div class="row">
               <select id="acadPreset">
-                <option value="normal">Học vụ: Bình thường</option>
-                <option value="good_up">Học vụ: Giỏi &amp; tăng điểm (TC3 = 5đ)</option>
-                <option value="below_no_warn">Học vụ: Yếu KHÔNG cảnh báo (TC3 = 1đ)</option>
-                <option value="below_warn">Học vụ: Yếu + cảnh báo học tập (TC3 = 0đ)</option>
-                <option value="absent_debt">Học vụ: Vắng SHCD &amp; nợ học phí (TC7 = 0đ)</option>
+                <option value="all16_clean">Preset 1: Đủ 16/16 tiêu chí sạch (AI GREEN + HĐ + CLB + BCS + Giấy khen)</option>
+                <option value="all16_errors">Preset 2: Đủ 16/16 tiêu chí kèm đủ lỗi AI (GREEN/YELLOW/RED/DUP/TIMEOUT/SLOW)</option>
+                <option value="violations">Preset 3: Nhiều vi phạm Học vụ &amp; Nội quy (TC1 cấm thi, TC3=0đ, TC7=0đ)</option>
+                <option value="default_pass_clean">Preset 4: SV sạch trơn (DEFAULT_PASS TC2/6/11, TC5/13/16=0đ, TC9 cổ vũ)</option>
+                <option value="normal">Học vụ cơ bản: Bình thường</option>
+                <option value="good_up">Học vụ cơ bản: Giỏi &amp; tăng điểm (TC3 = 5đ)</option>
+                <option value="below_no_warn">Học vụ cơ bản: Yếu KHÔNG cảnh báo (TC3 = 1đ)</option>
+                <option value="below_warn">Học vụ cơ bản: Yếu + cảnh báo học tập (TC3 = 0đ)</option>
+                <option value="absent_debt">Học vụ cơ bản: Vắng SHCD &amp; nợ học phí (TC7 = 0đ)</option>
               </select>
               <button class="btn" onclick="runAction('student/init', { academicPreset: val('acadPreset') })">Khởi tạo +
-                SV tự chấm</button>
+                SV tự chấm (16/16)</button>
             </div>
           </div>
 
@@ -572,7 +654,11 @@
             <div class="card-desc">Tạo N SV song song, phủ đủ GREEN / YELLOW / RED / DUPLICATE / TIMEOUT / KHÔNG NỘP /
               NHÁP, chờ AI xong rồi DỪNG để Khoa duyệt.</div>
             <div class="row">
+              <button class="btn green" onclick="runAction('staff/pump-matrix-18')">🎯 Bơm trọn bộ 18 SV phủ 100% mọi trường hợp &amp; bất cập</button>
+            </div>
+            <div class="row">
               <button class="btn secondary" onclick="setVal('staffCount', 10)">10</button>
+              <button class="btn secondary" onclick="setVal('staffCount', 18)">18</button>
               <button class="btn secondary" onclick="setVal('staffCount', 30)">30</button>
               <button class="btn secondary" onclick="setVal('staffCount', 50)">50</button>
               <button class="btn secondary" onclick="setVal('staffCount', 100)">100</button>
@@ -745,12 +831,27 @@
       document.getElementById('layoutBtn').textContent = isSplit ? '❐ Nổi' : '◫ Chia đôi';
     };
 
-    // Tải lại iframe
-    document.getElementById('reloadFrameBtn').onclick = () => {
+    // Tải lại iframe & thanh điều hướng
+    const reloadFrameNow = () => {
       try {
         appFrame.contentWindow.location.reload();
       } catch {
         appFrame.src = appFrame.src || webBaseUrl;
+      }
+    };
+    document.getElementById('reloadFrameBtn').onclick = reloadFrameNow;
+    document.getElementById('frameReloadBarBtn').onclick = reloadFrameNow;
+    document.getElementById('frameBackBtn').onclick = () => {
+      try { appFrame.contentWindow.history.back(); } catch { }
+    };
+
+    window.checkFeAndReload = async () => {
+      try {
+        await fetch(webBaseUrl + '/', { mode: 'no-cors' });
+        document.getElementById('feOfflineBox').style.display = 'none';
+        reloadFrameNow();
+      } catch {
+        document.getElementById('feOfflineBox').style.display = 'flex';
       }
     };
 
@@ -759,7 +860,9 @@
         const parsed = new URL(url, webBaseUrl);
         const target = `${webBaseUrl}${parsed.pathname}${parsed.search}${parsed.hash}`;
         appFrame.src = target;
-        document.getElementById('frameUrlLabel').textContent = `App: ${parsed.pathname}${parsed.search}`;
+        document.getElementById('framePathBar').textContent = target;
+        document.getElementById('frameOpenTabBtn').href = target;
+        document.getElementById('feOfflineBox').style.display = 'none';
       } catch {
         appFrame.src = url;
       }
@@ -798,13 +901,77 @@
         const data = await res.json();
         showBanner(res.ok, data.message || data.error || 'Hoàn tất.', data.nextUrl, data.nextLabel);
         if (res.ok) {
-          try { appFrame.contentWindow.location.reload(); } catch { }
+          if (checked('autoNavigateChk') && data.nextUrl) {
+            navigateApp(data.nextUrl);
+          } else {
+            reloadFrameNow();
+          }
         }
       } catch (err) {
         showBanner(false, err.message || 'Lỗi kết nối panel.');
       } finally {
         await refresh();
       }
+    };
+
+    let currentAiMode = 'MOCK';
+    window.toggleAiMode = async () => {
+      const next = currentAiMode === 'ASSIST' ? 'MOCK' : 'ASSIST';
+      setButtonsDisabled(true);
+      document.getElementById('busyPill').style.display = 'inline-flex';
+      try {
+        const res = await fetch('/api/ai-mode', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mode: next }),
+        });
+        const data = await res.json();
+        showBanner(res.ok, data.message || data.error || `AI_MODE=${next}`);
+        if (res.ok) reloadFrameNow();
+      } finally {
+        await refresh();
+      }
+    };
+
+    window.saveManualSnapshot = async () => {
+      const label = prompt('Đặt tên mốc snapshot:', `Mốc thủ công ${new Date().toLocaleTimeString('vi-VN')}`);
+      if (label === null) return;
+      setButtonsDisabled(true);
+      try {
+        const res = await fetch('/api/snapshots', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ label }),
+        });
+        const data = await res.json();
+        showBanner(res.ok, data.message || data.error || 'Đã lưu mốc.');
+      } finally {
+        await refresh();
+      }
+    };
+
+    window.undoSnapshot = async (snapshotId = null) => {
+      setButtonsDisabled(true);
+      document.getElementById('busyPill').style.display = 'inline-flex';
+      document.getElementById('statusDot').className = 'dot busy';
+      try {
+        const res = await fetch('/api/snapshots/undo', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(snapshotId ? { snapshotId } : {}),
+        });
+        const data = await res.json();
+        showBanner(res.ok, data.message || data.error || 'Đã khôi phục.');
+        if (res.ok) reloadFrameNow();
+      } finally {
+        await refresh();
+      }
+    };
+
+    window.restoreSelectedSnapshot = () => {
+      const id = val('snapshotSelect');
+      if (!id) return;
+      undoSnapshot(id);
     };
 
     document.getElementById('resetBtn').onclick = () => {
@@ -840,7 +1007,28 @@
           frameInitialized = true;
           appFrame.src = webBaseUrl + '/';
           document.getElementById('openFeBtn').href = webBaseUrl + '/';
+          document.getElementById('frameOpenTabBtn').href = webBaseUrl + '/';
+          fetch(webBaseUrl + '/', { mode: 'no-cors' }).catch(() => {
+            document.getElementById('feOfflineBox').style.display = 'flex';
+          });
         }
+
+        const snaps = s.snapshots || [];
+        const snapSel = document.getElementById('snapshotSelect');
+        const prevSnap = snapSel.value;
+        snapSel.innerHTML = snaps.length
+          ? snaps.map((sn) => {
+              const tStr = new Date(sn.createdAt).toLocaleTimeString('vi-VN');
+              return `<option value="${sn.id}">${tStr} · ${sn.label}</option>`;
+            }).join('')
+          : '<option value="">(Chưa có mốc snapshot nào)</option>';
+        if (prevSnap && snaps.some((x) => x.id === prevSnap)) snapSel.value = prevSnap;
+        document.getElementById('undoBtn').disabled = s.busy || snaps.length === 0;
+
+        currentAiMode = s.aiMode === 'ASSIST' ? 'ASSIST' : 'MOCK';
+        const aiBtn = document.getElementById('aiModeBtn');
+        aiBtn.textContent = currentAiMode === 'ASSIST' ? '🤖 AI: ASSIST (8000)' : '🤖 AI: MOCK';
+        aiBtn.style.background = currentAiMode === 'ASSIST' ? '#065f46' : '#1e3a8a';
 
         const be = document.getElementById('bePill');
         be.textContent = s.backendUp ? `BE :${s.ports.backend}` : 'BE dừng';

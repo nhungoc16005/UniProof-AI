@@ -47,6 +47,20 @@ function readComposeConnection() {
   return `postgresql://${encodeURIComponent(user)}:${encodeURIComponent(pass)}@127.0.0.1:${port}/postgres?schema=public`;
 }
 
+export function readEnvValue(file, key) {
+  return readEnvFile(file, [key])[key] || '';
+}
+
+export function getAiPipelineTokenFallback() {
+  return (
+    process.env.SIM_AI_PIPELINE_TOKEN ||
+    readEnvValue(path.join(SIM_DIR, '.env'), 'SIM_AI_PIPELINE_TOKEN') ||
+    readEnvValue(path.join(ROOT_DIR, 'apps', 'ai-service', '.env'), 'AI_PIPELINE_TOKEN') ||
+    readEnvValue(path.join(BACKEND_DIR, '.env'), 'AI_PIPELINE_TOKEN') ||
+    ''
+  );
+}
+
 export function getSimDbUrl() {
   const simEnv = readEnvFile(path.join(SIM_DIR, '.env'), ['SIM_DATABASE_URL']);
   let url = process.env.SIM_DATABASE_URL || simEnv.SIM_DATABASE_URL;

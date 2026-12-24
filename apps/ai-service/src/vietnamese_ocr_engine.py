@@ -253,12 +253,142 @@ def _suppress_red_stamp_crop(crop: Image.Image) -> Image.Image:
         return crop
 
 
+def _crop_polygon_aligned(
+    image: Image.Image,
+    poly: Any,
+    inv_scale: float,
+    orig_w: int,
+    orig_h: int,
+    pad_x: int = 5,
+    pad_y: int = 3,
+) -> Image.Image:
+    """Cắt vùng chữ theo đa giác 4 điểm; nếu dòng chữ nghiêng >= 2°, nắn phẳng về ngang bằng warpPerspective."""
+    wx1, wy1, wx2, wy2 = _poly_to_bbox(poly)
+    bbox = (
+        max(0, int(round(wx1 * inv_scale))),
+        max(0, int(round(wy1 * inv_scale))),
+        min(orig_w, int(round(wx2 * inv_scale))),
+        min(orig_h, int(round(wy2 * inv_scale))),
+    )
+    if cv2 is None:
+        return _crop_with_padding(image, bbox, pad_x=pad_x, pad_y=pad_y)
+    try:
+        pts = np.asarray(poly, dtype=np.float32).reshape(-1, 2) * float(inv_scale)
+        if pts.shape[0] != 4:
+            return _crop_with_padding(image, bbox, pad_x=pad_x, pad_y=pad_y)
+        dx = float(pts[1, 0] - pts[0, 0])
+        dy = float(pts[1, 1] - pts[0, 1])
+        angle_deg = abs(float(np.degrees(np.arctan2(dy, dx))))
+        if angle_deg < 2.0 or angle_deg > 75.0:
+            return _crop_with_padding(image, bbox, pad_x=pad_x, pad_y=pad_y)
+
+        width_top = float(np.linalg.norm(pts[1] - pts[0]))
+        width_bot = float(np.linalg.norm(pts[2] - pts[3]))
+        height_left = float(np.linalg.norm(pts[3] - pts[0]))
+        height_right = float(np.linalg.norm(pts[2] - pts[1]))
+        out_w = max(8, int(round(max(width_top, width_bot))))
+        out_h = max(8, int(round(max(height_left, height_right))))
+        if out_w > 2400 or out_h > 600:
+            return _crop_with_padding(image, bbox, pad_x=pad_x, pad_y=pad_y)
+
+        # Mở rộng nhẹ 4 đỉnh theo hướng cạnh để tránh cắt mất dấu tiếng Việt
+        dst = np.array(
+            [
+                [pad_x, pad_y],
+                [out_w + pad_x - 1, pad_y],
+                [out_w + pad_x - 1, out_h + pad_y - 1],
+                [pad_x, out_h + pad_y - 1],
+            ],
+            dtype=np.float32,
+        )
+        matrix = cv2.getPerspectiveTransform(pts, dst)
+        rgb = np.asarray(image.convert("RGB"))
+        warped = cv2.warpPerspective(
+            rgb,
+            matrix,
+            (out_w + 2 * pad_x, out_h + 2 * pad_y),
+            flags=cv2.INTER_CUBIC,
+            borderMode=cv2.BORDER_REPLICATE,
+        )
+        return Image.fromarray(warped, mode="RGB")
+    except Exception:
+        return _crop_with_padding(image, bbox, pad_x=pad_x, pad_y=pad_y)
+
+
+def _estimate_page_skew_deg(raw_polys: Any) -> float:
+    """Ước lượng góc nghiêng tinh (-45°..+45°) của cả trang từ các đa giác dòng chữ RapidOCR."""
+    angles: list[float] = []
+    if not raw_polys:
+        return 0.0
+    for item in raw_polys:
+        poly = item[0] if isinstance(item, (list, tuple)) and len(item) >= 3 and isinstance(item[1], str) else item
+        if poly is None:
+            continue
+        try:
+            pts = np.asarray(poly, dtype=np.float32).reshape(-1, 2)
+            if pts.shape[0] != 4:
+                continue
+            w = float(np.linalg.norm(pts[1] - pts[0]))
+            h = float(np.linalg.norm(pts[3] - pts[0]))
+            if max(w, h) < 25.0 or (max(w, h) / max(1.0, min(w, h))) < 1.6:
+                continue
+            if w >= h:
+                dx, dy = float(pts[1, 0] - pts[0, 0]), float(pts[1, 1] - pts[0, 1])
+            else:
+                dx, dy = float(pts[3, 0] - pts[0, 0]), float(pts[3, 1] - pts[0, 1])
+            deg = float(np.degrees(np.arctan2(dy, dx)))
+            # Quy về [-45, +45] độ so với trục ngang/dọc gần nhất
+            while deg > 45.0:
+                deg -= 90.0
+            while deg < -45.0:
+                deg += 90.0
+            angles.append(deg)
+        except Exception:
+            continue
+    if len(angles) < 3:
+        return 0.0
+    return float(np.median(angles))
+
+
+def _rotate_pil_clean(image: Image.Image, angle_ccw: float) -> Image.Image:
+    """Xoay ảnh theo góc bất kỳ (ngược chiều kim đồng hồ) với nền sáng gần màu viền để không tạo viền đen."""
+    arr = np.asarray(image.convert("RGB"))
+    border = np.concatenate([arr[0, :, :], arr[-1, :, :], arr[:, 0, :], arr[:, -1, :]], axis=0)
+    fill = tuple(int(v) for v in np.median(border, axis=0))
+    return image.rotate(angle_ccw, resample=Image.Resampling.BICUBIC, expand=True, fillcolor=fill)
+
+
+def _vietnamese_readability_score(boxes: list[OcrTextBox], confidences: list[float]) -> float:
+    """Điểm tổng hợp chất lượng OCR (confidence + tỷ lệ từ tiếng Việt hợp lệ) để phân biệt ảnh xuôi vs ngược 180°."""
+    if not boxes or not confidences:
+        return 0.0
+    mean_conf = sum(confidences) / len(confidences)
+    full_text = " ".join(b.text for b in boxes)
+    tokens = re.findall(r"[A-Za-zÀ-ỹ0-9]+", full_text)
+    if not tokens:
+        return mean_conf * 0.5
+    vi_hint_re = re.compile(
+        r"\b(?:giấy|chứng|nhận|khen|sinh|viên|trường|đại|học|khoa|đoàn|hội|cộng|hòa|"
+        r"độc|lập|ngày|tháng|năm|tham|gia|hoạt|động|tình|nguyện|hiến|máu|lớp|mssv|mã|"
+        r"certificate|university|student|awarded)\b",
+        re.IGNORECASE,
+    )
+    hint_hits = len(vi_hint_re.findall(full_text))
+    # Thưởng mạnh khi nhận diện được từ khóa tài liệu tiếng Việt/Anh chuẩn (ảnh ngược 180° gần như = 0)
+    hint_bonus = min(25.0, hint_hits * 4.5)
+    # Phạt nhẹ nếu đa số dòng quá ngắn/rác
+    avg_len = sum(len(b.text) for b in boxes) / len(boxes)
+    len_bonus = min(6.0, avg_len * 0.25)
+    return mean_conf + hint_bonus + len_bonus
+
+
 def _run_ocr_on_normalized(
     normalized: Image.Image,
     rapid_engine: Any,
     viet_predictor: Any,
     actual_engine: str,
     max_side: int,
+    allow_deskew: bool = True,
 ) -> tuple[list[OcrTextBox], list[float], Optional[str]]:
     orig_w, orig_h = normalized.size
     scale = 1.0
@@ -288,12 +418,24 @@ def _run_ocr_on_normalized(
         if not raw_result:
             return [], [], "OCR đã chạy nhưng không phát hiện vùng chữ rõ ràng trên ảnh."
 
+    # Nếu cả trang bị xoay nghiêng 3°..45°, nắn thẳng toàn trang trước khi cắt dòng để giữ đúng thứ tự đọc
+    if allow_deskew:
+        skew_deg = _estimate_page_skew_deg(raw_result)
+        if 3.0 <= abs(skew_deg) <= 45.0:
+            deskewed = _rotate_pil_clean(normalized, skew_deg)
+            return _run_ocr_on_normalized(
+                deskewed, rapid_engine, viet_predictor, actual_engine, max_side, allow_deskew=False
+            )
+
+    with _OCR_CONCURRENCY_SEMAPHORE:
+
         inv_scale = 1.0 / scale
         boxes: list[OcrTextBox] = []
         confidences: list[float] = []
 
         if viet_predictor is not None:
             valid_bboxes: list[tuple[int, int, int, int]] = []
+            valid_polys: list[Any] = []
             crops: list[Image.Image] = []
             for poly in raw_result:
                 if poly is None:
@@ -306,7 +448,8 @@ def _run_ocr_on_normalized(
                 if ox2 - ox1 < 4 or oy2 - oy1 < 4:
                     continue
                 valid_bboxes.append((ox1, oy1, ox2, oy2))
-                crops.append(_crop_with_padding(normalized, (ox1, oy1, ox2, oy2), pad_x=5, pad_y=3))
+                valid_polys.append(poly)
+                crops.append(_crop_polygon_aligned(normalized, poly, inv_scale, orig_w, orig_h, pad_x=5, pad_y=3))
 
             if crops:
                 try:
@@ -334,7 +477,7 @@ def _run_ocr_on_normalized(
                 if weak_indices and cv2 is not None:
                     retry_crops = [
                         _suppress_red_stamp_crop(
-                            _crop_with_padding(normalized, valid_bboxes[idx], pad_x=8, pad_y=5)
+                            _crop_polygon_aligned(normalized, valid_polys[idx], inv_scale, orig_w, orig_h, pad_x=8, pad_y=5)
                         )
                         for idx in weak_indices
                     ]
@@ -425,36 +568,51 @@ def recognize_pil_image(
             error=f"RapidOCR xử lý thất bại: {exc}",
         )
 
-    # Nếu ảnh bị xoay ngang (đa số box có chiều cao > chiều rộng) hoặc đọc rất kém -> thử xoay 90° & 270°
+    # Hỗ trợ đủ 360°: sau khi nắn góc tinh (-45°..+45°), kiểm tra các góc phần tư 90°, 180°, 270°
     best_mean = (sum(confidences) / len(confidences)) if confidences else 0.0
+    best_score = _vietnamese_readability_score(boxes, confidences)
     vertical_ratio = (
         sum(1 for b in boxes if (b.bbox[3] - b.bbox[1]) > (b.bbox[2] - b.bbox[0]) * 1.15) / len(boxes)
         if boxes
         else 0.0
     )
-    if (vertical_ratio >= 0.45) or (len(boxes) >= 3 and best_mean < 52.0):
-        for angle in (90, 270):
-            try:
-                rotated = normalized.rotate(angle, expand=True)
-                r_boxes, r_confs, _ = _run_ocr_on_normalized(
-                    rotated, rapid_engine, viet_predictor, actual_engine, max_side
-                )
-                r_mean = (sum(r_confs) / len(r_confs)) if r_confs else 0.0
-                r_vert = (
-                    sum(1 for b in r_boxes if (b.bbox[3] - b.bbox[1]) > (b.bbox[2] - b.bbox[0]) * 1.15) / len(r_boxes)
-                    if r_boxes
-                    else 1.0
-                )
-                # Ưu tiên góc xoay có box nằm ngang rõ ràng và confidence cao hơn đáng kể
-                if r_boxes and (
-                    (r_vert < vertical_ratio - 0.15 and r_mean >= best_mean - 5.0)
-                    or r_mean > best_mean + 8.0
-                ):
-                    boxes, confidences, det_err = r_boxes, r_confs, None
-                    best_mean = r_mean
-                    vertical_ratio = r_vert
-            except Exception:
+
+    candidate_angles: list[int] = []
+    if vertical_ratio >= 0.45:
+        candidate_angles = [90, 270]
+    elif not boxes or best_mean < 58.0:
+        candidate_angles = [180, 90, 270]
+    elif best_score < 92.0:
+        # Ảnh nằm ngang nhưng điểm đọc hiểu tiếng Việt thấp -> có thể đang bị lộn ngược 180°
+        candidate_angles = [180]
+
+    for angle in candidate_angles:
+        try:
+            rotated = normalized.rotate(angle, expand=True)
+            r_boxes, r_confs, _ = _run_ocr_on_normalized(
+                rotated, rapid_engine, viet_predictor, actual_engine, max_side
+            )
+            if not r_boxes:
                 continue
+            r_mean = (sum(r_confs) / len(r_confs)) if r_confs else 0.0
+            r_score = _vietnamese_readability_score(r_boxes, r_confs)
+            r_vert = (
+                sum(1 for b in r_boxes if (b.bbox[3] - b.bbox[1]) > (b.bbox[2] - b.bbox[0]) * 1.15) / len(r_boxes)
+                if r_boxes
+                else 1.0
+            )
+            if (
+                (r_vert < vertical_ratio - 0.15 and r_score >= best_score - 4.0)
+                or r_score > best_score + 6.0
+            ):
+                boxes, confidences, det_err = r_boxes, r_confs, None
+                best_mean = r_mean
+                best_score = r_score
+                vertical_ratio = r_vert
+                if r_score >= 95.0 and r_vert < 0.25:
+                    break
+        except Exception:
+            continue
 
     if not boxes:
         return EngineOcrResult(

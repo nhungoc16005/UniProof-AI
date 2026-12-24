@@ -188,6 +188,10 @@ class WebVerificationResult(BaseModel):
     snippet: Optional[str] = None
     matchScore: Optional[float] = None
     confidenceBoost: int = Field(default=0, description="+20 nếu tìm thấy bài báo đối chứng")
+    yearMismatch: bool = False
+    yearUnverified: bool = False
+    matchedYears: Optional[List[str]] = None
+    warning: Optional[str] = None
     errorDetails: Optional[str] = None
 
 

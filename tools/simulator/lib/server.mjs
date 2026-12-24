@@ -2,13 +2,34 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import {
-  API_BASE, BACKEND_DIR, BACKEND_MAIN, LOG_DIR, PID_FILE, SIM_DIR, SIM_PORT, SIM_WEB_PORT, UPLOAD_DIR,
-  getSimDbUrl, protectedDbUrls,
+  API_BASE, BACKEND_DIR, BACKEND_MAIN, LOG_DIR, PID_FILE, SIM_PORT, SIM_WEB_PORT, UPLOAD_DIR,
+  getAiPipelineTokenFallback, getSimDbUrl, protectedDbUrls,
 } from './config.mjs';
 import { assertSpawnEnvSafe } from './guard.mjs';
 import { sleep } from './util.mjs';
 
+export function getSimAiMode() {
+  return String(process.env.SIM_AI_MODE || 'MOCK').toUpperCase() === 'ASSIST' ? 'ASSIST' : 'MOCK';
+}
+
+export function getSimAiPipelineUrl() {
+  return String(process.env.SIM_AI_PIPELINE_URL || 'http://127.0.0.1:8000').replace(/\/$/, '');
+}
+
+export async function checkAiServiceHealth(url = getSimAiPipelineUrl()) {
+  for (const suffix of ['/health', '/api/v1/health']) {
+    try {
+      const res = await fetch(`${url}${suffix}`, { signal: AbortSignal.timeout(2500) });
+      if (res.ok) return true;
+    } catch {}
+  }
+  return false;
+}
+
 export function serverEnv(url) {
+  const aiMode = getSimAiMode();
+  const pipelineUrl = aiMode === 'ASSIST' ? getSimAiPipelineUrl() : '';
+  const pipelineToken = aiMode === 'ASSIST' ? getAiPipelineTokenFallback() : '';
   return {
     ...process.env,
     DATABASE_URL: url,
@@ -16,11 +37,11 @@ export function serverEnv(url) {
     PORT: String(SIM_PORT),
     NODE_ENV: 'development',
     JWT_SECRET: 'sim-only-secret-not-for-real-use',
-    AI_MODE: 'MOCK',
+    AI_MODE: aiMode,
     AI_MOCK_DEFAULT_SCENARIO: 'GREEN',
     AI_ALLOW_DRAFT_PROCESSING: 'false',
-    AI_PIPELINE_URL: '',
-    AI_PIPELINE_TOKEN: '',
+    AI_PIPELINE_URL: pipelineUrl,
+    AI_PIPELINE_TOKEN: pipelineToken,
     // Storage local (cwd = .uploads => ./uploads/evidence), không dùng Supabase.
     SUPABASE_URL: '',
     SUPABASE_SERVICE_ROLE_KEY: '',
@@ -76,7 +97,7 @@ export async function startServer({ detached = false, log = console.log } = {}) 
   if (detached) child.unref();
   for (let i = 0; i < 90; i++) {
     if (await isHealthy()) {
-      log(`• Backend sim chạy tại http://127.0.0.1:${SIM_PORT}/api (AI_MODE=MOCK, log: ${path.relative(process.cwd(), logFile)})`);
+      log(`• Backend sim chạy tại http://127.0.0.1:${SIM_PORT}/api (AI_MODE=${getSimAiMode()}, log: ${path.relative(process.cwd(), logFile)})`);
       return { reused: false, pid: child.pid, child };
     }
     if (child.exitCode !== null) break;

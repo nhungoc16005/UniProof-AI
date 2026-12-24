@@ -47,6 +47,8 @@ async function main() {
       const shutdown = () => { stopServer(); process.exit(0); };
       process.on('SIGINT', shutdown);
       process.on('SIGTERM', shutdown);
+      process.on('uncaughtException', (err) => { console.error(err); stopServer(); process.exit(1); });
+      process.on('unhandledRejection', (err) => { console.error(err); stopServer(); process.exit(1); });
       while (true) await sleep(60000);
     }
     case 'panel': {
@@ -55,6 +57,8 @@ async function main() {
       const shutdown = () => { stopServer(); process.exit(0); };
       process.on('SIGINT', shutdown);
       process.on('SIGTERM', shutdown);
+      process.on('uncaughtException', (err) => { console.error(err); stopServer(); process.exit(1); });
+      process.on('unhandledRejection', (err) => { console.error(err); stopServer(); process.exit(1); });
       while (true) await sleep(60000);
     }
     case 'ui': {
@@ -63,6 +67,8 @@ async function main() {
       const shutdown = () => { stopSimWeb(); stopServer(); process.exit(0); };
       process.on('SIGINT', shutdown);
       process.on('SIGTERM', shutdown);
+      process.on('uncaughtException', (err) => { console.error(err); shutdown(); });
+      process.on('unhandledRejection', (err) => { console.error(err); shutdown(); });
       while (true) await sleep(60000);
     }
     case 'run': {

@@ -4,6 +4,7 @@
 
 import io
 import hashlib
+import math
 from typing import Tuple, List
 from PIL import Image, ImageChops
 import numpy as np
@@ -153,23 +154,81 @@ class QualityAndForensicsService:
             rgb = np.array(image)
             height, width = rgb.shape[:2]
             hsv = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV)
-            lower_red = cv2.inRange(hsv, np.array([0, 70, 40]), np.array([12, 255, 255]))
-            upper_red = cv2.inRange(hsv, np.array([165, 70, 40]), np.array([180, 255, 255]))
+            # Đỏ mực dấu tiêu chuẩn (không nới lỏng để tránh nhận nhầm ảnh rác/áo đỏ/logo)
+            lower_red = cv2.inRange(hsv, np.array([0, 60, 50]), np.array([13, 255, 255]))
+            upper_red = cv2.inRange(hsv, np.array([162, 60, 50]), np.array([180, 255, 255]))
             red_mask = cv2.bitwise_or(lower_red, upper_red)
-            seal_contours, _ = cv2.findContours(
-                red_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE
+
+            # Nối khe hở nhỏ trên viền tròn (trường hợp nét chữ ký xanh đè cắt ngang vòng tròn)
+            min_dim = min(width, height)
+            kernel_size = max(5, min(19, int(round(min_dim * 0.014)) | 1))
+            ellipse_kernel = cv2.getStructuringElement(
+                cv2.MORPH_ELLIPSE, (kernel_size, kernel_size)
             )
-            minimum_seal_area = max(100.0, width * height * 0.0005)
-            seal_found = any(
-                cv2.contourArea(contour) >= minimum_seal_area
-                and 0.55
-                <= (
-                    cv2.boundingRect(contour)[2]
-                    / max(cv2.boundingRect(contour)[3], 1)
-                )
-                <= 1.8
-                for contour in seal_contours
+            clustered_red = cv2.morphologyEx(red_mask, cv2.MORPH_CLOSE, ellipse_kernel)
+            clustered_contours, _ = cv2.findContours(
+                clustered_red, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE
             )
+
+            min_box_side = max(26, int(min_dim * 0.07) if height >= 400 else int(min_dim * 0.04))
+            max_box_side = int(min_dim * 0.45)
+            seal_found = False
+
+            for contour in clustered_contours:
+                bx, by, bw, bh = cv2.boundingRect(contour)
+                if bw < min_box_side or bh < min_box_side:
+                    continue
+                if bw > max_box_side and bh > max_box_side and min_dim >= 400:
+                    continue
+                # Con dấu đóng thật không nằm ở dải header logo 35% trên cùng của giấy tờ
+                # (tránh nhận nhầm huy hiệu Đoàn / logo tròn nhỏ ở đầu trang; vẫn cho phép ảnh crop cận dấu)
+                center_y = by + bh / 2.0
+                if height >= 400 and center_y < height * 0.35 and bh < height * 0.35:
+                    continue
+                aspect = bw / max(bh, 1)
+                if not (0.74 <= aspect <= 1.35):
+                    continue
+
+                # 1) Độ tròn của bao lồi (hình tròn lý tưởng = 1.0)
+                hull = cv2.convexHull(contour)
+                hull_area = cv2.contourArea(hull)
+                hull_perim = cv2.arcLength(hull, True)
+                if hull_perim <= 0:
+                    continue
+                circularity = 4.0 * math.pi * hull_area / (hull_perim * hull_perim)
+                if circularity < 0.72:
+                    continue
+
+                # 2) Con dấu rỗng ruột: mật độ pixel đỏ gốc nằm trong 5%..55%
+                roi_red = red_mask[by:by + bh, bx:bx + bw]
+                raw_red_pixels = int(np.count_nonzero(roi_red))
+                density = raw_red_pixels / max(bw * bh, 1)
+                if not (0.05 <= density <= 0.55):
+                    continue
+
+                # 3) Nền bên trong hộp con dấu phải là nền giấy sáng (loại sân khấu/áo/đồ vật đỏ)
+                roi_hsv = hsv[by:by + bh, bx:bx + bw]
+                non_red = roi_red == 0
+                if np.count_nonzero(non_red) < bw * bh * 0.30:
+                    continue
+                bg_v = float(np.mean(roi_hsv[:, :, 2][non_red]))
+                bg_s = float(np.mean(roi_hsv[:, :, 1][non_red]))
+                if bg_v < 150 or bg_s > 55:
+                    continue
+
+                # 4) Vành ngoài vòng tròn phải phủ ít nhất 7/8 cung 45 độ quanh tâm
+                cx, cy = bw / 2.0, bh / 2.0
+                radius = min(bw, bh) / 2.0
+                ys, xs = np.nonzero(roi_red)
+                dist = np.sqrt((xs - cx) ** 2 + (ys - cy) ** 2)
+                ring = (dist >= radius * 0.60) & (dist <= radius * 1.08)
+                if np.count_nonzero(ring) < max(24, int(radius * 1.3)):
+                    continue
+                angles = (np.degrees(np.arctan2(ys[ring] - cy, xs[ring] - cx)) + 360.0) % 360.0
+                sectors = set((angles // 45).astype(int).tolist())
+                if len(sectors) >= 7:
+                    seal_found = True
+                    break
 
             gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
             signature_region = gray[int(height * 0.68):, :]

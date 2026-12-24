@@ -201,11 +201,16 @@ export class EvidenceProcessingWorker implements OnModuleInit, OnModuleDestroy {
             codeMatched?: boolean;
             codeMismatch?: boolean;
             bloodDonation?: Record<string, unknown> | null;
+            ocrBoxes?: Array<{ text: string; confidence: number; bbox: number[] }> | null;
           } | null;
           webVerification?: {
             articleTitle?: string | null;
             articleUrl?: string | null;
             confidenceBoost?: number;
+            yearMismatch?: boolean;
+            yearUnverified?: boolean;
+            matchedYears?: string[] | null;
+            warning?: string | null;
           };
           faceVerification?: {
             status?: string;
@@ -358,7 +363,31 @@ export class EvidenceProcessingWorker implements OnModuleInit, OnModuleDestroy {
         const studentNameMismatch = analysis?.pipelineMode === 'DOCUMENT_PIPELINE'
           && Boolean(ocr?.studentNameExtracted)
           && (ocr?.nameMatchRatio ?? 0) < 70;
-        const termDateMismatch = analysis?.breakdown?.termDateMismatch === true;
+        const parseExtractedDate = (raw?: string | null): Date | null => {
+          if (!raw) return null;
+          const s = String(raw).trim();
+          const dmy = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+          if (dmy) {
+            const d = new Date(Number(dmy[3]), Number(dmy[2]) - 1, Number(dmy[1]));
+            return Number.isNaN(d.getTime()) ? null : d;
+          }
+          const ymd = s.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+          if (ymd) {
+            const d = new Date(Number(ymd[1]), Number(ymd[2]) - 1, Number(ymd[3]));
+            return Number.isNaN(d.getTime()) ? null : d;
+          }
+          return null;
+        };
+        const extractedDocDate = parseExtractedDate(ocr?.issuedDateExtracted);
+        const termStart = job.evidence.term?.startDate ? new Date(job.evidence.term.startDate) : null;
+        const termEnd = job.evidence.term?.endDate ? new Date(job.evidence.term.endDate) : null;
+        const issuedDateOutsideTerm = Boolean(
+          extractedDocDate &&
+          termStart &&
+          termEnd &&
+          (extractedDocDate.getTime() < termStart.getTime() || extractedDocDate.getTime() > termEnd.getTime()),
+        );
+        const termDateMismatch = analysis?.breakdown?.termDateMismatch === true || issuedDateOutsideTerm;
         // TODO: Bổ sung đối chiếu citizenIdMismatch khi model User có cột citizenId
         const syntheticGraphicMismatch = analysis?.breakdown?.syntheticGraphicMismatch === true;
         const identityMismatch = studentCodeMismatch || studentNameMismatch;
@@ -391,6 +420,7 @@ export class EvidenceProcessingWorker implements OnModuleInit, OnModuleDestroy {
                 codeMatched: ocr.codeMatched ?? false,
                 codeMismatch: ocr.codeMismatch ?? false,
                 bloodDonation: ocr.bloodDonation ?? null,
+                ocrBoxes: ocr.ocrBoxes ?? null,
                 recognitionMethod: (ocr as any).recognitionMethod ?? null,
                 recognitionConfidence: (ocr as any).recognitionConfidence ?? null,
                 processingTimeMs: (ocr as any).processingTimeMs ?? null,
@@ -400,7 +430,9 @@ export class EvidenceProcessingWorker implements OnModuleInit, OnModuleDestroy {
           });
         }
         const article = analysis?.webVerification?.articleTitle;
-        const officialWebVerified = Boolean(article && (analysis?.webVerification?.confidenceBoost ?? 0) >= 20);
+        const webYearMismatch = analysis?.webVerification?.yearMismatch === true;
+        const webYearUnverified = !webYearMismatch && analysis?.webVerification?.yearUnverified === true;
+        const officialWebVerified = Boolean(article && !webYearMismatch && (analysis?.webVerification?.confidenceBoost ?? 0) >= 20);
         await tx.verificationResult.create({
           data: {
             evidenceId: job.evidenceId,
@@ -412,6 +444,7 @@ export class EvidenceProcessingWorker implements OnModuleInit, OnModuleDestroy {
               `AI ${analysis?.pipelineMode ?? 'pipeline'}: ${analysis?.aiConfidenceScore ?? 0}/100 (${analysis?.tier ?? 'chưa phân loại'}).`,
               analysis?.recommendation,
               article ? `Nguồn tham khảo: ${article} (${analysis?.webVerification?.articleUrl ?? 'không có URL'}).` : null,
+              analysis?.webVerification?.warning ? `Cảnh báo nguồn: ${analysis.webVerification.warning}` : null,
             ].filter(Boolean).join(' '),
             evidenceGap: {
               ocrAvailable: ocr?.available ?? false,
@@ -420,6 +453,8 @@ export class EvidenceProcessingWorker implements OnModuleInit, OnModuleDestroy {
               studentCodeMismatch,
               studentNameMismatch,
               termDateMismatch,
+              webYearMismatch,
+              webYearUnverified,
               syntheticGraphicMismatch,
               needsHumanReview: !studentCodeMismatch,
               systemInvalidated: documentMismatch,
@@ -428,6 +463,29 @@ export class EvidenceProcessingWorker implements OnModuleInit, OnModuleDestroy {
             } as Prisma.InputJsonValue,
           },
         });
+        if (webYearMismatch) {
+          await tx.anomalyFlag.create({
+            data: {
+              evidenceId: job.evidenceId,
+              flagType: 'OTHER',
+              description:
+                analysis?.webVerification?.warning ||
+                '[AI_YEAR_MISMATCH] Năm trên minh chứng không khớp với năm bài báo/nguồn công khai đối chứng; cần cán bộ kiểm tra dấu hiệu chỉnh sửa năm.',
+              severity: 'HIGH',
+            },
+          });
+        } else if (webYearUnverified) {
+          await tx.anomalyFlag.create({
+            data: {
+              evidenceId: job.evidenceId,
+              flagType: 'MISSING_INFO',
+              description:
+                analysis?.webVerification?.warning ||
+                '[AI_YEAR_UNVERIFIED] Không xác minh được năm tổ chức sự kiện từ nguồn công khai.',
+              severity: 'LOW',
+            },
+          });
+        }
         if (analysis?.forensicCheck?.isTampered) {
           await tx.anomalyFlag.create({
             data: {

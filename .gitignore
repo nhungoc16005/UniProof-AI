@@ -56,3 +56,6 @@ scripts/
 
 # Local evidence uploads fallback (development only)
 apps/backend/uploads/
+
+# AI service local web verification cache
+*.sqlite3
