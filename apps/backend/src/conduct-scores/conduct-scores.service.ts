@@ -105,18 +105,21 @@ export class ConductScoresService {
         categories: staffView ? categories : this.sanitizeCategoriesForStudent(categories),
         recentEvidences: staffView
           ? recentEvidences
-          : recentEvidences.map((ev: any) => ({
-              ...ev,
-              reviews: Array.isArray(ev.reviews)
-                ? ev.reviews.map((r: any) => ({
-                    id: r.id,
-                    decision: r.decision,
-                    finalScore: r.finalScore,
-                    reason: r.reason,
-                    createdAt: r.createdAt,
-                  }))
-                : [],
-            })),
+          : recentEvidences.map((ev: any) => {
+              const { lockedById: _lId, lockedBy: _lBy, lockedAt: _lAt, anomalyFlags: _flags, aiProcessingJobs: _jobs, ...safeEv } = ev;
+              return {
+                ...safeEv,
+                reviews: Array.isArray(ev.reviews)
+                  ? ev.reviews.map((r: any) => ({
+                      id: r.id,
+                      decision: r.decision,
+                      finalScore: r.finalScore,
+                      reason: r.reason,
+                      createdAt: r.createdAt,
+                    }))
+                  : [],
+              };
+            }),
       };
     }
 

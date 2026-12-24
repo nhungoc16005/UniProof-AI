@@ -28,6 +28,7 @@ export const EvidenceList: React.FC = () => {
   const [total, setTotal] = useState(0);
   const [counts, setCounts] = useState({ all: 0, approved: 0, supplement: 0, reviewing: 0 });
   const [isLoading, setIsLoading] = useState(true);
+  const [actionBusyId, setActionBusyId] = useState<string | null>(null);
   const [loadError, setLoadError] = useState('');
   const [showBatchModal, setShowBatchModal] = useState(false);
   const [criteria, setCriteria] = useState<Criterion[]>([]);
@@ -102,7 +103,9 @@ export const EvidenceList: React.FC = () => {
   }, [user.id, effectiveTermId, filterTab, debouncedSearch, page]);
 
   const handleWithdraw = async (id: string) => {
+    if (actionBusyId) return;
     if (window.confirm('Bạn có chắc chắn muốn rút hồ sơ minh chứng này không?')) {
+      setActionBusyId(id);
       try {
         const ok = await apiClient.withdrawEvidence(id);
         if (ok) {
@@ -114,12 +117,16 @@ export const EvidenceList: React.FC = () => {
         }
       } catch (err: any) {
         setLoadError(err.response?.data?.message || 'Không thể rút hồ sơ minh chứng.');
+      } finally {
+        setActionBusyId(null);
       }
     }
   };
 
   const handleDeleteEvidence = async (id: string) => {
+    if (actionBusyId) return;
     if (window.confirm('Bạn có chắc chắn muốn xóa hồ sơ minh chứng này không? Dữ liệu sẽ không thể khôi phục.')) {
+      setActionBusyId(id);
       try {
         await apiClient.deleteEvidence(id);
         toast.success('Đã xóa hồ sơ minh chứng.');
@@ -130,6 +137,8 @@ export const EvidenceList: React.FC = () => {
         }
       } catch (err: any) {
         toast.error(err.response?.data?.message || 'Không thể xóa hồ sơ.');
+      } finally {
+        setActionBusyId(null);
       }
     }
   };
@@ -363,8 +372,9 @@ export const EvidenceList: React.FC = () => {
                           {/* Cho phép rút hồ sơ khi còn quyền chỉnh sửa và chưa duyệt/bổ sung */}
                           {canWrite && item.status !== 'APPROVED' && item.status !== 'WITHDRAWN' && item.status !== 'NEEDS_SUPPLEMENT' && (
                             <button
+                              disabled={actionBusyId === item.id}
                               onClick={() => handleWithdraw(item.id)}
-                              className="px-2.5 py-1.5 text-xs font-medium text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition whitespace-nowrap shrink-0 cursor-pointer"
+                              className="px-2.5 py-1.5 text-xs font-medium text-slate-400 hover:text-amber-600 hover:bg-amber-50 disabled:opacity-40 rounded-lg transition whitespace-nowrap shrink-0 cursor-pointer"
                             >
                               Rút
                             </button>
@@ -373,8 +383,9 @@ export const EvidenceList: React.FC = () => {
                           {/* Cho phép xóa hồ sơ khi còn quyền chỉnh sửa và chưa duyệt/bổ sung */}
                           {canWrite && item.status !== 'APPROVED' && item.status !== 'NEEDS_SUPPLEMENT' && (
                             <button
+                              disabled={actionBusyId === item.id}
                               onClick={() => handleDeleteEvidence(item.id)}
-                              className="px-2.5 py-1.5 text-xs font-medium text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition whitespace-nowrap shrink-0 cursor-pointer"
+                              className="px-2.5 py-1.5 text-xs font-medium text-slate-400 hover:text-rose-600 hover:bg-rose-50 disabled:opacity-40 rounded-lg transition whitespace-nowrap shrink-0 cursor-pointer"
                             >
                               Xóa
                             </button>

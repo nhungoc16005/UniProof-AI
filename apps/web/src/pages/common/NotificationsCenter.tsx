@@ -20,15 +20,22 @@ export const NotificationsCenter: React.FC = () => {
     }
   };
 
+  const [markingAll, setMarkingAll] = useState(false);
+  const [openingId, setOpeningId] = useState<string | null>(null);
+
   const filtered = notifications.filter((n) => (filter === 'UNREAD' ? !n.isRead : true));
   const openNotification = async (notification: Notification) => {
+    if (openingId) return;
     if (!notification.isRead) {
       setActionError('');
+      setOpeningId(notification.id);
       try {
         await markRead(notification.id);
       } catch {
         setActionError('Không đánh dấu được thông báo. Vui lòng thử lại.');
         return;
+      } finally {
+        setOpeningId(null);
       }
     }
     if (notification.targetPath?.startsWith('/') && !notification.targetPath.startsWith('//')) navigate(notification.targetPath);
@@ -48,9 +55,13 @@ export const NotificationsCenter: React.FC = () => {
         </div>
 
         <button
-          onClick={handleMarkAllRead}
-          disabled={loading || !unreadCount}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white text-slate-700 hover:bg-slate-50 border border-slate-300 font-semibold text-xs rounded-lg shadow-sm transition"
+          onClick={async () => {
+            if (markingAll) return;
+            setMarkingAll(true);
+            try { await handleMarkAllRead(); } finally { setMarkingAll(false); }
+          }}
+          disabled={loading || markingAll || !unreadCount}
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white text-slate-700 hover:bg-slate-50 border border-slate-300 font-semibold text-xs rounded-lg shadow-sm disabled:opacity-50 disabled:cursor-not-allowed transition"
         >
           <Check className="w-4 h-4 text-emerald-600" />
           <span>Đánh dấu tất cả đã đọc</span>

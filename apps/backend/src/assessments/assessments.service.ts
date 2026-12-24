@@ -1343,7 +1343,13 @@ export class AssessmentsService {
     if (await isCorrectionOnly(this.prisma, term)) {
       throw new BadRequestException('Kỳ đang ở chế độ Mở lại đính chính; không dùng Duyệt nhanh phần sạch.');
     }
-    if (this.workflow.assertReviewWindow) {
+    if (this.workflow.reviewWindows) {
+      const windows = await this.workflow.reviewWindows(this.prisma, termId, [studentId], false);
+      const win = windows.get(studentId);
+      if (win?.finalizeReason) {
+        throw new BadRequestException(win.finalizeReason);
+      }
+    } else if (this.workflow.assertReviewWindow) {
       await this.workflow.assertReviewWindow(this.prisma, termId, [studentId], false);
     }
     const version = await this.prisma.rubricVersion.findFirst({
@@ -1815,7 +1821,13 @@ export class AssessmentsService {
     if (await isCorrectionOnly(this.prisma, term)) {
       throw new BadRequestException('Kỳ đang ở chế độ Mở lại đính chính; không dùng Duyệt nhanh phần sạch.');
     }
-    if (this.workflow.assertReviewWindow) {
+    if (this.workflow.reviewWindows) {
+      const windows = await this.workflow.reviewWindows(this.prisma, termId, [studentId], false);
+      const win = windows.get(studentId);
+      if (win?.finalizeReason) {
+        throw new BadRequestException(win.finalizeReason);
+      }
+    } else if (this.workflow.assertReviewWindow) {
       await this.workflow.assertReviewWindow(this.prisma, termId, [studentId], false);
     }
 
@@ -1904,8 +1916,8 @@ export class AssessmentsService {
 
     for (const criterion of [...version.criteria].sort((a, b) => a.code.localeCompare(b.code, 'vi', { numeric: true }))) {
       const rawCa = byCriterionId.get(criterion.id);
-      let ca = resolveDefaultPassPreview(criterion, rawCa);
-      if (ca) {
+      let ca = term.evidenceBasisWorkflowEnabled ? resolveDefaultPassPreview(criterion, rawCa) : rawCa;
+      if (ca && term.evidenceBasisWorkflowEnabled) {
         const zeroFallback = resolveZeroSelfScoreDefault(criterion, ca, {
           evidenceCount: evCountMap.get(criterion.id) || 0,
           confirmedActivityCount: actCountMap.get(criterion.id) || 0,

@@ -11,9 +11,10 @@ import type { EvidenceQueueSummary } from '../../lib/facultyAnalytics';
 const emptySummary: EvidenceQueueSummary = { NEEDS_HUMAN_REVIEW: 0, NEEDS_SUPPLEMENT: 0, PROCESSING: 0, APPROVED: 0, REJECTED: 0, decided: 0 };
 
 export const ReviewQueue: React.FC = () => {
-  const { activeTerm } = useAuth();
+  const { activeTerm, terms } = useAuth();
   const [params, setParams] = useSearchParams();
   const termId = params.get('termId') || activeTerm.id;
+  const currentTerm = terms.find((t) => t.id === termId) || activeTerm;
   const status = params.get('status') || 'NEEDS_HUMAN_REVIEW';
   const query = params.get('q') || '';
   const page = Math.max(1, Number(params.get('page')) || 1);
@@ -37,7 +38,7 @@ export const ReviewQueue: React.FC = () => {
     if (tier === 'RED' || e?.status === 'INVALID') {
       return { key: 'RED', label: 'Nghi vấn (RED)', badgeClass: 'bg-rose-50 text-rose-700 border-rose-200' };
     }
-    if (tier === 'YELLOW_STRONG' || tier === 'YELLOW') {
+    if (tier === 'YELLOW_STRONG' || tier === 'YELLOW_WEAK' || tier === 'YELLOW') {
       return { key: 'YELLOW', label: 'Cần xem kỹ (YELLOW)', badgeClass: 'bg-amber-50 text-amber-800 border-amber-200' };
     }
     if (tier === 'GREEN') {
@@ -326,7 +327,7 @@ export const ReviewQueue: React.FC = () => {
           <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
         </div>
 
-        {activeTerm?.status !== 'CLOSED' && !activeTerm?.correctionOnly && (
+        {currentTerm?.status !== 'CLOSED' && !currentTerm?.correctionOnly && (
           <button
             type="button"
             onClick={() => void openQuickApproveModal()}

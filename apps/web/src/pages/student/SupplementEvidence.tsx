@@ -117,6 +117,14 @@ export const SupplementEvidence: React.FC = () => {
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
     if (f) {
+      if (f.size > 8 * 1024 * 1024) {
+        toast.error('Mỗi tệp bổ sung không được vượt quá 8 MB.');
+        e.target.value = '';
+        return;
+      }
+      if (supplementFile && supplementFile.startsWith('blob:')) {
+        URL.revokeObjectURL(supplementFile);
+      }
       setSelectedFile(f);
       setSupplementFileName(f.name);
       const url = URL.createObjectURL(f);

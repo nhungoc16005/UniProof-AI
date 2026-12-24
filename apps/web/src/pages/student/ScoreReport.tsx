@@ -125,6 +125,7 @@ export const ScoreReport: React.FC = () => {
   const [evidenceForm, setEvidenceForm] = useState({ activityId: '', declaredActivityName: '', description: '', declaredRole: 'PARTICIPANT', evidenceType: 'GIAY_XAC_NHAN', participationDate: new Date().toISOString().slice(0, 10) });
   const [evidenceFormFiles, setEvidenceFormFiles] = useState<File[]>([]);
   const [evidenceBusy, setEvidenceBusy] = useState(false);
+  const [modalError, setModalError] = useState('');
   const [aiTestingEvidenceId, setAiTestingEvidenceId] = useState<string | null>(null);
   const [aiTestResults, setAiTestResults] = useState<Record<string, EvidenceAiTestResult>>({});
   const [savingAll, setSavingAll] = useState(false);
@@ -343,12 +344,14 @@ export const ScoreReport: React.FC = () => {
     setEvidenceCriterion(criterion);
     setEditingEvidence(null);
     setShowNewEvidenceForm(false);
+    setModalError('');
     setEvidenceForm({ activityId: '', declaredActivityName: '', description: '', declaredRole: 'PARTICIPANT', evidenceType: 'GIAY_XAC_NHAN', participationDate: new Date().toISOString().slice(0, 10) });
     setEvidenceFormFiles([]);
   };
 
   const editEvidence = (evidence: Evidence) => {
     setShowNewEvidenceForm(false);
+    setModalError('');
     setEditingEvidence(evidence);
     setEvidenceForm({
       activityId: evidence.activityId || '',
@@ -368,13 +371,13 @@ export const ScoreReport: React.FC = () => {
 
   const saveEvidenceDraft = async () => {
     if (!canWrite) return;
-    if (!evidenceCriterion || !evidenceForm.declaredActivityName.trim()) { setLoadError('Vui lòng nhập tên hoạt động minh chứng.'); return; }
-    if (evidenceFormFiles.some((file) => file.size > 8 * 1024 * 1024)) { setLoadError('Mỗi tệp minh chứng phải nhỏ hơn 8 MB.'); return; }
+    if (!evidenceCriterion || !evidenceForm.declaredActivityName.trim()) { setModalError('Vui lòng nhập tên hoạt động minh chứng.'); return; }
+    if (evidenceFormFiles.some((file) => file.size > 8 * 1024 * 1024)) { setModalError('Mỗi tệp minh chứng phải nhỏ hơn 8 MB.'); return; }
     if (selectedTerm?.evidenceBasisWorkflowEnabled && !editingEvidence && !evidenceFormFiles.length && evidenceForm.description.trim().length < 10) {
-      setLoadError('Với quy trình căn cứ mới không đính kèm tệp, vui lòng nhập mô tả chi tiết tối thiểu 10 ký tự.');
+      setModalError('Với quy trình căn cứ mới không đính kèm tệp, vui lòng nhập mô tả chi tiết tối thiểu 10 ký tự.');
       return;
     }
-    setEvidenceBusy(true); setLoadError(''); setNotice('');
+    setEvidenceBusy(true); setModalError(''); setLoadError(''); setNotice('');
     const payload = {
       termId: effectiveTermId, criterionId: evidenceCriterion.id, criterionCode: evidenceCriterion.code,
       ...(editingEvidence ? { activityId: evidenceForm.activityId || null } : evidenceForm.activityId ? { activityId: evidenceForm.activityId } : {}),
@@ -392,7 +395,7 @@ export const ScoreReport: React.FC = () => {
         const uploadRes = await apiClient.uploadEvidenceDraftFile(record.id, await fileAsDataUrl(file), file.name, file.type || 'application/octet-stream');
         if (uploadRes?.signedUrlAvailable === false) unsignedCount++;
       }
-      setEditingEvidence(null); setShowNewEvidenceForm(false); setEvidenceFormFiles([]);
+      setEditingEvidence(null); setShowNewEvidenceForm(false); setEvidenceFormFiles([]); setModalError('');
       await load(true);
       if (unsignedCount > 0) {
         setNotice(`Đã lưu hồ sơ và ${unsignedCount} tệp minh chứng an toàn. Liên kết xem tệp tạm thời chưa khởi tạo được, bạn có thể bấm "Tải lại" để thử lại.`);
@@ -401,13 +404,14 @@ export const ScoreReport: React.FC = () => {
       }
     } catch (error: any) {
       const message = error.response?.data?.message || error.message || 'Không lưu được hồ sơ minh chứng.';
-      setLoadError(Array.isArray(message) ? message.join(' ') : message);
+      setModalError(Array.isArray(message) ? message.join(' ') : message);
     } finally { setEvidenceBusy(false); }
   };
 
   const removeEvidence = async (evidence: Evidence) => {
     if (!canWrite) return;
     if (!window.confirm(`Xóa hồ sơ “${evidence.declaredActivityName || 'Minh chứng'}”?`)) return;
+    setModalError('');
     try {
       await apiClient.deleteEvidenceDraft(evidence.id);
       clearAiTestResult(evidence.id);
@@ -416,7 +420,7 @@ export const ScoreReport: React.FC = () => {
       toast.success('Đã xóa hồ sơ minh chứng.');
     } catch (error: any) {
       const msg = error.response?.data?.message || 'Không xóa được hồ sơ minh chứng.';
-      setLoadError(msg);
+      setModalError(msg);
       toast.error(msg);
     }
   };
@@ -424,6 +428,7 @@ export const ScoreReport: React.FC = () => {
   const removeEvidenceFile = async (evidence: Evidence, fileId: string) => {
     if (!canWrite) return;
     if (!window.confirm('Bạn có chắc muốn xóa tệp minh chứng này?')) return;
+    setModalError('');
     try {
       await apiClient.deleteEvidenceDraftFile(evidence.id, fileId);
       clearAiTestResult(evidence.id);
@@ -431,22 +436,27 @@ export const ScoreReport: React.FC = () => {
       toast.success('Đã xóa tệp minh chứng.');
     } catch (error: any) {
       const msg = error.response?.data?.message || 'Không xóa được tệp minh chứng.';
-      setLoadError(msg);
+      setModalError(msg);
       toast.error(msg);
     }
   };
 
-  const testEvidenceAi = async (evidence: Evidence) => {
-    if (!canWrite || evidence.status !== 'DRAFT' || !evidence.files?.length) return;
+  const testEvidenceAi = async (evidence: Evidence): Promise<boolean> => {
+    if (!canWrite || evidence.status !== 'DRAFT' || !evidence.files?.length) return false;
     setAiTestingEvidenceId(evidence.id);
+    setModalError('');
     setLoadError('');
     setNotice('');
     try {
       const result = await apiClient.testEvidenceAi(evidence.id);
       setAiTestResults(current => ({ ...current, [evidence.id]: result }));
+      return true;
     } catch (error: any) {
       const message = error.response?.data?.message || 'Không chạy được AI thử nghiệm.';
-      setLoadError(Array.isArray(message) ? message.join(' ') : message);
+      const text = Array.isArray(message) ? message.join(' ') : message;
+      if (evidenceCriterion) setModalError(text);
+      else setLoadError(text);
+      return false;
     } finally {
       setAiTestingEvidenceId(null);
     }
@@ -501,7 +511,7 @@ export const ScoreReport: React.FC = () => {
             <span className="text-xs font-semibold text-amber-800">Hạn nộp lại phiếu · {new Date(rubric.permissions.effectiveDeadlines.review.deadline).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</span>
           )}
           <button type="button" disabled={!canWrite || savingAll || submittingAll} onClick={() => void submitAll()} className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-3.5 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50"><Check className="h-4 w-4" />{submittingAll ? 'Đang nộp…' : access.isReturned ? 'Nộp lại phiếu' : 'Nộp phiếu'}</button>
-          <button onClick={() => window.print()} className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700"><Printer className="h-4 w-4" /> In phiếu</button>
+          <button onClick={() => window.print()} disabled={loading || !rubric?.rubricVersion} className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 disabled:opacity-50"><Printer className="h-4 w-4" /> In phiếu</button>
         </div>
       </header>
 
@@ -674,7 +684,7 @@ export const ScoreReport: React.FC = () => {
                                         type="button"
                                         disabled={!canWrite || aiTestingEvidenceId !== null}
                                         onClick={() => {
-                                          void testEvidenceAi(evidence).then(() => setExpandedAiEvidenceId(evidence.id));
+                                          void testEvidenceAi(evidence).then((ok) => { if (ok) setExpandedAiEvidenceId(evidence.id); });
                                         }}
                                         className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#1D6FC2] hover:underline disabled:opacity-50"
                                       >
@@ -755,6 +765,11 @@ export const ScoreReport: React.FC = () => {
                 </div>
               </header>
               <div className="flex-1 overflow-y-auto space-y-2.5 p-4 sm:p-5">
+                {modalError && (
+                  <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800">
+                    {modalError}
+                  </div>
+                )}
                 {(!canWrite || access.error) && <StudentAssessmentNotice access={access} termId={effectiveTermId} />}
                 {showNewEvidenceForm && !editingEvidence && canWrite && (
                   <form className="space-y-2.5 rounded-xl border border-blue-200 bg-blue-50/40 p-3.5" onSubmit={(event) => { event.preventDefault(); void saveEvidenceDraft(); }}>
@@ -923,7 +938,7 @@ export const ScoreReport: React.FC = () => {
                                 <button
                                   type="button"
                                   disabled={!canWrite || !evidence.files?.length || aiTestingEvidenceId !== null}
-                                  onClick={() => { void testEvidenceAi(evidence).then(() => setExpandedAiEvidenceId(evidence.id)); }}
+                                  onClick={() => { void testEvidenceAi(evidence).then((ok) => { if (ok) setExpandedAiEvidenceId(evidence.id); }); }}
                                   className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
                                 >
                                   <Sparkles className="h-3 w-3 text-[#1D6FC2]" />

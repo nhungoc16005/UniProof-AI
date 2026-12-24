@@ -1044,11 +1044,11 @@ export const StudentAssessment: React.FC = () => {
           {' · Hạn nộp '}{new Date(payload.permissions.reviewWindow.submissionDeadline).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})}
         </div>
       )}
-      {payload?.permissions?.sendBlockers?.length && !isReadOnly ? (
+      {(payload?.permissions?.sendBlockers?.length ?? 0) > 0 && !isReadOnly ? (
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900 flex items-start gap-2.5">
           <AlertCircle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
           <div>
-            <strong className="font-semibold">Chưa thể gửi CTSV:</strong> {payload.permissions.sendBlockers.join('; ')}
+            <strong className="font-semibold">Chưa thể gửi CTSV:</strong> {payload?.permissions?.sendBlockers?.join('; ')}
           </div>
         </div>
       ) : null}

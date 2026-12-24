@@ -204,12 +204,18 @@ export const UserManagement: React.FC = () => {
   };
 
   const handleToggleActive = async (id: string, currentActive: boolean) => {
+    const actionLabel = currentActive ? 'khóa' : 'mở khóa';
+    if (!window.confirm(`Bạn có chắc chắn muốn ${actionLabel} tài khoản này?`)) return;
+    setIsSubmitting(true);
     try {
       await apiClient.updateUser(id, { isActive: !currentActive });
       setUsers((prev) => prev.map((u) => (u.id === id ? { ...u, isActive: !currentActive } : u)));
+      toast.success(`Đã ${actionLabel} tài khoản.`);
     } catch (err) {
       console.error('Lỗi cập nhật trạng thái người dùng', err);
       toast.error('Không thể cập nhật trạng thái tài khoản.');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -513,8 +519,9 @@ export const UserManagement: React.FC = () => {
       </button>
       <button
         type="button"
+        disabled={isSubmitting}
         onClick={() => handleToggleActive(u.id, u.isActive)}
-        className={`p-1.5 rounded-lg transition cursor-pointer ${
+        className={`p-1.5 rounded-lg transition cursor-pointer disabled:opacity-40 ${
           u.isActive ? 'text-amber-500 hover:bg-amber-50' : 'text-emerald-600 hover:bg-emerald-50'
         }`}
         title={u.isActive ? 'Khóa tài khoản' : 'Mở khóa tài khoản'}

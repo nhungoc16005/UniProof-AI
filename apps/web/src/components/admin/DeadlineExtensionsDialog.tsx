@@ -98,12 +98,13 @@ export const DeadlineExtensionsDialog: React.FC<{ term: Term; onClose: () => voi
     try {
       setBusy(true);
       setError('');
+      const normalizedDeadline = deadline.includes('+') || deadline.endsWith('Z') ? deadline : `${deadline}+07:00`;
       await apiClient.createDeadlineExtension({
         termId: term.id,
         targetType,
         targetId,
         type,
-        deadline: new Date(deadline).toISOString(),
+        deadline: new Date(normalizedDeadline).toISOString(),
         reason,
       });
       setTargetId('');
@@ -379,8 +380,12 @@ export const DeadlineExtensionsDialog: React.FC<{ term: Term; onClose: () => voi
                   {!row.revokedAt && (
                     <button
                       type="button"
-                      onClick={() => void revoke(row.id)}
-                      className="rounded px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50 transition-colors"
+                      disabled={busy}
+                      onClick={() => {
+                        if (!window.confirm('Bạn có chắc chắn muốn thu hồi gia hạn này?')) return;
+                        void revoke(row.id);
+                      }}
+                      className="rounded px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-40 transition-colors"
                     >
                       Thu hồi
                     </button>

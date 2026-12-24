@@ -453,6 +453,7 @@ function ImportGroundingWorkspace({
     if (!canImport || !validCount || currentImport.current !== context || context.termId !== termId
       || context.category !== selectedCategory
     ) return;
+    if (!window.confirm(`Xác nhận nhập ${validCount} dòng hợp lệ vào hệ thống?`)) return;
 
     setIsConfirming(true);
     setErrorMsg('');
@@ -652,7 +653,7 @@ function ImportGroundingWorkspace({
                   type="file"
                   accept=".xlsx, .xls, .csv"
                   onChange={handleFileChange}
-                  disabled={!termId || isConfirming}
+                  disabled={!termId || isConfirming || isPreviewing}
                   className="hidden"
                 />
               </label>

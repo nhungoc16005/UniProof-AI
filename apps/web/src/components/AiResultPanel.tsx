@@ -355,6 +355,23 @@ export const AiResultPanel: React.FC<{ result: AiPanelResult; mode?: 'OFF' | 'SH
               <p className="mt-2 text-sm text-slate-600">Đã tra cứu nhưng không tìm thấy bài đối chứng phù hợp. Cộng 0 điểm.</p>
             )}
             {web.errorDetails && <p className="mt-1 text-xs text-amber-700">{web.errorDetails}</p>}
+            {(web.yearMismatch || web.yearUnverified || web.warning) && (
+              <div
+                className={`mt-2 rounded-lg border px-3 py-2 text-xs ${
+                  web.yearMismatch
+                    ? 'border-rose-300 bg-rose-50 text-rose-800'
+                    : 'border-amber-300 bg-amber-50 text-amber-800'
+                }`}
+              >
+                <strong className="font-semibold">
+                  {web.yearMismatch ? 'Cảnh báo lệch năm đối chứng: ' : 'Lưu ý xác minh năm: '}
+                </strong>
+                {web.warning ||
+                  (web.yearMismatch
+                    ? 'Năm trên minh chứng không khớp với năm của nguồn đối chứng.'
+                    : 'Chưa xác minh được năm tổ chức từ bài viết đối chứng.')}
+              </div>
+            )}
           </>
         ) : (
           <p className="mt-1 text-sm text-slate-600">Chưa bật tra cứu nguồn công khai cho lần chạy này.</p>

@@ -337,6 +337,7 @@ export const AppealsResolution: React.FC = () => {
 
         <button
           type="button"
+          disabled={loading}
           onClick={() => { void load(); void loadCounts(); }}
           className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC] transition-colors cursor-pointer"
         >
@@ -646,7 +647,10 @@ export const AppealsResolution: React.FC = () => {
                   <button
                     disabled={busy || !reason.trim()}
                     className="inline-flex items-center gap-1.5 rounded-lg bg-[#1D6FC2] px-4 py-2 text-xs font-bold text-white hover:bg-[#175A9E] disabled:opacity-40 disabled:pointer-events-none transition-colors shadow-2xs"
-                    onClick={() => void resolve('ACCEPTED')}
+                    onClick={() => {
+                      if (!window.confirm('Xác nhận chấp thuận đơn phúc khảo và mở lại đánh giá cho sinh viên?')) return;
+                      void resolve('ACCEPTED');
+                    }}
                   >
                     <Check className="h-3.5 w-3.5" />
                     Chấp thuận & mở lại đánh giá

@@ -198,3 +198,28 @@ test('3. Quick approve throws clear error when AI_MODE is OFF', async () => {
     else process.env.AI_MODE = prevAiMode;
   }
 });
+
+test('4. previewQuickApproveStudent blocks before submissionDeadline via window.finalizeReason', async () => {
+  const prevAiMode = process.env.AI_MODE;
+  process.env.AI_MODE = 'MOCK';
+  try {
+    const prismaMock = {
+      term: { findUnique: async () => ({ id: 't-1', status: 'ACTIVE', workflowEnabled: true, evidenceBasisWorkflowEnabled: true }) },
+      auditLog: { findFirst: async () => null },
+    };
+    const workflowMock = {
+      scope: async () => {},
+      reviewWindows: async () => new Map([
+        ['sv-1', { finalizeReason: 'Chưa hết hạn nộp hiệu lực của sinh viên. Chỉ được duyệt và xác minh.' }],
+      ]),
+    };
+    const svc = new AssessmentsService(prismaMock, workflowMock, {});
+    await assert.rejects(
+      () => svc.previewQuickApproveStudent({ id: 'staff-1', role: 'STAFF' }, 'sv-1', 't-1'),
+      /Chưa hết hạn nộp hiệu lực/,
+    );
+  } finally {
+    if (prevAiMode === undefined) delete process.env.AI_MODE;
+    else process.env.AI_MODE = prevAiMode;
+  }
+});

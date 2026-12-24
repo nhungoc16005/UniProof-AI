@@ -626,6 +626,10 @@ export interface EvidenceInspectionResult {
     snippet?: string | null;
     matchScore?: number | null;
     confidenceBoost: number;
+    yearMismatch?: boolean;
+    yearUnverified?: boolean;
+    matchedYears?: string[] | null;
+    warning?: string | null;
     errorDetails?: string | null;
   };
   qrVerification?: {

@@ -166,10 +166,10 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
     return () => window.removeEventListener('keydown', close);
   }, [reasonAction, busy]);
   const setFilter = (key: string, value: string) => setParams(current => { const next = new URLSearchParams(current); value ? next.set(key, value) : next.delete(key); if (key !== 'page') next.delete('page'); next.set('termId', termId); return next; });
-  const act = async (operation: () => Promise<unknown>, message: string) => {
+  const act = async (operation: () => Promise<unknown>, message: string): Promise<boolean> => {
     setBusy(true); setError(''); setNotice('');
-    try { await operation(); if (currentRequest.current !== requestKey) return; setReasonAction(null); setReason(''); setRefresh(v => v + 1); setNotice(message); }
-    catch (err) { setError(errorMessage(err)); }
+    try { await operation(); if (currentRequest.current !== requestKey) return false; setReasonAction(null); setReason(''); setRefresh(v => v + 1); setNotice(message); return true; }
+    catch (err) { setError(errorMessage(err)); return false; }
     finally { setBusy(false); }
   };
   const exportRows = () => void act(async () => { const result = await apiClient.exportEvaluationWorkflow(termId, filters); saveEvaluationExcel(result.items, termId); }, 'Đã xuất toàn bộ dữ liệu phù hợp bộ lọc.');
@@ -488,10 +488,13 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
               <button
                 type="button"
                 disabled={loading || busy || closed || conditions.correctionOnly}
-                onClick={() => void act(async () => {
-                  const res = await apiClient.syncWorkflowRoster(termId);
-                  return res;
-                }, 'Đã đồng bộ danh sách sinh viên bổ sung cho kỳ.')}
+                onClick={() => {
+                  if (!window.confirm('Đồng bộ danh sách sinh viên bổ sung vào kỳ đánh giá này?')) return;
+                  void act(async () => {
+                    const res = await apiClient.syncWorkflowRoster(termId);
+                    return res;
+                  }, 'Đã đồng bộ danh sách sinh viên bổ sung cho kỳ.');
+                }}
                 className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
               >
                 Đồng bộ SV bổ sung
@@ -874,8 +877,12 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
                         type="button"
                         title="Khôi phục"
                         aria-label="Khôi phục"
-                        className="p-1.5 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition-colors"
-                        onClick={() => void act(() => apiClient.restoreStudentToTerm(termId, r.studentId), 'Đã khôi phục sinh viên vào kỳ.')}
+                        disabled={busy}
+                        className="p-1.5 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 disabled:opacity-40 transition-colors"
+                        onClick={() => {
+                          if (!window.confirm(`Khôi phục sinh viên ${r.student?.fullName || r.studentId} trở lại kỳ đánh giá?`)) return;
+                          void act(() => apiClient.restoreStudentToTerm(termId, r.studentId), 'Đã khôi phục sinh viên vào kỳ.');
+                        }}
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
                       </button>
@@ -948,7 +955,7 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
     </section>
 
     {reasonAction && data && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0A0A0A]/40 backdrop-blur-xs p-4"><form onSubmit={e => { e.preventDefault(); const operations = { return: () => apiClient.returnFacultyResult(termId, reasonAction.row.studentId, reason, reasonAction.row.revision), 'not-submitted': () => apiClient.recordNonSubmission(termId, reasonAction.row.studentId, reason), correction: () => apiClient.requestPublicationCorrection(termId, reasonAction.row.studentId, reason), exclude: () => apiClient.excludeStudentFromTerm(termId, reasonAction.row.studentId, reason) }; void act(operations[reasonAction.type], 'Đã ghi nhận và lưu lịch sử.'); }} role="dialog" aria-modal="true" aria-label="Nhập lý do" className="w-full max-w-lg space-y-4 rounded-[12px] bg-[#FFFFFF] border border-[#E8E8EC] p-5 shadow-xl"><h2 className="font-bold font-heading text-sm sm:text-base text-[#0A0A0A]">{{ return: 'Trả kết quả cho Khoa', 'not-submitted': 'Ghi nhận không nộp', correction: 'Yêu cầu Khoa điều chỉnh sau công bố', exclude: 'Loại trừ sinh viên khỏi kỳ' }[reasonAction.type]} · {reasonAction.row.student?.fullName}</h2><textarea autoFocus required value={reason} onChange={e => setReason(e.target.value)} aria-label="Lý do bắt buộc" rows={3} className="w-full rounded-[6px] border border-[#E8E8EC] p-3 text-xs sm:text-sm text-[#0A0A0A] focus:outline-none focus:border-[#1D6FC2] focus:ring-2 focus:ring-[#1D6FC2]/15" /><div className="flex justify-end gap-3"><button type="button" disabled={loading || busy} onClick={() => setReasonAction(null)} className="px-3.5 py-2 text-xs font-medium text-[#6B6B6B] hover:text-[#0A0A0A]">Hủy</button><button disabled={loading || busy || !reason.trim()} className="rounded-[6px] bg-[#1D6FC2] hover:bg-[#175A9E] px-4 py-2 text-xs font-semibold text-white disabled:opacity-40 transition-colors btn-primary-lift">Xác nhận</button></div></form></div>}
-    {showPublish && data && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"><div role="dialog" aria-modal="true" className="w-full max-w-lg rounded-2xl bg-white p-5 space-y-4"><h2 className="font-bold text-slate-900">Xác nhận công bố kết quả toàn trường</h2><p className="text-sm text-slate-600">Thao tác áp dụng cho toàn trường, kể cả khi đang lọc theo Khoa hoặc lớp. Chỉ sinh viên có phiên bản kết quả mới nhận thông báo. Nhập <strong>CÔNG BỐ</strong> để tiếp tục.</p><input autoFocus value={publishConfirm} onChange={e => setPublishConfirm(e.target.value)} className="w-full rounded-lg border p-3 font-semibold" placeholder="CÔNG BỐ"/><div className="flex justify-end gap-2"><button onClick={() => setShowPublish(false)} className="px-3 py-2 text-sm">Hủy</button><button disabled={publishConfirm !== 'CÔNG BỐ' || busy} onClick={() => void act(() => apiClient.publishResults(termId), 'Đã công bố kết quả toàn trường.').then(() => setShowPublish(false))} className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">Công bố</button></div></div></div>}
+    {showPublish && data && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"><div role="dialog" aria-modal="true" className="w-full max-w-lg rounded-2xl bg-white p-5 space-y-4"><h2 className="font-bold text-slate-900">Xác nhận công bố kết quả toàn trường</h2><p className="text-sm text-slate-600">Thao tác áp dụng cho toàn trường, kể cả khi đang lọc theo Khoa hoặc lớp. Chỉ sinh viên có phiên bản kết quả mới nhận thông báo. Nhập <strong>CÔNG BỐ</strong> để tiếp tục.</p><input autoFocus value={publishConfirm} onChange={e => setPublishConfirm(e.target.value)} className="w-full rounded-lg border p-3 font-semibold" placeholder="CÔNG BỐ"/><div className="flex justify-end gap-2"><button type="button" disabled={busy} onClick={() => setShowPublish(false)} className="px-3 py-2 text-sm disabled:opacity-40">Hủy</button><button disabled={publishConfirm !== 'CÔNG BỐ' || busy} onClick={() => void act(() => apiClient.publishResults(termId), 'Đã công bố kết quả toàn trường.').then((ok) => { if (ok) setShowPublish(false); })} className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">Công bố</button></div></div></div>}
 
     {/* Modal Ghi nhận không nộp hàng loạt */}
     {absence && data && !admin && (

@@ -12,6 +12,7 @@ export const Login: React.FC = () => {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const infoMessage = (location.state as any)?.message as string | undefined;
   const [isLoading, setIsLoading] = useState(false);
 
   const executeLogin = async (loginEmail: string, loginPass: string) => {
@@ -65,6 +66,13 @@ export const Login: React.FC = () => {
               Vui lòng đăng nhập để truy cập Hệ thống
             </p>
           </div>
+
+          {/* Notice from redirect (e.g. password changed) */}
+          {infoMessage && !errorMsg && (
+            <div className="mb-4 p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs">
+              {infoMessage}
+            </div>
+          )}
 
           {/* Error Notice */}
           {errorMsg && (

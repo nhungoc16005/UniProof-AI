@@ -70,6 +70,7 @@ export const ReviewDetail: React.FC = () => {
   const [o04ConfirmActivity, setO04ConfirmActivity] = useState(true);
   const [o04ConfirmStudent, setO04ConfirmStudent] = useState(true);
   const [o04Note, setO04Note] = useState('');
+  const [o04Error, setO04Error] = useState('');
   const [savedSources, setSavedSources] = useState<{ id: string; name: string; level: number; url?: string; confirmedActivity: boolean; confirmedStudent: boolean }[]>([]);
 
   // Quick Regulation/Criteria Reference Drawer
@@ -767,7 +768,7 @@ export const ReviewDetail: React.FC = () => {
               <span className="text-xs font-bold text-slate-900 uppercase tracking-wider">
                 Quyết định thẩm định thủ công
               </span>
-              <span className="text-[11px] text-slate-400">Phím tắt: [A] {usesVersionedRubric ? '' : '[S] '}[B] [R] · [Esc] Hủy</span>
+              <span className="text-[11px] text-slate-400">Phím tắt: [A] [B] [R] · [Esc] Hủy</span>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
@@ -1123,6 +1124,11 @@ export const ReviewDetail: React.FC = () => {
 
             {/* Input Details */}
             <div className="space-y-3 text-xs">
+              {o04Error && (
+                <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+                  {o04Error}
+                </div>
+              )}
               <div>
                 <label className="block font-bold text-slate-700 mb-1">
                   Tên đơn vị / Nguồn tài liệu xác thực <span className="text-rose-500">*</span>
@@ -1168,7 +1174,7 @@ export const ReviewDetail: React.FC = () => {
             <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
               <button
                 type="button"
-                onClick={() => setShowAddSourceDrawer(false)}
+                onClick={() => { setShowAddSourceDrawer(false); setO04Error(''); }}
                 className="px-4 py-2 text-slate-600 hover:bg-slate-100 text-xs font-semibold rounded-xl"
               >
                 Hủy
@@ -1177,15 +1183,15 @@ export const ReviewDetail: React.FC = () => {
                 type="button"
                 disabled={!canReview || isSubmitting}
                 onClick={async () => {
-                  if (!o04SourceName.trim() || !o04Note.trim()) { setLoadError('Cần nhập tên nguồn và ghi chú căn cứ.'); return; }
-                  setIsSubmitting(true); setLoadError('');
+                  if (!o04SourceName.trim() || !o04Note.trim()) { setO04Error('Cần nhập tên nguồn và ghi chú căn cứ.'); return; }
+                  setIsSubmitting(true); setO04Error('');
                   try {
                     await apiClient.addVerificationSource(evidence.id, { sourceName:o04SourceName, sourceUrl:o04SourceUrl || undefined, note:o04Note, level:o04Level, confirmedActivity:o04ConfirmActivity, confirmedStudent:o04Level === 4 ? false : o04ConfirmStudent });
                     const updated = await apiClient.getEvidenceById(evidence.id);
                     setEvidence(updated);
                     setSavedSources((updated?.verificationResults || []).map(v=>({id:v.id,name:v.sourceDescription,level:v.verificationLevel,confirmedActivity:v.activityExistsVerified,confirmedStudent:v.studentParticipationVerified})));
-                    setShowAddSourceDrawer(false); setO04SourceName(''); setO04SourceUrl(''); setO04Note('');
-                  } catch(err: any) { setLoadError(err.response?.data?.message || 'Không lưu được nguồn xác minh.'); }
+                    setShowAddSourceDrawer(false); setO04SourceName(''); setO04SourceUrl(''); setO04Note(''); setO04Error('');
+                  } catch(err: any) { setO04Error(err.response?.data?.message || 'Không lưu được nguồn xác minh.'); }
                   finally { setIsSubmitting(false); }
                 }}
                 className="px-5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-xl shadow"

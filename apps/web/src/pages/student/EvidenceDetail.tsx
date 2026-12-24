@@ -35,8 +35,13 @@ export const EvidenceDetail: React.FC = () => {
 
   useEffect(() => {
     if (id) {
+      setIsLoading(true);
+      setActionError('');
       apiClient.getEvidenceById(id).then((data) => {
         setEvidence(data);
+        setIsLoading(false);
+      }).catch((err: any) => {
+        setActionError(err?.response?.data?.message || 'Không tải được chi tiết minh chứng.');
         setIsLoading(false);
       });
     }
@@ -137,7 +142,7 @@ export const EvidenceDetail: React.FC = () => {
           {evidence.status === 'NEEDS_SUPPLEMENT' && (
             <button
               disabled={!evidence.permissions?.canSupplement} onClick={() => setShowSupplementModal(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-white bg-amber-600 hover:bg-amber-700 rounded-lg shadow-sm transition"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-white bg-amber-600 hover:bg-amber-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg shadow-sm transition"
             >
               <AlertCircle className="w-3.5 h-3.5" />
               <span>Bổ sung minh chứng</span>
@@ -178,7 +183,7 @@ export const EvidenceDetail: React.FC = () => {
           </div>
           <button
             disabled={!evidence.permissions?.canSupplement} onClick={() => setShowSupplementModal(true)}
-            className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-lg shadow-sm text-xs shrink-0 transition"
+            className="px-4 py-2 bg-amber-600 hover:bg-amber-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold rounded-lg shadow-sm text-xs shrink-0 transition"
           >
             Bổ sung ngay
           </button>

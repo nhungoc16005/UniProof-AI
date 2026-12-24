@@ -1,5 +1,19 @@
 # Nhật ký công việc
 
+## 2026-12-24 — Vá P1 & P2 sau kiểm toán nghiệm thu 6 Agent (nhánh `fix/final-ux-polish-20261224`)
+
+- **Phạm vi:**
+  - **Backend:** [assessments.service.ts](../apps/backend/src/assessments/assessments.service.ts), [conduct-scores.service.ts](../apps/backend/src/conduct-scores/conduct-scores.service.ts), [approve-by-exception.test.cjs](../apps/backend/test/approve-by-exception.test.cjs).
+  - **Frontend:** [ScoreReport.tsx](../apps/web/src/pages/student/ScoreReport.tsx), [EvidenceDetail.tsx](../apps/web/src/pages/student/EvidenceDetail.tsx), [EvidenceList.tsx](../apps/web/src/pages/student/EvidenceList.tsx), [SupplementEvidence.tsx](../apps/web/src/pages/student/SupplementEvidence.tsx), [NotificationsCenter.tsx](../apps/web/src/pages/common/NotificationsCenter.tsx), [Login.tsx](../apps/web/src/pages/Login.tsx), [ReviewQueue.tsx](../apps/web/src/pages/officer/ReviewQueue.tsx), [ReviewDetail.tsx](../apps/web/src/pages/officer/ReviewDetail.tsx), [StudentAssessment.tsx](../apps/web/src/pages/officer/StudentAssessment.tsx), [AppealsResolution.tsx](../apps/web/src/pages/officer/AppealsResolution.tsx), [ImportGroundingData.tsx](../apps/web/src/pages/officer/ImportGroundingData.tsx), [EvaluationBoard.tsx](../apps/web/src/components/EvaluationBoard.tsx), [UserManagement.tsx](../apps/web/src/pages/admin/UserManagement.tsx), [DeadlineExtensionsDialog.tsx](../apps/web/src/components/admin/DeadlineExtensionsDialog.tsx), [AiResultPanel.tsx](../apps/web/src/components/AiResultPanel.tsx), [types/index.ts](../apps/web/src/types/index.ts).
+  - *(Không đổi `schema.prisma`, không đụng `tools/simulator/`.)*
+- **Thay đổi thực tế:**
+  1. **BE `previewQuickApproveStudent` & legacy `conduct-scores`:** Kiểm tra `window.finalizeReason` (chặn trước `submissionDeadline`) và `term.evidenceBasisWorkflowEnabled` cho `DEFAULT_PASS`/`selfScore=0`; lọc bỏ `lockedById`/`anomalyFlags`/`aiProcessingJobs` ở `recentEvidences` nhánh legacy `!term.workflowEnabled`.
+  2. **FE Student & Common:** Hiện lỗi thao tác minh chứng ngay trong modal của `ScoreReport.tsx` (`modalError`), không mở modal AI khi `testEvidenceAi` lỗi, disable `In phiếu` lúc đang tải; thêm `.catch` cho `EvidenceDetail.tsx`; chống double-click cho `EvidenceList.tsx` (`Rút`, `Xóa`) & `NotificationsCenter.tsx`; kiểm tra 8MB & `revokeObjectURL` ở `SupplementEvidence.tsx`; hiển thị `location.state.message` ở `Login.tsx`.
+  3. **FE Khoa & Admin:** `ReviewQueue.tsx` thêm `YELLOW_WEAK` & check `currentTerm` theo `termId`; `StudentAssessment.tsx` sửa JSX tránh render `0` khi `sendBlockers` rỗng; `EvaluationBoard.tsx` không đóng modal `Công bố` khi API lỗi; bổ sung confirm + `disabled` cho `Khóa/Mở khóa TK`, `Thu hồi` gia hạn (kèm timezone `+07:00`), `Chấp thuận` phúc khảo, `Xác nhận nhập` lô, `Đồng bộ SV bổ sung`, `Khôi phục`; `AiResultPanel.tsx` hiển thị cảnh báo `yearMismatch`/`yearUnverified`; `ReviewDetail.tsx` bỏ chữ `[S]` & hiện lỗi drawer O04 ngay trong drawer.
+- **Kiểm chứng:**
+  - Backend: `npx tsc --noEmit && npm run build` (**0 lỗi**); 20 bộ pure unit tests (gồm 4 ca `approve-by-exception.test.cjs`) → **240/240 PASS (25 suites)**.
+  - Frontend: `npx tsc --noEmit && npm run build` (**0 lỗi**, `1717 modules`); `npx vitest run` (**5/5 PASS**); `node --test scripts/*.test.cjs` (**39/39 PASS**, 8 suites).
+
 ## 2026-12-24 — Tích hợp chọn lọc nhánh AI (`origin/feature/ai-ocr-search-training-20261223`) lên `integrate/ai-ocr-20261223`
 
 - **Phạm vi:**
