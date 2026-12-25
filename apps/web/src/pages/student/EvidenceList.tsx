@@ -8,6 +8,8 @@ import { TableSkeleton } from '../../components/ui/Skeleton';
 import { toast } from '../../components/ui/Toast';
 import { BatchEvidenceUploadModal } from '../../components/student/BatchEvidenceUploadModal';
 import { useStudentAssessmentAccess } from '../../hooks/useStudentAssessmentAccess';
+import { formatEvidenceTypeLabel } from '../../lib/evidenceTypes';
+import { isEvidenceOutOfTerm } from '../../lib/criterionAiScoring';
 import { ChevronLeft, ChevronRight, Search, Sparkles } from 'lucide-react';
 
 export const EvidenceList: React.FC = () => {
@@ -310,7 +312,8 @@ export const EvidenceList: React.FC = () => {
               <tbody className="divide-y divide-slate-100">
                 {evidences.map((item) => {
                   const officialScore = item.reviews?.[0]?.finalScore;
-                  const aiScore = item.aiSuggestions?.[0]?.suggestedScore;
+                  const outOfTerm = isEvidenceOutOfTerm(item, selectedTerm);
+                  const aiScore = outOfTerm ? 0 : item.aiSuggestions?.[0]?.suggestedScore;
 
                   return (
                     <tr key={item.id} className="hover:bg-blue-50/30 transition-colors duration-150">
@@ -325,7 +328,7 @@ export const EvidenceList: React.FC = () => {
                       </td>
 
                       <td className="py-4 px-4 text-slate-600 font-medium whitespace-nowrap">
-                        {item.evidenceType}
+                        {formatEvidenceTypeLabel(item.evidenceType)}
                       </td>
 
                       <td className="py-4 px-4 text-slate-500 whitespace-nowrap">
@@ -337,13 +340,21 @@ export const EvidenceList: React.FC = () => {
                       </td>
 
                       <td className="py-4 px-4 whitespace-nowrap">
-                        {officialScore !== undefined ? (
+                        {officialScore != null ? (
                           <span className="font-bold text-blue-700 bg-blue-50 px-2.5 py-1 rounded-lg border border-blue-200 whitespace-nowrap inline-block">
                             {officialScore} điểm (Chính thức)
                           </span>
-                        ) : aiScore !== undefined ? (
+                        ) : outOfTerm ? (
+                          <span className="font-semibold text-rose-700 bg-rose-50 px-2.5 py-1 rounded-lg border border-rose-200 whitespace-nowrap inline-block">
+                            0 đ (Sai học kỳ)
+                          </span>
+                        ) : aiScore != null ? (
                           <span className="font-semibold text-blue-600 bg-blue-50/70 px-2.5 py-1 rounded-lg border border-dashed border-blue-200 whitespace-nowrap inline-block">
                             +{aiScore} đ (Đề xuất)
+                          </span>
+                        ) : item.aiSuggestions?.length ? (
+                          <span className="text-[11px] font-medium text-amber-700 bg-amber-50 px-2.5 py-1 rounded-lg border border-amber-200 whitespace-nowrap inline-block">
+                            Chờ cán bộ xét
                           </span>
                         ) : (
                           <span className="text-slate-400">—</span>

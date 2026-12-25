@@ -1,5 +1,33 @@
 # Nhật ký công việc
 
+## 2026-12-25 — Gộp lại giao diện Đối chiếu nguồn, Forensics, Bảng cộng điểm tin cậy & Tách Giấy chứng nhận lên nhánh `feat/edupoint-polish-20261225`
+
+- **Phạm vi:** [EvidenceDetail.tsx](../apps/web/src/pages/student/EvidenceDetail.tsx), [EvidenceList.tsx](../apps/web/src/pages/student/EvidenceList.tsx), [BatchEvidenceUploadModal.tsx](../apps/web/src/components/student/BatchEvidenceUploadModal.tsx), [Stepper.tsx](../apps/web/src/components/ui/Stepper.tsx), [evidenceTypes.ts](../apps/web/src/lib/evidenceTypes.ts), [criterionAiScoring.ts](../apps/web/src/lib/criterionAiScoring.ts). Không thay đổi API contract hay business rules.
+- **Thay đổi thực tế:**
+  - Mang sang từ commit `d24eeb1` các thẻ giao diện chi tiết minh chứng sinh viên: **Kết quả đối chiếu nguồn** (link bài viết công khai + 2 nút tra cứu Google & DuckDuckGo), **Kiểm tra hình ảnh & thật/giả (Forensics)**, **Bảng cộng điểm tin cậy AI**, cảnh báo minh chứng sai học kỳ (`0 đ`), và `Stepper` chỉ tick bước đối chiếu nguồn khi đã có dữ liệu đối chiếu.
+  - Bổ sung [evidenceTypes.ts](../apps/web/src/lib/evidenceTypes.ts) tách `GIAY_CHUNG_NHAN` (`Giấy chứng nhận`) khỏi `GIAY_KHEN` (`Giấy khen / Bằng khen`) kèm tự động nhận diện theo OCR/Model 2 trong [BatchEvidenceUploadModal.tsx](../apps/web/src/components/student/BatchEvidenceUploadModal.tsx) và hiển thị nhãn tiếng Việt tại [EvidenceList.tsx](../apps/web/src/pages/student/EvidenceList.tsx) & [EvidenceDetail.tsx](../apps/web/src/pages/student/EvidenceDetail.tsx).
+  - Giữ nguyên toàn bộ phần polish quyền chỉnh sửa (`useStudentAssessmentAccess`, `actionBusyId`, nút khóa trạng thái & bắt lỗi tải chi tiết) của nhánh `feat/edupoint-polish-20261225`.
+- **Kiểm chứng:** `npx tsc --noEmit` (**0 lỗi**), `npm run build` (`vite build`, **0 lỗi**), `node --test scripts/faculty-analytics.test.cjs` (**6/6 PASS**).
+
+## 2026-12-25 — Sinh & thu thập bộ dữ liệu bổ sung Đợt 1 (`research/synthetic_augmentation_batch1/`)
+
+- **Phạm vi:** [generate_track_a_docs.py](../research/synthetic_augmentation_batch1/generate_track_a_docs.py), [collect_track_b_events.py](../research/synthetic_augmentation_batch1/collect_track_b_events.py), [track_a_summary.json](../research/synthetic_augmentation_batch1/track_a_summary.json), [track_b_sources.json](../research/synthetic_augmentation_batch1/track_b_sources.json). Không thay đổi code ứng dụng, API contract hay business rules.
+- **Nhánh A — Tự sinh tài liệu chuẩn 100% dấu tiếng Việt (90 ảnh):**
+  - `GIAY_HIEN_MAU`: **50 ảnh**; `GIAY_KHEN_GCN` dạng khó (song ngữ Việt–Anh, chữ nghiêng đậm, con dấu đỏ đè chữ, phối cảnh chụp điện thoại trên bàn, phủ `MUC_4, 5, 8, 9, 10, 12, 13, 14, 15, 16`): **40 ảnh**.
+  - Tự động cắt & xuất **1.210 dòng OCR ground-truth chuẩn 100%** ([ocr_ground_truth.tsv](../research/synthetic_augmentation_batch1/ocr_ground_truth.tsv)) và **90 bản ghi huấn luyện Model 1** ([model1_synthetic_train.jsonl](../research/synthetic_augmentation_batch1/model1_synthetic_train.jsonl)).
+  - Kiểm tra trực quan đã phát hiện và loại bỏ 2 font hệ thống thiếu glyph tiếng Việt (`Georgia`, `Segoe Script`), chuyển sang 100% font Windows đã kiểm định đủ dấu + tự co chữ không tràn viền.
+- **Nhánh B Đợt 1 — Ảnh sự kiện & không phải minh chứng (95 ảnh):**
+  - Gom 11 ảnh AI tạo được trước khi chạm hạn mức `gemini-nano-banana-3` và tự động tải bổ sung ảnh thật công khai qua Serper Google Images (lọc độ phân giải ≥ `400×300`, loại watermark stock, khử trùng lặp dHash Hamming ≤ 4 với toàn bộ 496 ảnh hiện có trong `cv_dataset` để đảm bảo **0% rò rỉ với tập `test`**):
+    - `SU_KIEN_HOI_TRUONG`: **20**, `SU_KIEN_VAN_NGHE_THE_THAO`: **20**, `SU_KIEN_CLB_NGAY_HOI`: **20**, `SU_KIEN_TINH_NGUYEN`: **20**, `KHONG_PHAI_MINH_CHUNG`: **15**.
+- **Trạng thái:** Toàn bộ **185 ảnh mới** đang lưu tách riêng tại `research/synthetic_augmentation_batch1/` để kiểm duyệt trước khi gộp riêng vào tập `train` (giữ nguyên `val`/`test` 100% ảnh thật).
+
+## 2026-12-25 — Đóng gói Kaggle OCR Dataset (3 tập) & Notebook thực nghiệm so sánh, kiểm thử OCR
+
+- **Dataset Kaggle (`research/kaggle-ocr/`):** Tạo [prepare_kaggle_ocr_dataset.py](../research/kaggle-ocr/prepare_kaggle_ocr_dataset.py) và [build_360_orientation_and_repack.py](../research/kaggle-ocr/build_360_orientation_and_repack.py) chuẩn hóa & đóng gói [edupoint_ocr_kaggle_dataset.zip](../research/kaggle-ocr/edupoint_ocr_kaggle_dataset.zip) (**89,87 MB**) từ **233 tài liệu thật** (gồm ảnh từ Google Drive đợt 1 + `docs/Minh chứng Lọc`), chia 3 tập theo `doc_id` với **0% rò rỉ**:
+  - `images/`: **4.829 ảnh cắt dòng** (`train`: 3.342, `val`: 739, `test`: 748).
+  - `orientation_360/`: **1.864 ảnh toàn trang xoay đủ 8 góc 360°** (`0°, 45°, 90°, 135°, 180°, 225°, 270°, 315°` — `train`: 1.304, `val`: 280, `test`: 280).
+- **Notebook Kaggle (`research/kaggle-ocr/`):** Tạo [EduPoint_OCR_Kaggle_Benchmark_And_Training.ipynb](../research/kaggle-ocr/EduPoint_OCR_Kaggle_Benchmark_And_Training.ipynb) (**21 cells**, đã kiểm chứng 100% Python AST) gồm đủ quy trình cho báo cáo: EDA & kiểm định 0% rò rỉ `doc_id`, chuẩn hóa nhãn GPU bằng Teacher `VietOCR vgg_transformer`, Fine-tune Pure-PyTorch `VietOCR vgg_seq2seq` (có Augmentation nghiêng ±5°, mờ, thiếu sáng, vệt dấu đỏ đè chữ + Early Stopping), **so sánh 6 mô hình OCR** (`Tesseract vie+eng`, `RapidOCR PP-OCRv4`, `EasyOCR vi+en`, `VietOCR vgg_seq2seq`, `VietOCR vgg_transformer`, `VietOCR Fine-tuned`), **kiểm thử độ bền (Robustness Stress-Test 4 kịch bản)**, phân tích Top-15 lỗi (`error_analysis_top15.csv`), **huấn luyện & đánh giá Model Tự xoay ảnh 360° (`MobileNetV3-Small` 8 góc + Confusion Matrix 8×8)**, và tự động xuất 5 biểu đồ 300 DPI + trọng số vào `edupoint_ocr_kaggle_results.zip`. Không thay đổi API contract hay business rules.
+
 ## 2026-12-25 — Đợt vá mini cuối cùng trước Go-Live (Final Polish)
 
 - **Phạm vi:**

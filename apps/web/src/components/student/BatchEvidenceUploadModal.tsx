@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { apiClient } from '../../lib/apiClient';
 import { getCriterionEvidencePolicy } from '../../lib/criterionEvidencePolicy';
+import { EVIDENCE_TYPE_OPTIONS, detectEvidenceTypeFromInspection } from '../../lib/evidenceTypes';
 import { Criterion, EvidenceInspectionResult } from '../../types';
 import { toast } from '../ui/Toast';
 
@@ -49,15 +50,6 @@ interface BatchItem {
 
 const MAX_FILES = 15;
 const MAX_SIZE_BYTES = 8 * 1024 * 1024;
-
-const EVIDENCE_TYPE_OPTIONS = [
-  { value: 'GIAY_KHEN', label: 'Giấy khen / Giấy chứng nhận' },
-  { value: 'GIAY_XAC_NHAN', label: 'Giấy xác nhận có dấu' },
-  { value: 'GIAY_HIEN_MAU', label: 'Giấy hiến máu' },
-  { value: 'VE_CHECKIN', label: 'Vé điện tử / Check-in' },
-  { value: 'ANH_SU_KIEN', label: 'Ảnh chụp tại sự kiện' },
-  { value: 'OTHER', label: 'Minh chứng khác' },
-];
 
 const readFileAsDataUrl = (file: File) =>
   new Promise<string>((resolve, reject) => {
@@ -138,7 +130,7 @@ export const BatchEvidenceUploadModal: React.FC<BatchEvidenceUploadModalProps> =
           file,
           fileData,
           previewUrl: isImage ? fileData : '',
-          evidenceType: 'GIAY_KHEN',
+          evidenceType: 'GIAY_CHUNG_NHAN',
           declaredActivityName: '',
           participationDate: '',
           declaredRole: 'PARTICIPANT',
@@ -216,8 +208,10 @@ export const BatchEvidenceUploadModal: React.FC<BatchEvidenceUploadModalProps> =
           ? target.dateSource
           : 'NONE';
 
+        const detectedType = detectEvidenceTypeFromInspection(res);
         updateItem(target.localId, {
           aiStatus: 'DONE',
+          evidenceType: detectedType || target.evidenceType,
           declaredActivityName: ocr?.activityNameExtracted?.trim() || target.declaredActivityName,
           participationDate: extractedDate || target.participationDate,
           dateSource: nextDateSource,
