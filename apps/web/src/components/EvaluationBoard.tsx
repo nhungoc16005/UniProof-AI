@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import * as XLSX from 'xlsx';
 import { useAuth } from '../context/AuthContext';
-import { ClipboardList, Search, SearchX, CheckCircle2, XCircle, AlertTriangle, Loader2, ArrowLeft, Layers, Users, ChevronRight, Building2, ChevronDown, ChevronUp, FileClock, Send, FileCheck, MessageSquareWarning, Eye, Undo2, FileEdit, UserMinus, RotateCcw, Download, Printer } from 'lucide-react';
+import { ClipboardList, Search, SearchX, CheckCircle2, XCircle, AlertTriangle, Loader2, ArrowLeft, Layers, Users, ChevronRight, Building2, ChevronDown, ChevronUp, FileClock, Send, FileCheck, MessageSquareWarning, Eye, Undo2, FileEdit, UserMinus, RotateCcw, Download, Printer, Sparkles, X } from 'lucide-react';
 import { TableSkeleton } from './ui/Skeleton';
 import { apiClient } from '../lib/apiClient';
 import { BatchFinalizeResult } from '../types';
@@ -28,16 +28,16 @@ export function evaluationStatus(row: EvaluationRow) {
 export function evaluationWorkbook(items: EvaluationRow[]) {
   const book = XLSX.utils.book_new();
   const rows = items.map(r => {
-    const excluded = r.state === 'NOT_SUBMITTED_RECORDED';
+    const adminExcluded = r.state === 'NOT_SUBMITTED_RECORDED' && (!!r.exclusionReason || !r.notSubmittedReason);
     return {
       'MSSV': r.student?.studentCode, 'Họ tên': r.student?.fullName,
       'Lớp': r.class?.name || r.class?.code, 'Khoa': r.faculty?.name,
       'Trạng thái': evaluationStatus(r),
       'Tiêu chí hoàn tất': `${r.finalizedCriteria}/${r.totalCriteria}`,
       'Minh chứng chờ': r.pendingEvidence, 'Phúc khảo chờ': r.pendingAppeals,
-      'Điểm đã công bố': excluded ? null : r.officialScore ?? null,
-      'Xếp loại': excluded ? null : r.classification ?? null,
-      'Phiên bản công bố': excluded ? null : r.publicationRevision ?? null,
+      'Điểm đã công bố': adminExcluded ? null : r.officialScore ?? null,
+      'Xếp loại': adminExcluded ? null : r.classification ?? null,
+      'Phiên bản công bố': adminExcluded ? null : r.publicationRevision ?? null,
     };
   });
   XLSX.utils.book_append_sheet(book, XLSX.utils.json_to_sheet(rows), 'Ren-luyen');
@@ -112,7 +112,54 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
   const requestKey = JSON.stringify({ termId, filters, admin, refresh });
   useEffect(() => {
     setShowBatchFinalize(false); setBatchFinalizeResult(null); setNotice('');
+    setShowQuickApprove(false); setQuickApprovePreview(null); setQuickApproveResult(null); setQuickApproveError('');
   }, [termId, state, classId, facultyId, query, page, pageSize]);
+  const [showQuickApprove, setShowQuickApprove] = useState(false);
+  const [quickApprovePreview, setQuickApprovePreview] = useState<any>(null);
+  const [quickApproveResult, setQuickApproveResult] = useState<any>(null);
+  const [quickApproveBusy, setQuickApproveBusy] = useState(false);
+  const [quickApproveError, setQuickApproveError] = useState('');
+  const [includeMissingEvidenceZero, setIncludeMissingEvidenceZero] = useState(true);
+
+  const loadBatchQuickApprovePreview = async (includeZero: boolean) => {
+    if (!selected.length || !termId) return;
+    setQuickApprovePreview(null);
+    setQuickApproveError('');
+    setQuickApproveBusy(true);
+    try {
+      const preview = await apiClient.previewBatchQuickApprove(termId, selected, includeZero);
+      setQuickApprovePreview(preview);
+    } catch (err: any) {
+      setQuickApproveError(errorMessage(err));
+    } finally {
+      setQuickApproveBusy(false);
+    }
+  };
+
+  const handleOpenQuickApprove = async () => {
+    if (!selected.length || !termId) return;
+    setShowQuickApprove(true);
+    setQuickApproveResult(null);
+    setIncludeMissingEvidenceZero(true);
+    await loadBatchQuickApprovePreview(true);
+  };
+
+  const handleExecuteQuickApprove = async () => {
+    if (!selected.length || !termId) return;
+    setQuickApproveBusy(true);
+    setQuickApproveError('');
+    try {
+      const res = await apiClient.executeBatchQuickApprove(termId, selected, includeMissingEvidenceZero);
+      setQuickApproveResult(res);
+      setSelected([]);
+      setRefresh((v) => v + 1);
+      toast.success(`Đã duyệt ${res.totalApprovedEvidences} minh chứng & chốt ${res.totalFinalizedCriteria} tiêu chí sạch.`);
+    } catch (err: any) {
+      setQuickApproveError(errorMessage(err));
+    } finally {
+      setQuickApproveBusy(false);
+    }
+  };
   const currentRequest = React.useRef(requestKey);
   currentRequest.current = requestKey;
   const [missing, setMissing] = useState<string[]>([]);
@@ -334,6 +381,17 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
             )}
             {!admin && data && !closed && (
               <>
+                {!conditions?.correctionOnly && (
+                  <button
+                    type="button"
+                    disabled={loading || busy || !selected.length}
+                    onClick={() => void handleOpenQuickApprove()}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 px-3.5 py-2 text-xs sm:text-sm font-bold text-indigo-800 disabled:opacity-40 transition-colors shadow-2xs"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    Duyệt nhanh phần sạch ({selected.length})
+                  </button>
+                )}
                 {canBatchFinalize && <button
                   type="button"
                   disabled={loading || busy || !selected.length}
@@ -1222,6 +1280,197 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
               </div>
             </div>
           )}
+        </div>
+      </div>
+    )}
+
+    {showQuickApprove && (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+        <div className="w-full max-w-3xl rounded-2xl bg-white p-6 shadow-2xl space-y-4 max-h-[90vh] flex flex-col">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                <Sparkles className="w-5 h-5 text-indigo-600" />
+                Duyệt nhanh phần sạch ({selected.length} sinh viên)
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Tự động duyệt minh chứng AI GREEN sạch &amp; chốt tiêu chí đạt chuẩn theo điểm gợi ý; các tiêu chí có vấn đề sẽ dừng lại để Khoa kiểm tra tay.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => !quickApproveBusy && setShowQuickApprove(false)}
+              className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          {quickApproveError && (
+            <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+              {quickApproveError}
+            </div>
+          )}
+
+          {quickApproveBusy && !quickApprovePreview && !quickApproveResult ? (
+            <div className="py-10 flex items-center justify-center gap-2 text-sm text-slate-500">
+              <Loader2 className="w-4 h-4 animate-spin text-indigo-600" />
+              Đang quét minh chứng &amp; tiêu chí sạch của {selected.length} sinh viên...
+            </div>
+          ) : quickApproveResult ? (
+            <div className="space-y-4 overflow-y-auto pr-1">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+                <div className="rounded-xl bg-slate-50 border border-slate-200 p-3">
+                  <div className="text-[11px] font-semibold text-slate-500">SV đã xử lý</div>
+                  <div className="text-xl font-black text-slate-900">{quickApproveResult.processedStudents}/{quickApproveResult.totalStudents}</div>
+                </div>
+                <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3">
+                  <div className="text-[11px] font-semibold text-emerald-700">Minh chứng đã duyệt</div>
+                  <div className="text-xl font-black text-emerald-700">{quickApproveResult.totalApprovedEvidences}</div>
+                </div>
+                <div className="rounded-xl bg-indigo-50 border border-indigo-200 p-3">
+                  <div className="text-[11px] font-semibold text-indigo-700">Tiêu chí đã chốt</div>
+                  <div className="text-xl font-black text-indigo-700">{quickApproveResult.totalFinalizedCriteria}</div>
+                </div>
+                <div className="rounded-xl bg-amber-50 border border-amber-200 p-3">
+                  <div className="text-[11px] font-semibold text-amber-700">Tiêu chí dừng lại</div>
+                  <div className="text-xl font-black text-amber-700">{quickApproveResult.totalStoppedCriteria}</div>
+                </div>
+              </div>
+
+              <div className="max-h-64 overflow-y-auto rounded-lg border border-slate-200 divide-y divide-slate-100 text-xs">
+                {quickApproveResult.results.map((r: any) => (
+                  <div key={r.studentId} className="px-3 py-2 flex items-center justify-between gap-2">
+                    <div>
+                      <span className="font-semibold text-slate-900">{r.studentName || r.studentId}</span>
+                      {r.studentCode && <span className="ml-1.5 font-mono text-slate-500">({r.studentCode})</span>}
+                    </div>
+                    {r.blocker ? (
+                      <span className="text-rose-700 font-medium">{r.blocker}</span>
+                    ) : (
+                      <span className="text-slate-600">
+                        Duyệt <strong>{r.approvedEvidenceCount}</strong> MC · Chốt <strong>{r.finalizedCriteriaCount}</strong> TC
+                        {r.stoppedCriteriaCount > 0 && <span className="text-amber-700 font-semibold"> · Dừng {r.stoppedCriteriaCount} TC</span>}
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex justify-end pt-2 border-t border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => setShowQuickApprove(false)}
+                  className="px-4 py-2 rounded-lg bg-[#1D6FC2] hover:bg-[#175A9E] text-xs font-bold text-white transition"
+                >
+                  Đóng
+                </button>
+              </div>
+            </div>
+          ) : quickApprovePreview ? (
+            <div className="space-y-4 overflow-y-auto pr-1">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+                <div className="rounded-xl bg-slate-50 border border-slate-200 p-3">
+                  <div className="text-[11px] font-semibold text-slate-500">SV có phần sạch</div>
+                  <div className="text-xl font-black text-slate-900">{quickApprovePreview.eligibleStudents}/{quickApprovePreview.totalStudents}</div>
+                </div>
+                <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3">
+                  <div className="text-[11px] font-semibold text-emerald-700">Sẽ duyệt MC GREEN</div>
+                  <div className="text-xl font-black text-emerald-700">{quickApprovePreview.totalApprovedEvidences}</div>
+                </div>
+                <div className="rounded-xl bg-indigo-50 border border-indigo-200 p-3">
+                  <div className="text-[11px] font-semibold text-indigo-700">Sẽ chốt tiêu chí</div>
+                  <div className="text-xl font-black text-indigo-700">{quickApprovePreview.totalFinalizedCriteria}</div>
+                </div>
+                <div className="rounded-xl bg-amber-50 border border-amber-200 p-3">
+                  <div className="text-[11px] font-semibold text-amber-700">Dừng kiểm tra tay</div>
+                  <div className="text-xl font-black text-amber-700">{quickApprovePreview.totalStoppedCriteria}</div>
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-amber-950 flex items-center justify-between gap-2">
+                <label className="inline-flex items-center gap-2 cursor-pointer font-medium">
+                  <input
+                    type="checkbox"
+                    checked={includeMissingEvidenceZero}
+                    disabled={quickApproveBusy}
+                    onChange={(e) => {
+                      const next = e.target.checked;
+                      setIncludeMissingEvidenceZero(next);
+                      void loadBatchQuickApprovePreview(next);
+                    }}
+                    className="rounded border-amber-400 text-amber-600 focus:ring-amber-500"
+                  />
+                  <span>Chốt 0đ cho tiêu chí SV tự chấm &gt; 0đ nhưng không có minh chứng/căn cứ</span>
+                </label>
+                {quickApprovePreview.totalMissingEvidenceZeroCriteria > 0 && (
+                  <span className="shrink-0 rounded bg-amber-200/80 px-1.5 py-0.5 text-[11px] font-bold text-amber-950">
+                    {quickApprovePreview.totalMissingEvidenceZeroCriteria} tiêu chí
+                  </span>
+                )}
+              </div>
+
+              <div className="max-h-64 overflow-y-auto rounded-lg border border-slate-200 divide-y divide-slate-100 text-xs">
+                {quickApprovePreview.students.map((s: any) => (
+                  <div key={s.studentId} className="p-3 space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <span className="font-bold text-slate-900">{s.studentName || s.studentId}</span>
+                        {s.studentCode && <span className="ml-1.5 font-mono text-slate-500">({s.studentCode})</span>}
+                      </div>
+                      {s.blocker ? (
+                        <span className="text-rose-700 font-semibold">{s.blocker}</span>
+                      ) : (
+                        <span className="text-slate-700">
+                          Sẽ duyệt <strong className="text-emerald-700">{s.approvedEvidenceCount}</strong> MC · Chốt <strong className="text-indigo-700">{s.finalizedCriteriaCount}</strong> TC
+                          {s.missingEvidenceZeroCount > 0 && <span className="text-amber-700 font-semibold"> ({s.missingEvidenceZeroCount} TC thiếu MC → 0đ)</span>}
+                          {s.stoppedCriteriaCount > 0 && <span className="text-amber-700 font-semibold"> · Dừng {s.stoppedCriteriaCount} TC</span>}
+                        </span>
+                      )}
+                    </div>
+                    {!s.blocker && s.missingEvidenceZeroCriteria?.length > 0 && (
+                      <div className="pl-2 border-l-2 border-amber-400 text-[11px] text-amber-950 space-y-0.5">
+                        {s.missingEvidenceZeroCriteria.map((c: any) => (
+                          <div key={c.code}>
+                            <strong>TC{c.code}:</strong> SV tự chấm {c.selfScore}đ, không có minh chứng/căn cứ → <strong>Chốt 0đ</strong>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    {!s.blocker && s.stoppedCriteria.length > 0 && (
+                      <div className="pl-2 border-l-2 border-amber-300 text-[11px] text-amber-900 space-y-0.5">
+                        {s.stoppedCriteria.map((c: any) => (
+                          <div key={c.code}>
+                            <strong>TC{c.code}:</strong> {c.reason}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 text-xs">
+                <button
+                  type="button"
+                  disabled={quickApproveBusy}
+                  onClick={() => setShowQuickApprove(false)}
+                  className="px-4 py-2 rounded-lg border border-slate-200 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="button"
+                  disabled={quickApproveBusy || (quickApprovePreview.totalApprovedEvidences === 0 && quickApprovePreview.totalFinalizedCriteria === 0)}
+                  onClick={() => void handleExecuteQuickApprove()}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 font-bold text-white disabled:opacity-40 transition"
+                >
+                  {quickApproveBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  Xác nhận duyệt &amp; chốt phần sạch
+                </button>
+              </div>
+            </div>
+          ) : null}
         </div>
       </div>
     )}

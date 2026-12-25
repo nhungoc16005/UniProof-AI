@@ -242,4 +242,78 @@ describe('BL-021: Chu trình Loại trừ -> Khôi phục -> Loại trừ lại 
       }
     );
   });
+
+  test('Ca 7: publish tạo AssessmentPublication 0 điểm (Kém) cho SV không nộp và bỏ qua SV miễn đánh giá', async () => {
+    const { WorkflowService } = require('../src/evaluation-workflow/workflow.service');
+    const createdPublications = [];
+    const createdNotifications = [];
+    const mockTx = {
+      $queryRaw: async () => [],
+      term: {
+        findUnique: async () => ({ id: 'term-1', name: 'HK1', status: 'ACTIVE', workflowEnabled: true, correctionOnly: false, appealDeadline: new Date(Date.now() + 86400000) }),
+        update: async () => ({ id: 'term-1', status: 'REVIEWING' }),
+      },
+      assessmentHandoff: {
+        findMany: async () => [
+          { id: 'h-not-sub', studentId: 'sv-1', rubricVersionId: 'rv-1', status: 'EXCLUDED', revision: 1, notSubmittedReason: 'Quá hạn không nộp', exclusionReason: null, snapshot: null },
+          { id: 'h-exempt', studentId: 'sv-2', rubricVersionId: 'rv-1', status: 'EXCLUDED', revision: 1, notSubmittedReason: null, exclusionReason: 'Nghỉ học tạm thời', snapshot: null },
+        ],
+      },
+      assessmentPublication: {
+        findUnique: async () => null,
+        create: async ({ data }) => { createdPublications.push(data); return data; },
+      },
+      rubricVersion: {
+        findUnique: async () => ({
+          id: 'rv-1',
+          categories: [{ code: 'I', name: 'Ý thức học tập', maxScore: 20, criteria: [{ id: 'c-1', code: 'TC1', name: 'GPA', maxScore: 10 }] }],
+        }),
+      },
+      publicationCorrectionRequest: { updateMany: async () => ({ count: 0 }) },
+      notification: { create: async ({ data }) => { createdNotifications.push(data); return data; } },
+      auditLog: { create: async () => ({}) },
+    };
+    const svc = new WorkflowService({
+      $queryRaw: async () => [],
+      $transaction: async (fn) => fn(mockTx),
+    });
+    svc.conditions = async () => ({ canPublish: true, publishBlockers: [], canClose: false, closeBlockers: [] });
+
+    const res = await svc.publish({ id: 'admin-1', role: Role.ADMIN }, 'term-1');
+    assert.equal(res.published, 1);
+    assert.equal(createdPublications.length, 1);
+    assert.equal(createdPublications[0].studentId, 'sv-1');
+    assert.equal(createdPublications[0].snapshot.totalScore, 0);
+    assert.equal(createdPublications[0].snapshot.classification, 'Kém');
+    assert.equal(createdPublications[0].snapshot.notSubmitted, true);
+    assert.equal(createdNotifications.length, 1);
+    assert.equal(createdNotifications[0].userId, 'sv-1');
+  });
+
+  test('Ca 8: getStudentHistory tính 0đ của kỳ không nộp vào cumulativeAvgScore nhưng loại trừ kỳ miễn đánh giá', async () => {
+    const { ConductScoresService } = require('../src/conduct-scores/conduct-scores.service');
+    let capturedWhere = null;
+    const mockPrisma = {
+      assessmentPublication: {
+        findMany: async () => [
+          { termId: 't-1', revision: 1, publishedAt: new Date(), snapshot: { totalScore: 80, classification: 'Tốt' }, term: { id: 't-1', code: '2025-1', name: 'HK1', status: 'CLOSED', startDate: new Date('2025-09-01') } },
+          { termId: 't-2', revision: 1, publishedAt: new Date(), snapshot: { totalScore: 0, classification: 'Kém', notSubmitted: true }, term: { id: 't-2', code: '2025-2', name: 'HK2', status: 'CLOSED', startDate: new Date('2026-01-01') } },
+          { termId: 't-3', revision: 1, publishedAt: new Date(), snapshot: { totalScore: 90, classification: 'Xuất sắc' }, term: { id: 't-3', code: '2026-1', name: 'HK3', status: 'CLOSED', startDate: new Date('2026-09-01') } },
+        ],
+      },
+      assessmentHandoff: {
+        findMany: async ({ where }) => {
+          capturedWhere = where;
+          return [{ termId: 't-3' }]; // t-3 bị Admin miễn đánh giá; t-2 là không nộp nên không bị filter ra
+        },
+      },
+    };
+    const svc = new ConductScoresService(mockPrisma, {});
+    const history = await svc.getStudentHistory('sv-1');
+    assert(capturedWhere.OR, 'Phải lọc EXCLUDED theo exclusionReason != null hoặc notSubmittedReason == null');
+    assert.equal(history.items.length, 2);
+    assert.equal(history.items[1].totalScore, 0);
+    assert.equal(history.items[1].classification, 'Kém');
+    assert.equal(history.cumulativeAvgScore, 40);
+  });
 });

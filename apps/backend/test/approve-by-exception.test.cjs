@@ -3,7 +3,10 @@ const assert = require('node:assert/strict');
 require('ts-node').register({ project: require('node:path').join(__dirname, '../tsconfig.json') });
 
 const { evaluateQuickApproveEvidence } = require('../src/reviews/quick-approve.policy');
-const { AssessmentsService } = require('../src/assessments/assessments.service');
+const {
+  AssessmentsService,
+  resolveZeroSelfScoreDefault,
+} = require('../src/assessments/assessments.service');
 
 function makeCleanGreenEvidence(overrides = {}) {
   return {
@@ -222,4 +225,69 @@ test('4. previewQuickApproveStudent blocks before submissionDeadline via window.
     if (prevAiMode === undefined) delete process.env.AI_MODE;
     else process.env.AI_MODE = prevAiMode;
   }
+});
+
+test('5. previewBatchQuickApprove & executeBatchQuickApprove aggregates clean items and per-student blockers', async () => {
+  const prevAiMode = process.env.AI_MODE;
+  process.env.AI_MODE = 'MOCK';
+  try {
+    const prismaMock = {
+      user: {
+        findMany: async () => [
+          { id: 'sv-1', fullName: 'Nguyễn Văn A', studentCode: '102220001' },
+          { id: 'sv-2', fullName: 'Trần Thị B', studentCode: '102220002' },
+        ],
+      },
+    };
+    const svc = new AssessmentsService(prismaMock, {}, {});
+    svc.previewQuickApproveStudent = async (_staff, studentId) => {
+      if (studentId === 'sv-2') throw new Error('Sinh viên chưa nộp phiếu');
+      return {
+        evidencesToApprove: [{ evidenceId: 'ev-1' }],
+        criteriaToFinalize: [{ criterionId: 'c-1', code: '1' }, { criterionId: 'c-2', code: '2' }],
+        criteriaToStop: [{ criterionId: 'c-10', code: '10', name: 'Hoạt động', reason: 'AI YELLOW_STRONG' }],
+      };
+    };
+    svc.executeQuickApproveStudent = async (_staff, studentId) => {
+      if (studentId === 'sv-2') throw new Error('Sinh viên chưa nộp phiếu');
+      return { approvedEvidenceCount: 1, finalizedCriteriaCount: 2, stoppedCriteriaCount: 1 };
+    };
+
+    const staff = { id: 'staff-1', role: 'STAFF', facultyId: 'fac-1' };
+    const preview = await svc.previewBatchQuickApprove(staff, 't-1', ['sv-1', 'sv-2']);
+    assert.equal(preview.totalStudents, 2);
+    assert.equal(preview.eligibleStudents, 1);
+    assert.equal(preview.totalApprovedEvidences, 1);
+    assert.equal(preview.totalFinalizedCriteria, 2);
+    assert.equal(preview.totalStoppedCriteria, 1);
+    assert.equal(preview.students[1].blocker, 'Sinh viên chưa nộp phiếu');
+
+    const exec = await svc.executeBatchQuickApprove(staff, 't-1', ['sv-1', 'sv-2']);
+    assert.equal(exec.processedStudents, 1);
+    assert.equal(exec.totalApprovedEvidences, 1);
+    assert.equal(exec.totalFinalizedCriteria, 2);
+    assert.equal(exec.totalStoppedCriteria, 1);
+    assert.equal(exec.results[1].blocker, 'Sinh viên chưa nộp phiếu');
+  } finally {
+    if (prevAiMode === undefined) delete process.env.AI_MODE;
+    else process.env.AI_MODE = prevAiMode;
+  }
+});
+
+test('6. resolveZeroSelfScoreDefault defaults selfScore>0 without evidence/activity/club to 0đ with clear reason, keeping TC1/3/7 untouched', () => {
+  const tc8 = resolveZeroSelfScoreDefault(
+    { id: 'c-8', code: '8' },
+    { selfScore: 5, status: 'NEEDS_VERIFICATION', verifiedData: null, suggestedScore: null },
+    { evidenceCount: 0, confirmedActivityCount: 0, clubGroundingCount: 0 },
+  );
+  assert.equal(tc8.suggestedScore, 0);
+  assert.equal(tc8.verifiedData.autoZeroNoEvidence, true);
+  assert.equal(tc8.verificationNote, 'Không có minh chứng/căn cứ xác minh (SV tự chấm 5đ) — chốt 0đ');
+
+  const tc1 = resolveZeroSelfScoreDefault(
+    { id: 'c-1', code: '1' },
+    { selfScore: 10, status: 'NEEDS_VERIFICATION', verifiedData: null, suggestedScore: null },
+    { evidenceCount: 0, confirmedActivityCount: 0, clubGroundingCount: 0 },
+  );
+  assert.equal(tc1, null);
 });

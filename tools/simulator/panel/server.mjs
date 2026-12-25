@@ -14,6 +14,7 @@ import {
   actionAdminLockStudent,
   actionAdminPrepareAppeals,
   actionAdminProfileIssue,
+  actionAdminPumpBase,
   actionAdminPumpThreeBatches,
   actionAdminReadyToClose,
   actionResetBase,
@@ -32,6 +33,7 @@ import {
   actionStudentInit,
   actionStudentSubmitAndWaitAi,
   actionTermState,
+  actionTermTimeline,
 } from './actions.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -58,7 +60,7 @@ async function readLiveStatus() {
   try {
     const termRow = await prisma.term.findFirst({
       orderBy: { createdAt: 'desc' },
-      select: { id: true, code: true, name: true, status: true, workflowEnabled: true },
+      select: { id: true, code: true, name: true, status: true, workflowEnabled: true, submissionDeadline: true, reviewDeadline: true, appealDeadline: true },
     });
     let correctionOnly = false;
     if (termRow && termRow.status === 'REVIEWING' && termRow.workflowEnabled) {
@@ -126,6 +128,7 @@ const ACTION_MAP = {
   'student/submit-ai': actionStudentSubmitAndWaitAi,
   'student/deadline': actionStudentDeadline,
   'term/state': actionTermState,
+  'term/timeline': actionTermTimeline,
   'student/fast-publish': actionStudentFastPublish,
   'student/deduct-default-pass': actionStudentDeductDefaultPass,
   'staff/pump-students': actionStaffPumpStudents,
@@ -136,6 +139,7 @@ const ACTION_MAP = {
   'staff/prepare-rejected-appeal': actionStaffPrepareRejectedAppeal,
   'staff/prepare-return-rejected': actionStaffPrepareReturnRejected,
   'staff/review-deadline': actionStaffReviewDeadline,
+  'admin/pump-base': actionAdminPumpBase,
   'admin/faculty-send': actionAdminFacultySend,
   'admin/failed-ai': actionAdminFailedAiJobs,
   'admin/profile-issue': actionAdminProfileIssue,

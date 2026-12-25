@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { apiClient } from '../../lib/apiClient';
 import { PageHeader } from '../../components/shared/PageHeader';
 import { InsightPanel } from '../../components/shared/InsightPanel';
+import { AppealAttachments } from '../../components/shared/AppealAttachments';
 import { MessageSquare, Send, Clock, CheckCircle2, XCircle, AlertCircle } from 'lucide-react';
 
 export const Appeals: React.FC = () => {
@@ -18,7 +19,17 @@ export const Appeals: React.FC = () => {
   const [canAppeal, setCanAppeal] = useState(false);
   const [effectiveAppealDeadline, setEffectiveAppealDeadline] = useState<string | null>(null);
   const [files, setFiles] = useState<File[]>([]);
+  const [previews, setPreviews] = useState<Array<{ file: File; url: string }>>([]);
+  const [previewModal, setPreviewModal] = useState<{ name: string; url: string } | null>(null);
   const picker = React.useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const next = files.map((file) => ({ file, url: URL.createObjectURL(file) }));
+    setPreviews(next);
+    return () => {
+      next.forEach((item) => URL.revokeObjectURL(item.url));
+    };
+  }, [files]);
   const [selected, setSelected] = useState('');
   const [content, setContent] = useState('');
   const [error, setError] = useState('');
@@ -212,37 +223,119 @@ export const Appeals: React.FC = () => {
             />
           </div>
 
-          <label className="block text-sm font-semibold">
-            Minh chứng bổ sung (tùy chọn)
-            <span className="block text-xs font-normal text-slate-600">
-              Tối đa 3 ảnh JPEG, PNG hoặc PDF, tổng cộng 8 MiB. Chỉ lưu kèm đơn.
+          <div className="block text-sm font-semibold">
+            <span>Minh chứng bổ sung (tùy chọn)</span>
+            <span className="block text-xs font-normal text-slate-600 mt-0.5">
+              Tối đa 3 ảnh JPEG, PNG hoặc PDF, tổng cộng 8 MiB. Có thể chọn từng tệp một, chỉ lưu kèm đơn khi bấm Gửi.
             </span>
             <input
-              className="mt-2 block max-w-full"
+              className="sr-only"
               ref={picker}
               type="file"
               disabled={busy}
               multiple
               accept="image/png,image/jpeg,application/pdf"
               onChange={(e) => {
-                const list = Array.from(e.target.files || []);
+                const incoming = Array.from(e.target.files || []);
+                e.target.value = '';
+                if (!incoming.length) return;
                 if (
-                  list.length > 3 ||
-                  list.some(
+                  incoming.some(
                     (f) => !f.size || !['image/png', 'image/jpeg', 'application/pdf'].includes(f.type),
-                  ) ||
-                  list.reduce((n, f) => n + f.size, 0) > 8388608
+                  )
                 ) {
-                  e.target.value = '';
-                  setFiles([]);
-                  setError('Chọn tối đa 3 tệp JPEG, PNG hoặc PDF hợp lệ, tổng không quá 8 MiB.');
+                  setError('Chỉ chấp nhận ảnh JPEG, PNG hoặc PDF hợp lệ.');
                   return;
                 }
-                setFiles(list);
+                const merged = [...files];
+                for (const f of incoming) {
+                  if (!merged.some((x) => x.name === f.name && x.size === f.size)) {
+                    merged.push(f);
+                  }
+                }
+                if (merged.length > 3 || merged.reduce((n, f) => n + f.size, 0) > 8388608) {
+                  setError('Tổng số tệp không quá 3 tệp và tổng dung lượng không quá 8 MiB.');
+                  return;
+                }
+                setFiles(merged);
                 setError('');
               }}
             />
-          </label>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={busy || files.length >= 3}
+                onClick={() => picker.current?.click()}
+                className="inline-flex items-center gap-1.5 rounded-[6px] border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+              >
+                + Thêm tệp ({files.length}/3)
+              </button>
+              {files.length > 0 && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setFiles([])}
+                  className="text-xs font-medium text-rose-600 hover:underline"
+                >
+                  Xóa tất cả
+                </button>
+              )}
+            </div>
+            {files.length > 0 && (
+              <ul className="mt-2 space-y-1.5">
+                {previews.map(({ file: f, url }, idx) => {
+                  const isImage = f.type.startsWith('image/');
+                  return (
+                    <li
+                      key={`${f.name}-${f.size}-${idx}`}
+                      className="flex items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-normal text-slate-700"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        {isImage ? (
+                          <button
+                            type="button"
+                            onClick={() => setPreviewModal({ name: f.name, url })}
+                            className="shrink-0 rounded border border-slate-200 overflow-hidden hover:opacity-80"
+                            title="Bấm để xem ảnh"
+                          >
+                            <img src={url} alt={f.name} className="w-10 h-10 object-cover" />
+                          </button>
+                        ) : (
+                          <span className="shrink-0 rounded bg-slate-200 px-1.5 py-1 text-[10px] font-bold text-slate-700">
+                            PDF
+                          </span>
+                        )}
+                        <span className="truncate">
+                          {f.name} <span className="text-slate-400">({(f.size / 1024).toFixed(0)} KB)</span>
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (isImage) setPreviewModal({ name: f.name, url });
+                            else window.open(url, '_blank', 'noopener,noreferrer');
+                          }}
+                          className="rounded px-2 py-0.5 text-xs font-semibold text-[#1D6FC2] hover:bg-blue-50"
+                        >
+                          Xem
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => setFiles((prev) => prev.filter((_, i) => i !== idx))}
+                          className="rounded px-1.5 py-0.5 text-slate-500 hover:bg-slate-200 hover:text-rose-700"
+                          aria-label={`Bỏ tệp ${f.name}`}
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
           <div className="flex justify-end pt-2">
             <button
               type="submit"
@@ -389,20 +482,13 @@ export const Appeals: React.FC = () => {
                     </tbody>
                   </table>
                 )}
-                {a.attachments?.map((file: { id: string; name: string }) => (
-                  <button
-                    type="button"
-                    key={file.id}
-                    className="block text-sm text-blue-700 underline break-all"
-                    onClick={() =>
-                      apiClient
-                        .downloadAppealFile(a.id, file)
-                        .catch(() => setError('Không tải được tệp đính kèm'))
-                    }
-                  >
-                    Tải {file.name}
-                  </button>
-                ))}
+                {!!a.attachments?.length && (
+                  <AppealAttachments
+                    appealId={a.id}
+                    attachments={a.attachments}
+                    onError={(msg) => setError(msg)}
+                  />
+                )}
                 {a.resolutionNote && (
                   <div>
                     <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700 mb-1">
@@ -418,6 +504,31 @@ export const Appeals: React.FC = () => {
           </div>
         )}
       </div>
+      {previewModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 p-4"
+          onClick={() => setPreviewModal(null)}
+        >
+          <div
+            className="max-w-3xl w-full rounded-xl bg-white p-3 shadow-2xl space-y-2"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2">
+              <span className="text-xs font-semibold text-slate-800 truncate">{previewModal.name}</span>
+              <button
+                type="button"
+                onClick={() => setPreviewModal(null)}
+                className="rounded px-2 py-0.5 text-xs font-semibold text-slate-500 hover:bg-slate-100"
+              >
+                Đóng ✕
+              </button>
+            </div>
+            <div className="max-h-[75vh] overflow-auto flex justify-center bg-slate-50 rounded-lg p-2">
+              <img src={previewModal.url} alt={previewModal.name} className="max-h-[70vh] object-contain" />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

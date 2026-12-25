@@ -64,6 +64,31 @@ function resolveFinalOfficialReason(
   return fallback;
 }
 
+function buildZeroFallbackVerifiedData(code: string): Record<string, unknown> {
+  switch (code) {
+    case '4':
+      return { eligibleMembership: false };
+    case '5':
+      return { awardTier: 'NONE' };
+    case '8':
+    case '9':
+    case '10':
+      return { verifiedActivityCount: 0, cheerleaderActivityCount: 0 };
+    case '12':
+      return { verifiedActivityCount: 0, convertedCommunityPoints: 0 };
+    case '13':
+      return { organizerConfirmation: false };
+    case '14':
+      return { leadershipRole: 'NONE', collectiveApprovalPercent: 0, advisorConfirmation: false };
+    case '15':
+      return { excellentDutyConfirmation: false, awardEvidence: false };
+    case '16':
+      return { leadershipRole: false, institutionAwardEvidence: false };
+    default:
+      return {};
+  }
+}
+
 export function resolveZeroSelfScoreDefault(
   criterion: { id: string; code: string },
   existing: any | undefined,
@@ -71,20 +96,40 @@ export function resolveZeroSelfScoreDefault(
 ) {
   if (!EVIDENCE_REQUIRED_FALLBACK_CODES.has(criterion.code)) return null;
   if (existing?.status === CriterionAssessmentStatus.FINALIZED) return null;
-  if (existing?.verifiedData || (existing?.suggestedScore !== null && existing?.suggestedScore !== undefined)) {
+  const isIncompleteAutoZero =
+    Boolean(existing?.verifiedData?.autoZeroFromSelfScore || existing?.verifiedData?.autoZeroNoEvidence) &&
+    (existing?.suggestedScore === null || existing?.suggestedScore === undefined);
+  if (
+    !isIncompleteAutoZero &&
+    (existing?.verifiedData || (existing?.suggestedScore !== null && existing?.suggestedScore !== undefined))
+  ) {
     return null;
   }
-  if (existing?.selfScore !== 0) return null;
   if (counts.evidenceCount > 0 || counts.confirmedActivityCount > 0 || counts.clubGroundingCount > 0) {
     return null;
   }
-  return {
-    verifiedData: { autoZeroFromSelfScore: true },
-    verificationNote: 'Mặc định 0đ (SV không tham gia / không có căn cứ)',
-    suggestedScore: 0,
-    suggestionReason: 'Sinh viên tự chấm 0đ và không có minh chứng hoặc hoạt động liên quan.',
-    status: CriterionAssessmentStatus.READY_FOR_REVIEW,
-  };
+  const selfScore = existing?.selfScore;
+  if (selfScore === null || selfScore === undefined) return null;
+  const defaultFields = buildZeroFallbackVerifiedData(criterion.code);
+  if (selfScore === 0) {
+    return {
+      verifiedData: { ...defaultFields, autoZeroFromSelfScore: true },
+      verificationNote: 'Mặc định 0đ (SV không tham gia / không có căn cứ)',
+      suggestedScore: 0,
+      suggestionReason: 'Sinh viên tự chấm 0đ và không có minh chứng hoặc hoạt động liên quan.',
+      status: CriterionAssessmentStatus.READY_FOR_REVIEW,
+    };
+  }
+  if (selfScore > 0) {
+    return {
+      verifiedData: { ...defaultFields, autoZeroNoEvidence: true, selfScoreAtFallback: selfScore },
+      verificationNote: `Không có minh chứng/căn cứ xác minh (SV tự chấm ${selfScore}đ) — chốt 0đ`,
+      suggestedScore: 0,
+      suggestionReason: `SV tự chấm ${selfScore}đ nhưng không có minh chứng, hoạt động hay CLB xác minh — mặc định 0đ.`,
+      status: CriterionAssessmentStatus.READY_FOR_REVIEW,
+    };
+  }
+  return null;
 }
 
 export function summarizeUnresolvedEvidences(pendingEvidences: Array<{ status: string }>) {
@@ -560,12 +605,17 @@ export class AssessmentsService {
             });
           }
         }
-        continue;
+        if (matchingClubs.length > 0) {
+          continue;
+        }
       }
 
       if (!isAcademicCriterion) {
-        if (isZeroFallbackCandidate && existing) {
-          const zeroDefault = resolveZeroSelfScoreDefault(criterion, existing, {
+        const refreshed = isClubCriterion && existing
+          ? await tx.criterionAssessment.findUnique({ where: { id: existing.id } })
+          : existing;
+        if (isZeroFallbackCandidate && refreshed) {
+          const zeroDefault = resolveZeroSelfScoreDefault(criterion, refreshed, {
             evidenceCount: evidenceCountByCriterion.get(criterion.id) || 0,
             confirmedActivityCount: confirmedActivityCountByCriterion.get(criterion.id) || 0,
             clubGroundingCount: clubGroundings.filter((row) => row.criterionCode === criterion.code).length,
@@ -1809,6 +1859,7 @@ export class AssessmentsService {
     staff: { id: string; role: Role; facultyId?: string | null },
     studentId: string,
     termId: string,
+    includeMissingEvidenceZero = true,
   ) {
     const aiMode = getAiMode();
     if (aiMode === 'OFF') {
@@ -1911,7 +1962,7 @@ export class AssessmentsService {
       if (cid) evCountMap.set(cid, (evCountMap.get(cid) || 0) + 1);
     }
 
-    const criteriaToFinalize: Array<{ criterionId: string; code: string; name: string; selfScore: number | null; suggestedScore: number | null; scoreDiffers: boolean }> = [];
+    const criteriaToFinalize: Array<{ criterionId: string; code: string; name: string; selfScore: number | null; suggestedScore: number | null; scoreDiffers: boolean; autoZeroNoEvidence?: boolean }> = [];
     const criteriaToStop: Array<{ criterionId: string; code: string; name: string; reason: string }> = [];
 
     for (const criterion of [...version.criteria].sort((a, b) => a.code.localeCompare(b.code, 'vi', { numeric: true }))) {
@@ -1937,6 +1988,18 @@ export class AssessmentsService {
         continue;
       }
 
+      const isAutoZeroNoEvidence = Boolean((ca?.verifiedData as any)?.autoZeroNoEvidence);
+      if (isAutoZeroNoEvidence && !includeMissingEvidenceZero) {
+        const self = ca?.selfScore ?? null;
+        criteriaToStop.push({
+          criterionId: criterion.id,
+          code: criterion.code,
+          name: criterion.name,
+          reason: `SV tự chấm ${self}đ nhưng chưa có căn cứ xác minh`,
+        });
+        continue;
+      }
+
       const willApproveCleanActivity = (cleanEvidenceIdsByCriterion.get(criterion.id) || 0) > 0 && isActivitySupportedCriterion(criterion);
       if (criterionReady(ca) || willApproveCleanActivity) {
         const suggested = ca?.suggestedScore ?? null;
@@ -1948,6 +2011,7 @@ export class AssessmentsService {
           selfScore: self,
           suggestedScore: suggested,
           scoreDiffers: self !== null && suggested !== null && self !== suggested,
+          ...(isAutoZeroNoEvidence ? { autoZeroNoEvidence: true } : {}),
         });
       } else {
         const self = ca?.selfScore ?? null;
@@ -1960,10 +2024,12 @@ export class AssessmentsService {
       }
     }
 
+    const missingEvidenceZeroCount = criteriaToFinalize.filter((c) => c.autoZeroNoEvidence).length;
     return {
       aiMode,
       minConfidence: QUICK_APPROVE_MIN_CONFIDENCE,
       canFinalizeAll: evidencesToStop.length === 0 && criteriaToStop.length === 0,
+      missingEvidenceZeroCount,
       evidencesToApprove,
       evidencesToStop,
       criteriaToFinalize,
@@ -1975,6 +2041,7 @@ export class AssessmentsService {
     staff: { id: string; role: Role; facultyId?: string | null; fullName?: string },
     studentId: string,
     termId: string,
+    includeMissingEvidenceZero = true,
   ) {
     const aiMode = getAiMode();
     if (aiMode === 'OFF') {
@@ -2116,6 +2183,14 @@ export class AssessmentsService {
           stoppedCriteria.push({ criterionId: criterion.id, code: criterion.code, reason: 'Còn minh chứng chưa duyệt' });
           continue;
         }
+        if ((ca?.verifiedData as any)?.autoZeroNoEvidence && !includeMissingEvidenceZero) {
+          stoppedCriteria.push({
+            criterionId: criterion.id,
+            code: criterion.code,
+            reason: `SV tự chấm ${ca?.selfScore ?? 0}đ nhưng chưa có căn cứ xác minh`,
+          });
+          continue;
+        }
         if (criterionReady(ca) && ca && ca.suggestedScore !== null) {
           await tx.criterionAssessment.update({
             where: { id: ca.id },
@@ -2151,5 +2226,156 @@ export class AssessmentsService {
         stoppedCriteria,
       };
     }, 'finalize');
+  }
+
+  async previewBatchQuickApprove(
+    staff: { id: string; role: Role; facultyId?: string | null },
+    termId: string,
+    studentIds: string[],
+    includeMissingEvidenceZero = true,
+  ) {
+    if (staff.role !== Role.STAFF || !staff.facultyId) {
+      throw new ForbiddenException('Chỉ cán bộ Khoa mới được duyệt nhanh hồ sơ');
+    }
+    const ids = [...new Set((studentIds || []).filter(Boolean))];
+    if (!ids.length || ids.length > 100) {
+      throw new BadRequestException('Chọn 1–100 sinh viên để duyệt nhanh phần sạch');
+    }
+    const aiMode = getAiMode();
+    if (aiMode === 'OFF') {
+      throw new BadRequestException('AI đang ở chế độ OFF; không thể dùng Duyệt nhanh theo ngoại lệ.');
+    }
+
+    const users = this.prisma.user?.findMany
+      ? await this.prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, fullName: true, studentCode: true } })
+      : [];
+    const userById = new Map(users.map((u) => [u.id, u]));
+
+    const students: Array<{
+      studentId: string;
+      studentName: string | null;
+      studentCode: string | null;
+      blocker: string | null;
+      approvedEvidenceCount: number;
+      finalizedCriteriaCount: number;
+      missingEvidenceZeroCount: number;
+      missingEvidenceZeroCriteria: Array<{ code: string; name: string; selfScore: number | null }>;
+      stoppedCriteriaCount: number;
+      stoppedCriteria: Array<{ code: string; name: string; reason: string }>;
+    }> = [];
+
+    for (const studentId of ids) {
+      const user = userById.get(studentId);
+      try {
+        const preview = await this.previewQuickApproveStudent(staff, studentId, termId, includeMissingEvidenceZero);
+        const zeroCriteria = preview.criteriaToFinalize.filter((c) => c.autoZeroNoEvidence);
+        students.push({
+          studentId,
+          studentName: user?.fullName ?? null,
+          studentCode: user?.studentCode ?? null,
+          blocker: null,
+          approvedEvidenceCount: preview.evidencesToApprove.length,
+          finalizedCriteriaCount: preview.criteriaToFinalize.length,
+          missingEvidenceZeroCount: zeroCriteria.length,
+          missingEvidenceZeroCriteria: zeroCriteria.map((c) => ({ code: c.code, name: c.name, selfScore: c.selfScore })),
+          stoppedCriteriaCount: preview.criteriaToStop.length,
+          stoppedCriteria: preview.criteriaToStop.map((c) => ({ code: c.code, name: c.name, reason: c.reason })),
+        });
+      } catch (err: any) {
+        students.push({
+          studentId,
+          studentName: user?.fullName ?? null,
+          studentCode: user?.studentCode ?? null,
+          blocker: err?.message || 'Không thể xem trước duyệt nhanh',
+          approvedEvidenceCount: 0,
+          finalizedCriteriaCount: 0,
+          missingEvidenceZeroCount: 0,
+          missingEvidenceZeroCriteria: [],
+          stoppedCriteriaCount: 0,
+          stoppedCriteria: [],
+        });
+      }
+    }
+
+    return {
+      aiMode,
+      minConfidence: QUICK_APPROVE_MIN_CONFIDENCE,
+      totalStudents: ids.length,
+      eligibleStudents: students.filter((s) => !s.blocker && (s.approvedEvidenceCount > 0 || s.finalizedCriteriaCount > 0)).length,
+      totalApprovedEvidences: students.reduce((n, s) => n + s.approvedEvidenceCount, 0),
+      totalFinalizedCriteria: students.reduce((n, s) => n + s.finalizedCriteriaCount, 0),
+      totalMissingEvidenceZeroCriteria: students.reduce((n, s) => n + s.missingEvidenceZeroCount, 0),
+      totalStoppedCriteria: students.reduce((n, s) => n + s.stoppedCriteriaCount, 0),
+      students,
+    };
+  }
+
+  async executeBatchQuickApprove(
+    staff: { id: string; role: Role; facultyId?: string | null; fullName?: string },
+    termId: string,
+    studentIds: string[],
+    includeMissingEvidenceZero = true,
+  ) {
+    if (staff.role !== Role.STAFF || !staff.facultyId) {
+      throw new ForbiddenException('Chỉ cán bộ Khoa mới được duyệt nhanh hồ sơ');
+    }
+    const ids = [...new Set((studentIds || []).filter(Boolean))];
+    if (!ids.length || ids.length > 100) {
+      throw new BadRequestException('Chọn 1–100 sinh viên để duyệt nhanh phần sạch');
+    }
+    const aiMode = getAiMode();
+    if (aiMode === 'OFF') {
+      throw new BadRequestException('AI đang ở chế độ OFF; không thể dùng Duyệt nhanh theo ngoại lệ.');
+    }
+
+    const users = this.prisma.user?.findMany
+      ? await this.prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, fullName: true, studentCode: true } })
+      : [];
+    const userById = new Map(users.map((u) => [u.id, u]));
+
+    const results: Array<{
+      studentId: string;
+      studentName: string | null;
+      studentCode: string | null;
+      blocker: string | null;
+      approvedEvidenceCount: number;
+      finalizedCriteriaCount: number;
+      stoppedCriteriaCount: number;
+    }> = [];
+
+    for (const studentId of ids) {
+      const user = userById.get(studentId);
+      try {
+        const res = await this.executeQuickApproveStudent(staff, studentId, termId, includeMissingEvidenceZero);
+        results.push({
+          studentId,
+          studentName: user?.fullName ?? null,
+          studentCode: user?.studentCode ?? null,
+          blocker: null,
+          approvedEvidenceCount: res.approvedEvidenceCount,
+          finalizedCriteriaCount: res.finalizedCriteriaCount,
+          stoppedCriteriaCount: res.stoppedCriteriaCount,
+        });
+      } catch (err: any) {
+        results.push({
+          studentId,
+          studentName: user?.fullName ?? null,
+          studentCode: user?.studentCode ?? null,
+          blocker: err?.message || 'Không thể duyệt nhanh sinh viên này',
+          approvedEvidenceCount: 0,
+          finalizedCriteriaCount: 0,
+          stoppedCriteriaCount: 0,
+        });
+      }
+    }
+
+    return {
+      totalStudents: ids.length,
+      processedStudents: results.filter((r) => !r.blocker && (r.approvedEvidenceCount > 0 || r.finalizedCriteriaCount > 0)).length,
+      totalApprovedEvidences: results.reduce((n, r) => n + r.approvedEvidenceCount, 0),
+      totalFinalizedCriteria: results.reduce((n, r) => n + r.finalizedCriteriaCount, 0),
+      totalStoppedCriteria: results.reduce((n, r) => n + r.stoppedCriteriaCount, 0),
+      results,
+    };
   }
 }

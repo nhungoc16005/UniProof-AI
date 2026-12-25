@@ -23,7 +23,7 @@ test('1. TC5 award_tier supports NONE: 0 in DUT_RUBRIC_CRITERIA and evaluateRubr
   assert.match(res.reason, /0 điểm/);
 });
 
-test('2. resolveZeroSelfScoreDefault returns 0đ READY_FOR_REVIEW when selfScore=0 without grounding/evidence, and null when selfScore>0', () => {
+test('2. resolveZeroSelfScoreDefault returns 0đ READY_FOR_REVIEW without grounding/evidence (for both selfScore=0 and selfScore>0)', () => {
   const c9 = { id: 'crit-9', code: '9' };
   const zeroRes = resolveZeroSelfScoreDefault(
     c9,
@@ -39,7 +39,10 @@ test('2. resolveZeroSelfScoreDefault returns 0đ READY_FOR_REVIEW when selfScore
     { id: 'ca-9', selfScore: 5, suggestedScore: null, verifiedData: null, status: 'NEEDS_VERIFICATION' },
     { evidenceCount: 0, confirmedActivityCount: 0, clubGroundingCount: 0 },
   );
-  assert.equal(nonZeroRes, null);
+  assert.ok(nonZeroRes);
+  assert.equal(nonZeroRes.suggestedScore, 0);
+  assert.equal(nonZeroRes.verifiedData?.autoZeroNoEvidence, true);
+  assert.equal(nonZeroRes.verificationNote, 'Không có minh chứng/căn cứ xác minh (SV tự chấm 5đ) — chốt 0đ');
 
   const hasEvidenceRes = resolveZeroSelfScoreDefault(
     c9,
@@ -47,6 +50,19 @@ test('2. resolveZeroSelfScoreDefault returns 0đ READY_FOR_REVIEW when selfScore
     { evidenceCount: 1, confirmedActivityCount: 0, clubGroundingCount: 0 },
   );
   assert.equal(hasEvidenceRes, null);
+
+  // TC13 có sẵn autoZeroFromSelfScore nhưng bị rơi suggestedScore=null -> phải hồi phục kèm organizerConfirmation: false
+  const c13Meta = DUT_RUBRIC_CRITERIA.find((c) => c.code === '13');
+  const tc13Recovered = resolveZeroSelfScoreDefault(
+    { id: 'crit-13', code: '13' },
+    { id: 'ca-13', selfScore: 0, suggestedScore: null, verifiedData: { autoZeroFromSelfScore: true }, status: 'NEEDS_VERIFICATION' },
+    { evidenceCount: 0, confirmedActivityCount: 0, clubGroundingCount: 0 },
+  );
+  assert.ok(tc13Recovered);
+  assert.equal(tc13Recovered.verifiedData.organizerConfirmation, false);
+  const eval13 = evaluateRubricCriterion(c13Meta.maxScore, c13Meta.scoringConfig, tc13Recovered.verifiedData);
+  assert.equal(eval13.suggestedScore, 0);
+  assert.equal(eval13.status, 'READY_FOR_REVIEW');
 });
 
 test('3. activity-aggregator ignores DRAFT evidences in hasUnresolvedEvidence but blocks NEEDS_HUMAN_REVIEW', async () => {

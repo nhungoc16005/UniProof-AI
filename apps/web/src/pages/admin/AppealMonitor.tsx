@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { apiClient } from '../../lib/apiClient';
+import { AppealAttachments } from '../../components/shared/AppealAttachments';
 import type { Appeal } from '../../types';
 import {
   AlertTriangle,
@@ -451,21 +452,11 @@ function Monitor({ termId, isTermLocked }: { termId: string; isTermLocked: boole
             {!!detail.attachments?.length && (
               <div className="space-y-1.5">
                 <span className="text-xs font-semibold text-slate-700 block">Tệp đính kèm ({detail.attachments.length})</span>
-                <div className="flex flex-wrap gap-2">
-                  {detail.attachments.map((f) => (
-                    <button
-                      type="button"
-                      key={f.id}
-                      onClick={() =>
-                        apiClient.downloadAppealFile(detail.id, f).catch(() => show('Không tải được tệp'))
-                      }
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100"
-                    >
-                      <Download className="h-3.5 w-3.5" />
-                      {f.name}
-                    </button>
-                  ))}
-                </div>
+                <AppealAttachments
+                  appealId={detail.id}
+                  attachments={detail.attachments}
+                  onError={(msg) => show(msg)}
+                />
               </div>
             )}
 

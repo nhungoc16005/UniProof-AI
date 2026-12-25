@@ -264,39 +264,42 @@
     .stats {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
-      gap: 6px;
+      gap: 4px;
     }
 
     .stat {
       background: #fff;
       border: 1px solid #e2e8f0;
-      border-radius: 8px;
-      padding: 6px 8px;
+      border-radius: 7px;
+      padding: 4px 7px;
     }
 
     .stat .k {
-      font-size: 10px;
+      font-size: 9.5px;
       color: #64748b;
     }
 
     .stat .v {
-      font-size: 13px;
+      font-size: 12px;
       font-weight: 800;
       margin-top: 1px;
       color: #0f172a;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .accounts {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
     }
 
     .acc {
       background: #fff;
       border: 1px solid #e2e8f0;
-      border-radius: 8px;
-      padding: 6px 8px;
+      border-radius: 7px;
+      padding: 4px 8px;
       display: flex;
       justify-content: space-between;
       align-items: center;
@@ -312,13 +315,46 @@
     .acc code {
       font-size: 10.5px;
       color: #0f172a;
-      display: block;
-      word-break: break-all;
     }
 
     .acc .mk {
       font-size: 10px;
       color: #64748b;
+    }
+
+    details.compact-box {
+      background: #fff;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 5px 8px;
+    }
+
+    details.compact-box summary {
+      font-size: 11px;
+      font-weight: 700;
+      color: #334155;
+      cursor: pointer;
+      user-select: none;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    details.compact-box[open] summary {
+      margin-bottom: 6px;
+    }
+
+    .card.featured {
+      border-left: 3.5px solid #059669;
+      background: #f0fdf4;
+      border-color: #bbf7d0;
+    }
+
+    .card.featured-blue {
+      border-left: 3.5px solid #2563eb;
+      background: #eff6ff;
+      border-color: #bfdbfe;
     }
 
     .tabs {
@@ -537,7 +573,28 @@
 
         <div class="stats" id="statsGrid"></div>
 
-        <div class="accounts" id="accountsGrid"></div>
+        <details class="compact-box" open>
+          <summary>
+            <span>⏱️ Giai đoạn &amp; Hạn chấm nhanh (10d → +10d → +5d)</span>
+            <span id="deadlineStatusSummary" style="font-size:10px;color:#64748b;font-weight:600"></span>
+          </summary>
+          <div id="deadlineBadges" class="row" style="margin-bottom:6px;font-size:10.5px"></div>
+          <div class="row">
+            <button class="btn green" style="padding:4px 8px;font-size:11px" onclick="runAction('term/timeline', { phase: 'student' })">1. SV nộp (+10d)</button>
+            <button class="btn" style="padding:4px 8px;font-size:11px" onclick="runAction('term/timeline', { phase: 'staff' })">2. Khoa chấm (+10d)</button>
+            <button class="btn amber" style="padding:4px 8px;font-size:11px" onclick="runAction('term/timeline', { phase: 'appeal' })">3. PK/CTSV (+5d)</button>
+            <button class="btn secondary" style="padding:4px 8px;font-size:11px" onclick="runAction('term/timeline', { phase: 'extend2d' })">+2 ngày</button>
+            <button class="btn danger" style="padding:4px 8px;font-size:11px" onclick="runAction('term/timeline', { phase: 'expire_all' })">⏪ Lùi hết hạn</button>
+          </div>
+        </details>
+
+        <details class="compact-box" open>
+          <summary>
+            <span>🔑 Tài khoản test nhanh (1-click Copy)</span>
+            <span style="font-size:10px;color:#64748b;font-weight:500">Bấm để thu gọn ▾</span>
+          </summary>
+          <div class="accounts" id="accountsGrid"></div>
+        </details>
 
         <div id="resultBanner" style="display:none"></div>
 
@@ -549,8 +606,8 @@
 
         <!-- TAB 1: SINH VIÊN -->
         <div class="tab-pane" id="tab-student">
-          <div class="card">
-            <div class="card-title">1. Khởi tạo kỳ &amp; SV tự chấm theo Học vụ (<code>sim.sv.0001</code>)</div>
+          <div class="card featured-blue">
+            <div class="card-title">1. Khởi tạo kỳ &amp; SV tự chấm đủ 16/16 tiêu chí (<code>sim.sv.0001</code>)</div>
             <div class="card-desc">Bơm Hoạt động Trường/Khoa, CLB TC4, BCS TC14, Học vụ TC1/3/7 và tự điền điểm SV tự
               chấm khớp gói Học vụ đã chọn.</div>
             <div class="row">
@@ -649,8 +706,8 @@
 
         <!-- TAB 2: KHOA / STAFF -->
         <div class="tab-pane" id="tab-staff" style="display:none">
-          <div class="card">
-            <div class="card-title">1. Bơm N SV ĐÃ NỘP + Minh chứng AI Mock (CHƯA duyệt)</div>
+          <div class="card featured">
+            <div class="card-title">1. Bơm trọn bộ 18 SV chuẩn (hoặc N SV) ĐÃ NỘP + AI Mock</div>
             <div class="card-desc">Tạo N SV song song, phủ đủ GREEN / YELLOW / RED / DUPLICATE / TIMEOUT / KHÔNG NỘP /
               NHÁP, chờ AI xong rồi DỪNG để Khoa duyệt.</div>
             <div class="row">
@@ -761,6 +818,7 @@
                 onclick="navigateApp('/admin/results')">Công bố</a> · <a href="javascript:void(0)"
                 onclick="navigateApp('/admin/grounding-import')">Lịch sử Import</a>.</div>
             <div class="row">
+              <button class="btn primary" onclick="runAction('admin/pump-base')">Bơm dữ liệu CTSV (TC1/3/7, CLB TC4, HĐ Trường)</button>
               <button class="btn amber" onclick="runAction('admin/failed-ai')">Job AI lỗi (TIMEOUT &amp; 500)</button>
               <button class="btn" onclick="runAction('admin/profile-issue')">SV báo sai hồ sơ</button>
               <button class="btn" onclick="runAction('admin/prepare-appeals', { appealCount: 2 })">Phúc khảo chờ nhắc
@@ -773,10 +831,13 @@
           </div>
         </div>
 
-        <div>
-          <div style="font-weight:700;margin-bottom:4px;font-size:11px;color:#475569">Nhật ký hoạt động trực tiếp:</div>
+        <details class="compact-box">
+          <summary>
+            <span>📜 Nhật ký hoạt động trực tiếp</span>
+            <span id="latestLogPreview" style="font-size:10px;color:#64748b;font-weight:500;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span>
+          </summary>
           <div class="logbox" id="logBox">Đang tải...</div>
-        </div>
+        </details>
       </div>
     </div>
   </div>
@@ -1041,6 +1102,20 @@
         const l = s.live || {};
         const t = l.term;
         const termText = t ? `${t.status}${t.correctionOnly ? ' (corr)' : ''}` : 'Chưa có';
+        const fmtDl = (label, isoStr) => {
+          if (!isoStr) return `<span class="pill" style="background:#e2e8f0;color:#475569">${label}: —</span>`;
+          const ms = new Date(isoStr).getTime() - Date.now();
+          const ok = ms > 0;
+          const daysLeft = ok ? Math.ceil(ms / 86400000) : 0;
+          const bg = ok ? '#dcfce7' : '#fee2e2';
+          const fg = ok ? '#166534' : '#991b1b';
+          const txt = ok ? `còn ${daysLeft}d` : 'hết hạn';
+          return `<span class="pill" style="background:${bg};color:${fg}" title="${new Date(isoStr).toLocaleString('vi-VN')}">${label}: ${txt}</span>`;
+        };
+        document.getElementById('deadlineBadges').innerHTML = t
+          ? [fmtDl('SV nộp', t.submissionDeadline), fmtDl('Khoa chấm', t.reviewDeadline), fmtDl('Phúc khảo', t.appealDeadline)].join('')
+          : '<span style="color:#64748b">Chưa có kỳ đánh giá</span>';
+        document.getElementById('deadlineStatusSummary').textContent = t ? `${t.code} · ${termText}` : '';
         document.getElementById('statsGrid').innerHTML = [
           ['Kỳ hiện tại', t ? `${t.code} · ${termText}` : 'Chưa có'],
           ['Sinh viên', l.studentCount ?? 0],
@@ -1052,20 +1127,21 @@
 
         document.getElementById('accountsGrid').innerHTML = (s.accounts || []).map((a) => `
           <div class="acc">
-            <div>
-              <div class="role">${a.role} · ${a.label}</div>
-              <code>${a.email}</code>
-              <span class="mk">MK: ${a.password}</span>
+            <div style="min-width:0">
+              <span class="role">${a.role}</span> · <code>${a.email}</code>
+              <span class="mk">(${a.password})</span>
             </div>
-            <div style="display:flex;flex-direction:column;gap:3px">
-              <button class="btn secondary" style="padding:3px 6px;font-size:10px" onclick="copyText('${a.email}', this)">Email</button>
-              <button class="btn secondary" style="padding:3px 6px;font-size:10px" onclick="copyText('${a.password}', this)">MK</button>
+            <div style="display:flex;gap:3px;shrink:0">
+              <button class="btn secondary" style="padding:3px 7px;font-size:10px" onclick="copyText('${a.email}', this)">Email</button>
+              <button class="btn secondary" style="padding:3px 7px;font-size:10px" onclick="copyText('${a.password}', this)">MK</button>
             </div>
           </div>
         `).join('');
 
-        document.getElementById('logBox').innerHTML = (s.logs || []).length
-          ? s.logs.slice().reverse().map((x) => `<div>${x}</div>`).join('')
+        const logs = s.logs || [];
+        document.getElementById('latestLogPreview').textContent = logs.length ? logs[logs.length - 1] : 'Chưa có';
+        document.getElementById('logBox').innerHTML = logs.length
+          ? logs.slice().reverse().map((x) => `<div>${x}</div>`).join('')
           : '<div>Chưa có hoạt động nào.</div>';
       } catch { }
     }

@@ -728,6 +728,13 @@ export const apiClient = {
     return (await http.post('/appeals/'+id+'/remind')).data.data;
   },
 
+  async fetchAppealFileUrl(id: string, fileId: string): Promise<{ url: string; mime: string }> {
+    const response = await http.get('/appeals/' + id + '/attachments/' + fileId, { responseType: 'blob' });
+    const mime = String(response.headers?.['content-type'] || response.data?.type || '');
+    const url = URL.createObjectURL(response.data);
+    return { url, mime };
+  },
+
   async downloadAppealFile(id:string, file:{id:string; name:string}) {
     const response = await http.get('/appeals/'+id+'/attachments/'+file.id, {responseType:'blob'});
     const url = URL.createObjectURL(response.data);
@@ -1030,13 +1037,35 @@ export const apiClient = {
     return res.data.data;
   },
 
-  async previewQuickApproveStudent(studentId: string, termId: string): Promise<any> {
-    const res = await http.get(`/assessments/students/${studentId}/${termId}/quick-approve/preview`);
+  async previewQuickApproveStudent(studentId: string, termId: string, includeMissingEvidenceZero = true): Promise<any> {
+    const res = await http.get(`/assessments/students/${studentId}/${termId}/quick-approve/preview`, {
+      params: { includeMissingEvidenceZero: includeMissingEvidenceZero ? 'true' : 'false' },
+    });
     return res.data.data;
   },
 
-  async executeQuickApproveStudent(studentId: string, termId: string): Promise<any> {
-    const res = await http.post(`/assessments/students/${studentId}/${termId}/quick-approve`, {});
+  async executeQuickApproveStudent(studentId: string, termId: string, includeMissingEvidenceZero = true): Promise<any> {
+    const res = await http.post(`/assessments/students/${studentId}/${termId}/quick-approve`, {
+      includeMissingEvidenceZero,
+    });
+    return res.data.data;
+  },
+
+  async previewBatchQuickApprove(termId: string, studentIds: string[], includeMissingEvidenceZero = true): Promise<any> {
+    const res = await http.post('/assessments/students/quick-approve/preview', {
+      termId,
+      studentIds,
+      includeMissingEvidenceZero,
+    });
+    return res.data.data;
+  },
+
+  async executeBatchQuickApprove(termId: string, studentIds: string[], includeMissingEvidenceZero = true): Promise<any> {
+    const res = await http.post('/assessments/students/quick-approve', {
+      termId,
+      studentIds,
+      includeMissingEvidenceZero,
+    });
     return res.data.data;
   },
 

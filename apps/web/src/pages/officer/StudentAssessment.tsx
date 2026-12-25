@@ -727,15 +727,14 @@ export const StudentAssessment: React.FC = () => {
   const [loadingQuickApprove, setLoadingQuickApprove] = useState(false);
   const [executingQuickApprove, setExecutingQuickApprove] = useState(false);
   const [quickApproveError, setQuickApproveError] = useState('');
+  const [includeMissingEvidenceZero, setIncludeMissingEvidenceZero] = useState(true);
 
-  const handleOpenQuickApproveModal = async () => {
-    if (!canFinalizeSheet) return;
+  const loadQuickApprovePreview = async (includeZero: boolean) => {
     setQuickApprovePreview(null);
     setQuickApproveError('');
-    setShowQuickApproveModal(true);
     setLoadingQuickApprove(true);
     try {
-      const data = await apiClient.previewQuickApproveStudent(studentId, termId);
+      const data = await apiClient.previewQuickApproveStudent(studentId, termId, includeZero);
       if (current.current === context) setQuickApprovePreview(data);
     } catch (err: any) {
       setQuickApproveError(err.response?.data?.message || err.message || 'Không kiểm tra được dữ liệu duyệt nhanh.');
@@ -744,11 +743,18 @@ export const StudentAssessment: React.FC = () => {
     }
   };
 
+  const handleOpenQuickApproveModal = async () => {
+    if (!canFinalizeSheet) return;
+    setShowQuickApproveModal(true);
+    setIncludeMissingEvidenceZero(true);
+    await loadQuickApprovePreview(true);
+  };
+
   const handleConfirmQuickApprove = async () => {
     setExecutingQuickApprove(true);
     setQuickApproveError('');
     try {
-      const res = await apiClient.executeQuickApproveStudent(studentId, termId);
+      const res = await apiClient.executeQuickApproveStudent(studentId, termId, includeMissingEvidenceZero);
       setShowQuickApproveModal(false);
       await load();
       toast.success(
@@ -1694,6 +1700,27 @@ export const StudentAssessment: React.FC = () => {
               <div className="rounded-lg bg-rose-50 border border-rose-200 p-3 text-xs text-rose-800">{quickApproveError}</div>
             ) : quickApprovePreview ? (
               <div className="space-y-3 flex-1 overflow-y-auto text-xs">
+                <div className="rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-amber-950 flex items-center justify-between gap-2">
+                  <label className="inline-flex items-center gap-2 cursor-pointer font-medium">
+                    <input
+                      type="checkbox"
+                      checked={includeMissingEvidenceZero}
+                      disabled={loadingQuickApprove || executingQuickApprove}
+                      onChange={(e) => {
+                        const next = e.target.checked;
+                        setIncludeMissingEvidenceZero(next);
+                        void loadQuickApprovePreview(next);
+                      }}
+                      className="rounded border-amber-400 text-amber-600 focus:ring-amber-500"
+                    />
+                    <span>Chốt 0đ cho tiêu chí SV tự chấm &gt; 0đ nhưng không có minh chứng/căn cứ</span>
+                  </label>
+                  {(quickApprovePreview.missingEvidenceZeroCount ?? 0) > 0 && (
+                    <span className="shrink-0 rounded bg-amber-200/80 px-1.5 py-0.5 text-[11px] font-bold text-amber-950">
+                      {quickApprovePreview.missingEvidenceZeroCount} tiêu chí
+                    </span>
+                  )}
+                </div>
                 <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 space-y-1.5">
                   <div className="font-bold text-emerald-900">
                     Sẽ duyệt: {quickApprovePreview.evidencesToApprove?.length || 0} minh chứng GREEN sạch &amp; {quickApprovePreview.criteriaToFinalize?.length || 0} tiêu chí
@@ -1713,7 +1740,11 @@ export const StudentAssessment: React.FC = () => {
                       {quickApprovePreview.criteriaToFinalize.map((c: any) => (
                         <li key={c.criterionId}>
                           <strong>TC{c.code}</strong> ({c.name}): chốt <strong>{c.suggestedScore ?? 'theo aggregator'}đ</strong>
-                          {c.scoreDiffers && (
+                          {c.autoZeroNoEvidence ? (
+                            <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
+                              Không có minh chứng (SV tự chấm {c.selfScore}đ) → Chốt 0đ
+                            </span>
+                          ) : c.scoreDiffers && (
                             <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
                               SV tự chấm {c.selfScore}đ → Chốt {c.suggestedScore}đ
                             </span>

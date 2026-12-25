@@ -189,8 +189,14 @@ export class AssessmentsController {
     @CurrentUser() staff: { id: string; role: Role; facultyId?: string },
     @Param('studentId') studentId: string,
     @Param('termId') termId: string,
+    @Query('includeMissingEvidenceZero') includeMissingEvidenceZero?: string,
   ) {
-    return this.assessments.previewQuickApproveStudent(staff, studentId, termId);
+    return this.assessments.previewQuickApproveStudent(
+      staff,
+      studentId,
+      termId,
+      includeMissingEvidenceZero !== 'false',
+    );
   }
 
   @Post('students/:studentId/:termId/quick-approve')
@@ -200,8 +206,44 @@ export class AssessmentsController {
     @CurrentUser() staff: { id: string; role: Role; facultyId?: string; fullName?: string },
     @Param('studentId') studentId: string,
     @Param('termId') termId: string,
+    @Body() body?: { includeMissingEvidenceZero?: boolean },
   ) {
-    return this.assessments.executeQuickApproveStudent(staff, studentId, termId);
+    return this.assessments.executeQuickApproveStudent(
+      staff,
+      studentId,
+      termId,
+      body?.includeMissingEvidenceZero !== false,
+    );
+  }
+
+  @Post('students/quick-approve/preview')
+  @Roles(Role.STAFF)
+  @ApiOperation({ summary: 'Xem trước duyệt nhanh phần sạch (Approve-by-Exception) theo lô sinh viên' })
+  previewBatchQuickApprove(
+    @CurrentUser() staff: { id: string; role: Role; facultyId?: string },
+    @Body() body: { termId: string; studentIds: string[]; includeMissingEvidenceZero?: boolean },
+  ) {
+    return this.assessments.previewBatchQuickApprove(
+      staff,
+      body.termId,
+      body.studentIds,
+      body.includeMissingEvidenceZero !== false,
+    );
+  }
+
+  @Post('students/quick-approve')
+  @Roles(Role.STAFF)
+  @ApiOperation({ summary: 'Thực thi duyệt nhanh phần sạch (Approve-by-Exception) theo lô sinh viên' })
+  executeBatchQuickApprove(
+    @CurrentUser() staff: { id: string; role: Role; facultyId?: string; fullName?: string },
+    @Body() body: { termId: string; studentIds: string[]; includeMissingEvidenceZero?: boolean },
+  ) {
+    return this.assessments.executeBatchQuickApprove(
+      staff,
+      body.termId,
+      body.studentIds,
+      body.includeMissingEvidenceZero !== false,
+    );
   }
 
   @Post('batch-finalize')

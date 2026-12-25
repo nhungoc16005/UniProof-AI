@@ -192,7 +192,11 @@ export class ConductScoresService {
         orderBy: [{ term: { startDate: 'asc' } }, { revision: 'desc' }],
       }),
       this.prisma.assessmentHandoff.findMany({
-        where: { studentId, status: 'EXCLUDED' },
+        where: {
+          studentId,
+          status: 'EXCLUDED',
+          OR: [{ exclusionReason: { not: null } }, { notSubmittedReason: null }],
+        },
         select: { termId: true },
       }),
     ]);

@@ -585,12 +585,12 @@ export const ResultReports: React.FC<{ admin?: boolean }> = ({ admin = false }) 
                                           ? 'bg-[#F0F9FF] text-[#0369A1]'
                                           : r.classification === 'Trung bình'
                                           ? 'bg-[#FFFBEB] text-[#92400E]'
-                                          : r.classification === 'Yếu'
+                                          : r.classification === 'Yếu' || r.classification === 'Kém'
                                           ? 'bg-[#FEF2F2] text-[#991B1B]'
                                           : 'text-slate-500'
                                       }`}
                                     >
-                                      {r.state === 'NOT_SUBMITTED_RECORDED' ? '—' : r.classification || 'Chưa công bố'}
+                                      {r.state === 'NOT_SUBMITTED_RECORDED' && (r.exclusionReason || !r.notSubmittedReason) ? '—' : r.classification || 'Chưa công bố'}
                                     </span>
                                   </td>
                                   <td className="py-2.5 px-3.5 text-right whitespace-nowrap">

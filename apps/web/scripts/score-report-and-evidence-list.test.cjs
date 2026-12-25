@@ -175,6 +175,9 @@ function loadRealComponent(filePath, mockModules = {}, transformSource = value =
     if (request.endsWith('/sourceLink') || request.endsWith('lib/sourceLink')) {
       return { renderGroundingSource: (s) => s || null };
     }
+    if (request.endsWith('/AppealAttachments')) {
+      return { AppealAttachments: () => null };
+    }
     return require(request);
   };
 

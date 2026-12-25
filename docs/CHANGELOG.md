@@ -1,5 +1,50 @@
 # Nhật ký công việc
 
+## 2026-12-25 — Điền sẵn trường mặc định `0`/`false`/`NONE` cho `resolveZeroSelfScoreDefault` (`TC4–TC16`)
+
+- **Phạm vi:** [assessments.service.ts](../apps/backend/src/assessments/assessments.service.ts), [d1-staff-grading-fixes.test.cjs](../apps/backend/test/d1-staff-grading-fixes.test.cjs).
+- **Thay đổi thực tế:**
+  - Bổ sung `buildZeroFallbackVerifiedData` điền sẵn giá trị `false`/`0`/`NONE` tương ứng với từng tiêu chí (`organizerConfirmation: false` cho TC13, `eligibleMembership: false` cho TC4, `awardTier: 'NONE'` cho TC5, v.v.) vào `verifiedData` khi tự gợi ý `0đ`, tránh bị `evaluateRubricCriterion` đẩy ngược về `Chưa thể tính` (`NEEDS_VERIFICATION`).
+  - Tự động hồi phục các bản ghi cũ có `autoZeroFromSelfScore` / `autoZeroNoEvidence` nhưng bị `suggestedScore = null`.
+- **Kiểm chứng:** `d1-staff-grading-fixes.test.cjs` & `approve-by-exception.test.cjs` (**15/15 PASS**), Backend `tsc --noEmit && npm run build` (**0 lỗi**).
+
+## 2026-12-25 — Phương án A: Tự gợi ý 0đ cho tiêu chí tự chấm > 0đ nhưng không có minh chứng/căn cứ
+
+- **Phạm vi:**
+  - **Backend:** [assessments.service.ts](../apps/backend/src/assessments/assessments.service.ts), [assessments.controller.ts](../apps/backend/src/assessments/assessments.controller.ts), [approve-by-exception.test.cjs](../apps/backend/test/approve-by-exception.test.cjs).
+  - **Frontend:** [apiClient.ts](../apps/web/src/lib/apiClient.ts), [EvaluationBoard.tsx](../apps/web/src/components/EvaluationBoard.tsx), [StudentAssessment.tsx](../apps/web/src/pages/officer/StudentAssessment.tsx).
+- **Thay đổi thực tế:**
+  1. `resolveZeroSelfScoreDefault` áp dụng cho nhóm tiêu chí cần minh chứng/hoạt động/CLB (`TC4, 5, 8, 9, 10, 12, 13, 14, 15, 16`) kể cả khi `selfScore > 0` nếu không có minh chứng, hoạt động `CONFIRMED` hay `ClubLeadershipGrounding`: gợi ý `0đ` với `verificationNote`/`officialReason` rõ ràng: `"Không có minh chứng/căn cứ xác minh (SV tự chấm Xđ) — chốt 0đ"`. Nhóm `AUTO_SYNC` (`TC1, TC3, TC7`) giữ nguyên bắt buộc import dữ liệu từ Admin/Khoa.
+  2. Trên 2 modal **`Duyệt nhanh phần sạch`** (`EvaluationBoard.tsx` & `StudentAssessment.tsx`) bổ sung checkbox **`Chốt 0đ cho tiêu chí SV tự chấm > 0đ nhưng không có minh chứng/căn cứ`** (mặc định bật) và đánh dấu rõ các tiêu chí sẽ hạ về `0đ` trước khi xác nhận.
+- **Kiểm chứng:**
+  - Backend: `npx tsc --noEmit && npm run build` (**0 lỗi**); 20 bộ pure unit tests backend (`node --test ...`) → **PASS**.
+  - Frontend: `tsc -p apps/web/tsconfig.json --noEmit` & `BROWSERSLIST="defaults" npm --prefix apps/web run build` (**0 lỗi**); `node --test apps/web/scripts/*.test.cjs` → **PASS**.
+
+## 2026-12-25 — Nút `Duyệt nhanh phần sạch (N)` theo lô ngay trên Danh sách đánh giá SV (`/officer/students`)
+
+- **Phạm vi:**
+  - **Backend:** [assessments.controller.ts](../apps/backend/src/assessments/assessments.controller.ts), [assessments.service.ts](../apps/backend/src/assessments/assessments.service.ts), [approve-by-exception.test.cjs](../apps/backend/test/approve-by-exception.test.cjs).
+  - **Frontend:** [apiClient.ts](../apps/web/src/lib/apiClient.ts), [EvaluationBoard.tsx](../apps/web/src/components/EvaluationBoard.tsx).
+- **Thay đổi thực tế:**
+  1. Bổ sung `POST /assessments/students/quick-approve/preview` và `POST /assessments/students/quick-approve` cho `Role.STAFF` (tối đa 100 SV/lần), tái sử dụng `previewQuickApproveStudent` / `executeQuickApproveStudent` để tự duyệt minh chứng `GREEN` sạch và chốt tiêu chí đủ căn cứ theo `suggestedScore`, đồng thời dừng lại ở các tiêu chí có vấn đề và báo riêng blocker từng SV.
+  2. Thêm nút **`Duyệt nhanh phần sạch (N)`** và modal xem trước / kết quả ngay trên `EvaluationBoard.tsx` (`/officer/students`), giúp Khoa xử lý nhanh nhiều SV mà không cần mở từng phiếu.
+- **Kiểm chứng:**
+  - Backend: `npm --prefix apps/backend run build` (**0 lỗi**); `node --test apps/backend/test/approve-by-exception.test.cjs` (**5/5 PASS**).
+  - Frontend: `tsc -p apps/web/tsconfig.json --noEmit` & `BROWSERSLIST="defaults" npm --prefix apps/web run build` (**0 lỗi**).
+
+## 2026-12-25 — Phân biệt Không nộp phiếu (0 điểm · Kém) và Miễn đánh giá (`null`)
+
+- **Phạm vi:**
+  - **Backend:** [workflow.service.ts](../apps/backend/src/evaluation-workflow/workflow.service.ts), [reports.service.ts](../apps/backend/src/reports/reports.service.ts), [conduct-scores.service.ts](../apps/backend/src/conduct-scores/conduct-scores.service.ts), [exclusion-and-restore.test.cjs](../apps/backend/test/exclusion-and-restore.test.cjs).
+  - **Frontend:** [EvaluationBoard.tsx](../apps/web/src/components/EvaluationBoard.tsx), [ResultReports.tsx](../apps/web/src/components/ResultReports.tsx).
+  - *(Không đổi `schema.prisma`.)*
+- **Thay đổi thực tế:**
+  1. **Không nộp phiếu (`AssessmentHandoff.status = 'EXCLUDED'` có `notSubmittedReason`, không có `exclusionReason`):** Khi CTSV công bố (`publish`), tự tạo `AssessmentPublication` **0 điểm (`Kém`)** kèm thông báo `RESULT_PUBLISHED` cho SV; hiển thị `0 đ · Kém` trên bảng kết quả, xuất Excel `0`/`Kém`, và tính vào điểm trung bình lớp/kỳ (`reports.service.ts`) cũng như điểm trung bình tích lũy nhiều kỳ (`conduct-scores.service.ts`).
+  2. **Miễn đánh giá / Nghỉ học tạm thời (`exclusionReason` do Admin loại trừ):** Giữ nguyên `officialScore = null`, `classification = null` (`—`), không tính `0đ` vào điểm trung bình lớp/kỳ hay lịch sử tích lũy.
+- **Kiểm chứng:**
+  - Backend: `npm --prefix apps/backend run build` (**0 lỗi**); `node --test apps/backend/test/exclusion-and-restore.test.cjs apps/backend/test/deadline-and-closure.test.cjs apps/backend/test/final-polish-fixes.test.cjs apps/backend/test/rbac-and-logic-fixes.test.cjs` → **38/38 PASS** (gồm 2 ca mới `Ca 7` & `Ca 8`).
+  - Frontend: `tsc -p apps/web/tsconfig.json --noEmit` (**0 lỗi**); `BROWSERSLIST="defaults" npm --prefix apps/web run build` (**0 lỗi**, `1717 modules`).
+
 ## 2026-12-24 — Vá P1 & P2 sau kiểm toán nghiệm thu 6 Agent (nhánh `fix/final-ux-polish-20261224`)
 
 - **Phạm vi:**

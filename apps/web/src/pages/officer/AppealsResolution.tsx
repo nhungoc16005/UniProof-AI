@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { apiClient } from '../../lib/apiClient';
+import { AppealAttachments } from '../../components/shared/AppealAttachments';
 import { PageHeader } from '../../components/shared/PageHeader';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import {
@@ -563,20 +564,13 @@ export const AppealsResolution: React.FC = () => {
                   {error}
                 </div>
               )}
-              {opened.attachments?.map((file: { id: string; name: string }) => (
-                <button
-                  type="button"
-                  key={file.id}
-                  className="block text-sm text-blue-700 underline break-all"
-                  onClick={() =>
-                    apiClient
-                      .downloadAppealFile(opened.id, file)
-                      .catch(() => setError('Không tải được tệp đính kèm'))
-                  }
-                >
-                  Tải {file.name}
-                </button>
-              ))}
+              {!!opened.attachments?.length && (
+                <AppealAttachments
+                  appealId={opened.id}
+                  attachments={opened.attachments}
+                  onError={(msg) => setError(msg)}
+                />
+              )}
               {opened.resolutionNote && (
                 <div>
                   <label className="text-xs font-bold uppercase tracking-wider text-[#059669]">

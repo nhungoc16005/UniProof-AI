@@ -309,8 +309,10 @@ export class WorkflowService {
       const targetCriteria = [...(criteriaByRubric.get(row.rubricVersionId) ?? [])];
       const finalized = targetCriteria.filter(id => finalizedByStudent.get(row.studentId)?.has(id)).length;
       const pendingEvidence = evidenceCounts.get(row.studentId) ?? 0;
-      const publication = row.status === 'EXCLUDED' ? undefined : publicationByStudent.get(row.studentId);
-      const score = (publication?.snapshot as { totalScore?: number } | null)?.totalScore;
+      const isAdminExcluded = row.status === 'EXCLUDED' && (!!row.exclusionReason || !row.notSubmittedReason);
+      const publication = isAdminExcluded ? undefined : publicationByStudent.get(row.studentId);
+      const pubSnap = publication?.snapshot as { totalScore?: number; classification?: string } | null;
+      const score = pubSnap?.totalScore;
       const officialScore = typeof score === 'number' ? score : null;
       const pendingAppeals = appealCounts.get(row.studentId) ?? 0;
       const blockers = sendBlockers(submission?.status === 'SUBMITTED', targetCriteria.length > 0 && finalized === targetCriteria.length, pendingEvidence, pendingAppeals);
@@ -345,7 +347,7 @@ export class WorkflowService {
       return { ...row, stage,
         ...(unpaged ? {
           officialScore, publicationRevision: publication?.revision ?? null,
-          classification: row.status === 'EXCLUDED' ? null : officialScore === null ? 'Chưa công bố' : classification(officialScore),
+          classification: isAdminExcluded ? null : officialScore === null ? 'Chưa công bố' : pubSnap?.classification || classification(officialScore),
         } : {}),
         pendingSupplements, requiresFeedback: row.status === 'RETURNED' && !publication, batchBlockers, canRecordNotSubmitted, canRestore, snapshot: undefined, student: usersById.get(row.studentId), class: classesById.get(row.classId), faculty: facultiesById.get(row.facultyId), submissionStatus: submission?.status ?? 'DRAFT', finalizedCriteria: finalized, totalCriteria: targetCriteria.length, pendingEvidence, pendingAppeals, ready, blockers, reviewWindow, canReview, canVerify: canReview, canFinalize: canReview && !reviewWindow?.finalizeReason, canSend: actor.role === Role.STAFF && ready, state, publication: publication ? { revision: publication.revision, publishedAt: publication.publishedAt } : null };
     });
@@ -785,6 +787,7 @@ export class WorkflowService {
       const conditions = await this.conditions(actor, termId, tx);
       if (!conditions.canPublish) throw new BadRequestException({ message: conditions.publishBlockers.join('; '), blockers: conditions.publishBlockers });
       const rows = await tx.assessmentHandoff.findMany({ where: { termId } });
+      const rubricCache = new Map<string, any[]>();
       let published = 0;
       for (const row of rows.filter(r => r.status === 'SENT')) {
         const existing = await tx.assessmentPublication.findUnique({ where: { studentId_termId_revision: { studentId: row.studentId, termId, revision: row.revision } } });
@@ -793,6 +796,60 @@ export class WorkflowService {
         await tx.assessmentPublication.create({ data: { studentId: row.studentId, termId, rubricVersionId: row.rubricVersionId, revision: row.revision, snapshot: row.snapshot, publishedById: actor.id } });
         await tx.publicationCorrectionRequest.updateMany({ where: { handoffId: row.id, status: 'FACULTY_RESUBMITTED' }, data: { status: 'REPUBLISHED', resultingRevision: row.revision } });
         await tx.notification.create({ data: { userId: row.studentId, type: 'RESULT_PUBLISHED', eventKey: 'RESULT_PUBLISHED', dedupeKey: `publication:${row.studentId}:${termId}:${row.revision}`, title: term.correctionOnly ? 'Đã đính chính kết quả rèn luyện' : 'Đã công bố tạm kết quả rèn luyện', content: term.correctionOnly ? term.name + ' · Xem kết quả đã đính chính.' : `${term.name}: mở bảng điểm để xem kết quả và hạn phúc khảo hiện hành.`, targetPath: `/student/scores?termId=${encodeURIComponent(termId)}`, metadata: { termId, revision: row.revision } } });
+        published++;
+      }
+      for (const row of rows.filter(r => r.status === 'EXCLUDED' && !!r.notSubmittedReason && !r.exclusionReason)) {
+        const existing = await tx.assessmentPublication.findUnique({ where: { studentId_termId_revision: { studentId: row.studentId, termId, revision: row.revision } } });
+        if (existing) continue;
+        let zeroCategories = rubricCache.get(row.rubricVersionId);
+        if (!zeroCategories) {
+          const rv = await tx.rubricVersion.findUnique({
+            where: { id: row.rubricVersionId },
+            include: { categories: { orderBy: { position: 'asc' }, include: { criteria: { orderBy: { code: 'asc' } } } } },
+          });
+          zeroCategories = (rv?.categories ?? []).map(c => ({
+            key: c.code,
+            name: c.name,
+            maxScore: c.maxScore,
+            score: 0,
+            criteria: c.criteria.map(cr => ({
+              id: cr.id,
+              code: cr.code,
+              name: cr.name,
+              maxScore: cr.maxScore,
+              assessment: null,
+            })),
+          }));
+          rubricCache.set(row.rubricVersionId, zeroCategories);
+        }
+        await tx.assessmentPublication.create({
+          data: {
+            studentId: row.studentId,
+            termId,
+            rubricVersionId: row.rubricVersionId,
+            revision: row.revision,
+            snapshot: {
+              totalScore: 0,
+              classification: 'Kém',
+              notSubmitted: true,
+              notSubmittedReason: row.notSubmittedReason,
+              categories: zeroCategories,
+            },
+            publishedById: actor.id,
+          },
+        });
+        await tx.notification.create({
+          data: {
+            userId: row.studentId,
+            type: 'RESULT_PUBLISHED',
+            eventKey: 'RESULT_PUBLISHED',
+            dedupeKey: `publication:${row.studentId}:${termId}:${row.revision}`,
+            title: 'Đã công bố kết quả rèn luyện (0 điểm — Không nộp phiếu)',
+            content: `${term.name}: Ghi nhận không nộp phiếu (${row.notSubmittedReason}). Điểm rèn luyện: 0/100 (Xếp loại: Kém).`,
+            targetPath: `/student/scores?termId=${encodeURIComponent(termId)}`,
+            metadata: { termId, revision: row.revision, notSubmitted: true },
+          },
+        });
         published++;
       }
       await tx.term.update({ where: { id: termId }, data: { status: 'REVIEWING' } });

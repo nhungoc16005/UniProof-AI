@@ -16,18 +16,20 @@ export class ReportsService {
 
   async results(actor: WorkflowActor, termId?: string, query: WorkflowQueryDto = new WorkflowQueryDto(), unpaged = false) {
     const data = await this.data(actor, termId, query);
+    const isAdminExcluded = (r: { status: string; exclusionReason?: string | null; notSubmittedReason?: string | null }) =>
+      r.status === 'EXCLUDED' && (!!r.exclusionReason || !r.notSubmittedReason);
     const items = await Promise.all(data.items.map(async row => {
-      const excluded = row.status === 'EXCLUDED';
-      const legacy = !excluded && !data.term.workflowEnabled && row.rubricVersionId
+      const excluded = isAdminExcluded(row);
+      const legacy = !excluded && row.status !== 'EXCLUDED' && !data.term.workflowEnabled && row.rubricVersionId
         ? await this.workflow.snapshot(this.prisma, row.studentId, data.term.id, row.rubricVersionId) : null;
       const officialScore = excluded ? null : row.officialScore ?? (legacy?.complete ? legacy.totalScore : null);
       return {
         ...row, officialScore,
-        classification: excluded ? null : officialScore === null ? 'Chưa công bố' : classification(officialScore),
+        classification: excluded ? null : officialScore === null ? 'Chưa công bố' : row.classification || classification(officialScore),
         source: excluded ? 'EXCLUDED' : row.publication ? 'PUBLICATION' : legacy?.complete ? 'LEGACY_RUBRIC' : 'UNPUBLISHED',
       };
     }));
-    const excludedStudents = items.filter(r => r.status === 'EXCLUDED').length;
+    const excludedStudents = items.filter(isAdminExcluded).length;
     const facultyProgress = data.facultyProgress.map(f => ({
       ...f, published: items.filter(r => r.facultyId === f.id && r.officialScore !== null).length,
     }));
@@ -37,7 +39,7 @@ export class ReportsService {
     const classProgress = [...new Set(items.map(r => r.classId))].map(id => {
       const rows = items.filter(r => r.classId === id);
       const scored = rows.filter(r => r.officialScore !== null);
-      const excluded = rows.filter(r => r.status === 'EXCLUDED').length;
+      const excluded = rows.filter(isAdminExcluded).length;
       return { id, excluded, code: rows[0]?.class?.code, total: rows.length, completed: scored.length, pending: rows.length - scored.length - excluded, average: scored.length ? Number((scored.reduce((n,r) => n + r.officialScore!, 0) / scored.length).toFixed(2)) : null };
     });
     return { ...data, facultyProgress, excludedStudents, classProgress, items: unpaged ? items : items.slice((data.page - 1) * data.pageSize, data.page * data.pageSize), source: data.term.workflowEnabled ? 'LATEST_PUBLICATION' : 'LEGACY_RUBRIC', totalEvaluated: completed.length, pendingStudents: items.length - completed.length - excludedStudents, averageScore: completed.length ? Number((completed.reduce((n,r) => n + r.officialScore!, 0) / completed.length).toFixed(2)) : null, distribution };
@@ -72,7 +74,7 @@ export class ReportsService {
     const [handoffs, publications, appeals, faculties] = await Promise.all([
       this.prisma.assessmentHandoff.findMany({
         where: { termId: { in: termIds }, ...(targetFacultyId ? { facultyId: targetFacultyId } : {}) },
-        select: { termId: true, studentId: true, status: true },
+        select: { termId: true, studentId: true, status: true, exclusionReason: true, notSubmittedReason: true },
       }),
       this.prisma.assessmentPublication.findMany({
         where: { termId: { in: termIds } },
@@ -104,16 +106,18 @@ export class ReportsService {
       }
     }
 
+    const isAdminExcludedHandoff = (h: { status: string; exclusionReason?: string | null; notSubmittedReason?: string | null }) =>
+      h.status === 'EXCLUDED' && (!!h.exclusionReason || !h.notSubmittedReason);
     const trendRows = terms.map(term => {
       const termHandoffs = handoffs.filter(h => h.termId === term.id);
       const totalStudents = termHandoffs.length;
-      const excludedStudents = termHandoffs.filter(h => h.status === 'EXCLUDED').length;
+      const excludedStudents = termHandoffs.filter(isAdminExcludedHandoff).length;
       const sentCount = termHandoffs.filter(h => h.status === 'SENT').length;
       const distribution = { XUAT_SAC: 0, TOT: 0, KHA: 0, TRUNG_BINH: 0, YEU: 0 };
       const scores: number[] = [];
 
       for (const h of termHandoffs) {
-        if (h.status === 'EXCLUDED') continue;
+        if (isAdminExcludedHandoff(h)) continue;
         const score = latestPubByTermStudent.get(`${term.id}:${h.studentId}`);
         if (typeof score === 'number') {
           scores.push(score);
