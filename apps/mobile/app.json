@@ -1,0 +1,28 @@
+{
+  "expo": {
+    "name": "EduPoint Sinh viên",
+    "slug": "edupoint-student",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "edupoint",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": false,
+      "infoPlist": {
+        "NSCameraUsageDescription": "EduPoint cần quyền truy cập Camera để chụp ảnh giấy chứng nhận và minh chứng hoạt động rèn luyện.",
+        "NSPhotoLibraryUsageDescription": "EduPoint cần quyền truy cập Thư viện ảnh để chọn minh chứng điểm rèn luyện và tệp đính kèm phúc khảo."
+      }
+    },
+    "android": {
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.READ_MEDIA_IMAGES"
+      ]
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store"
+    ]
+  }
+}
