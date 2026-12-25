@@ -1,7 +1,7 @@
 {
   "add_cross_attention": false,
   "architectures": [
-    "RobertaForSequenceClassification"
+    "XLMRobertaForSequenceClassification"
   ],
   "attention_probs_dropout_prob": 0.1,
   "bos_token_id": 0,
@@ -13,44 +13,44 @@
   "hidden_size": 768,
   "id2label": {
     "0": "KHONG_HOP_LE",
-    "1": "MUC_4",
-    "2": "MUC_5",
-    "3": "MUC_8",
-    "4": "MUC_9",
-    "5": "MUC_10",
-    "6": "MUC_12",
-    "7": "MUC_13",
-    "8": "MUC_14",
-    "9": "MUC_15",
-    "10": "MUC_16"
+    "1": "MUC_10",
+    "2": "MUC_12",
+    "3": "MUC_13",
+    "4": "MUC_14",
+    "5": "MUC_15",
+    "6": "MUC_16",
+    "7": "MUC_4",
+    "8": "MUC_5",
+    "9": "MUC_8",
+    "10": "MUC_9"
   },
   "initializer_range": 0.02,
   "intermediate_size": 3072,
   "is_decoder": false,
   "label2id": {
     "KHONG_HOP_LE": 0,
-    "MUC_10": 5,
-    "MUC_12": 6,
-    "MUC_13": 7,
-    "MUC_14": 8,
-    "MUC_15": 9,
-    "MUC_16": 10,
-    "MUC_4": 1,
-    "MUC_5": 2,
-    "MUC_8": 3,
-    "MUC_9": 4
+    "MUC_10": 1,
+    "MUC_12": 2,
+    "MUC_13": 3,
+    "MUC_14": 4,
+    "MUC_15": 5,
+    "MUC_16": 6,
+    "MUC_4": 7,
+    "MUC_5": 8,
+    "MUC_8": 9,
+    "MUC_9": 10
   },
   "layer_norm_eps": 1e-05,
-  "max_position_embeddings": 258,
-  "model_type": "roberta",
+  "max_position_embeddings": 514,
+  "model_type": "xlm-roberta",
   "num_attention_heads": 12,
   "num_hidden_layers": 12,
+  "output_past": true,
   "pad_token_id": 1,
   "position_embedding_type": "absolute",
   "tie_word_embeddings": true,
-  "tokenizer_class": "PhobertTokenizer",
   "transformers_version": "5.20.2",
   "type_vocab_size": 1,
-  "use_cache": true,
-  "vocab_size": 64001
+  "use_cache": false,
+  "vocab_size": 250002
 }

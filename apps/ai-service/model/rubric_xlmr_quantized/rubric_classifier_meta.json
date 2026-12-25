@@ -1,0 +1,30 @@
+{
+  "modelName": "xlm-roberta-base",
+  "modelVersion": "4.0.0",
+  "trainedAt": "2026-12-25T14:04:07.174900+00:00",
+  "trainSamples": 768,
+  "valSamples": 96,
+  "testSamples": 96,
+  "temperature": 1.1065,
+  "testMetrics": {
+    "accuracy": 0.9167,
+    "macro_f1": 0.9224,
+    "weighted_f1": 0.9187,
+    "accuracy_orig52": 0.9231,
+    "confusion_matrix": {
+      "labels": [
+        "KHONG_HOP_LE",
+        "MUC_10",
+        "MUC_12",
+        "MUC_13",
+        "MUC_14",
+        "MUC_15",
+        "MUC_16",
+        "MUC_4",
+        "MUC_5",
+        "MUC_8",
+        "MUC_9"
+      ]
+    }
+  }
+}

@@ -1,5 +1,19 @@
 # Nhật ký công việc
 
+## 2026-12-25 — Nâng cấp model phân loại tiêu chí `XLM-RoBERTa Base` INT8 (`v4.0.0`) & bổ sung hard-examples
+
+- **Phạm vi:**
+  - **AI Service:** [predictor.py](../apps/ai-service/src/predictor.py), `apps/ai-service/model/rubric_xlmr_quantized/` (`model_quantized.onnx` 266.99 MB, `config.json`, `tokenizer.json`, `tokenizer_config.json`, `rubric_classifier_meta.json`). *(Đã xóa `apps/ai-service/model/rubric_phobert_quantized/` ~517 MB để nhẹ máy; lưu thông số bản cũ `v3.0.0`: `vinai/phobert-base-v2`, `996 train / 71 val / 70 test`, `Accuracy = 84.29%`, `Macro-F1 = 82.00%`, `Weighted-F1 = 83.91%`, `temperature = 1.1542`, `eceBefore = 0.0832`, `eceAfter = 0.0561`.)*
+  - **Research / Training:** [add_hard_examples_train.py](../research/unified-training/add_hard_examples_train.py), [EduPoint_Model_Comparison_Kaggle.ipynb](../research/unified-training/EduPoint_Model_Comparison_Kaggle.ipynb), [train.csv](../research/unified-training/activity_dataset/train.csv), `research/unified-training/edupoint_phobert_dataset_1096.zip`.
+- **Thay đổi thực tế:**
+  1. Bổ sung 40 hard-examples vào `train.csv` (`728 → 768` mẫu; giữ nguyên `val.csv` 96, `test.csv` 96, `test_base_backup.csv` 52, 0 trùng lặp) cho các cặp ranh giới `MUC_9`/`MUC_5`, `MUC_12`/`MUC_10`, `MUC_13`/`MUC_4`, `MUC_4`/`MUC_5`.
+  2. Huấn luyện & so sánh 3 mô hình trên Kaggle (`xlm-roberta-base`, `vinai/phobert-base-v2`, `uitnlp/visobert`): `XLM-RoBERTa Base` đạt cao nhất (**Test 96:** `Accuracy = 91.67%`, `Macro-F1 = 92.24%`, `Weighted-F1 = 91.87%`; **Test gốc 52:** `Accuracy = 92.31%`), xuất ONNX INT8 (`model_quantized.onnx`, `266.99 MB`, `temperature = 1.1065`).
+  3. Tích hợp `rubric_xlmr_quantized/` vào `apps/ai-service/model/`, ưu tiên `rubric_xlmr_quantized` lên đầu `ONNX_CANDIDATE_DIRS` trong `predictor.py`, và nạp fallback `id2label` từ `config.json` (đảm bảo khớp thứ tự nhãn alphabet `0..10` của model mới).
+- **Kiểm chứng & giới hạn:**
+  - `python3 -m py_compile apps/ai-service/src/predictor.py` → **OK**.
+  - Kiểm tra resolve đường dẫn (`_resolve_onnx_dir()`, `_resolve_onnx_model_file()`, `rubric_classifier_meta.json`) → **OK** (`model_quantized.onnx`, `xlm-roberta-base` v4.0.0).
+  - **Giới hạn:** Môi trường Python hệ thống trên máy Mac chưa cài `onnxruntime`/`transformers` nên chưa chạy suy luận live qua `predictor.py` trên máy local; file `model_quantized.onnx` đã được kiểm chứng chạy độc lập trên Kaggle (`[INT8 ĐỘC LẬP OK] (1, 11)`).
+
 ## 2026-12-25 — Đợt vá mini cuối cùng trước Go-Live (Final Polish)
 
 - **Phạm vi:**

@@ -1,21 +1,21 @@
 {
-  "total_labeled": 288,
-  "train_count": 184,
-  "val_count": 52,
-  "test_count": 52,
+  "total_labeled": 920,
+  "train_count": 728,
+  "val_count": 96,
+  "test_count": 96,
   "added_to_train": 29,
   "criterion_distribution_train": {
-    "MUC_12": 47,
-    "MUC_5": 16,
-    "MUC_8": 16,
-    "MUC_9": 15,
-    "MUC_13": 15,
-    "MUC_10": 14,
-    "MUC_4": 14,
-    "KHONG_HOP_LE": 13,
-    "MUC_14": 12,
-    "MUC_15": 11,
-    "MUC_16": 11
+    "MUC_12": 106,
+    "MUC_5": 68,
+    "MUC_4": 64,
+    "MUC_9": 66,
+    "MUC_13": 66,
+    "MUC_8": 68,
+    "MUC_16": 54,
+    "MUC_15": 54,
+    "MUC_10": 64,
+    "MUC_14": 56,
+    "KHONG_HOP_LE": 62
   },
   "criterion_distribution_all": {
     "MUC_12": 67,
@@ -36,5 +36,32 @@
     "HUMAN_EXCEL": 51,
     "UNIFIED_REAL_OCR": 23,
     "BILINGUAL_CURATED": 6
+  },
+  "added_dut_web_ocr": 360,
+  "criterion_distribution_val": {
+    "MUC_15": 8,
+    "MUC_5": 9,
+    "MUC_8": 8,
+    "MUC_13": 9,
+    "MUC_10": 8,
+    "MUC_4": 9,
+    "MUC_9": 8,
+    "KHONG_HOP_LE": 8,
+    "MUC_12": 14,
+    "MUC_16": 7,
+    "MUC_14": 8
+  },
+  "criterion_distribution_test": {
+    "MUC_15": 7,
+    "MUC_5": 8,
+    "MUC_8": 8,
+    "MUC_12": 14,
+    "MUC_10": 9,
+    "MUC_4": 9,
+    "KHONG_HOP_LE": 9,
+    "MUC_16": 8,
+    "MUC_9": 8,
+    "MUC_14": 8,
+    "MUC_13": 8
   }
 }

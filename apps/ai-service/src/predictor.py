@@ -28,8 +28,8 @@ MODEL_DIR = Path(__file__).resolve().parents[1] / "model"
 MODEL_PATH = MODEL_DIR / "rubric_classifier.joblib"
 META_PATH = MODEL_DIR / "rubric_classifier_meta.json"
 ONNX_CANDIDATE_DIRS = (
-    MODEL_DIR / "rubric_phobert_quantized",
     MODEL_DIR / "rubric_xlmr_quantized",
+    MODEL_DIR / "rubric_phobert_quantized",
     MODEL_DIR / "rubric_minilm_quantized",
 )
 
@@ -146,6 +146,11 @@ def _ensure_loaded() -> tuple[Optional[str], dict[str, Any]]:
                 onnx_meta = onnx_dir / "rubric_classifier_meta.json"
                 if onnx_meta.exists():
                     _META = json.loads(onnx_meta.read_text(encoding="utf-8"))
+                onnx_cfg = onnx_dir / "config.json"
+                if onnx_cfg.exists() and not _META.get("id2label"):
+                    cfg_data = json.loads(onnx_cfg.read_text(encoding="utf-8"))
+                    if isinstance(cfg_data.get("id2label"), dict):
+                        _META["id2label"] = cfg_data["id2label"]
                 _BACKEND = "onnx"
                 logger.info("Loaded Rubric Transformer ONNX INT8 from %s", onnx_dir)
                 return _BACKEND, _META
@@ -229,7 +234,12 @@ def _predict_onnx(combined: str, meta: dict[str, Any]) -> tuple[list[str], list[
     temperature = float(meta.get("temperature") or 1.0)
     temperature = max(0.2, min(5.0, temperature))
     probs = _softmax(logits / temperature)[0]
-    labels = meta.get("testMetrics", {}).get("confusion_matrix", {}).get("labels") or ORDERED_LABELS
+    labels = meta.get("testMetrics", {}).get("confusion_matrix", {}).get("labels")
+    if not labels and isinstance(meta.get("id2label"), dict):
+        id2label = meta["id2label"]
+        labels = [id2label[str(i)] for i in range(len(id2label))]
+    if not labels:
+        labels = ORDERED_LABELS
     return [str(lbl) for lbl in labels], [float(p) for p in probs]
 
 
