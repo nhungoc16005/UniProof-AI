@@ -67,7 +67,7 @@ export const Monitoring: React.FC = () => {
             Giám sát &amp; AI
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            Theo dõi nhật ký thao tác, hàng đợi xử lý AI và kiểm thử OCR/PhoBERT
+            Theo dõi nhật ký thao tác, hàng đợi xử lý AI và kiểm thử OCR/XLM-RoBERTa
           </p>
         </div>
 

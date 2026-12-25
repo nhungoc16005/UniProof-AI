@@ -1,5 +1,11 @@
 # Nhật ký công việc
 
+## 2026-12-25 — Đồng bộ nhãn giao diện AI từ `PhoBERT` sang `XLM-RoBERTa` (`apps/web`)
+
+- **Phạm vi:** [BatchEvidenceUploadModal.tsx](../apps/web/src/components/student/BatchEvidenceUploadModal.tsx), [EvidenceDetail.tsx](../apps/web/src/pages/student/EvidenceDetail.tsx), [ScoreReport.tsx](../apps/web/src/pages/student/ScoreReport.tsx), [Monitoring.tsx](../apps/web/src/pages/admin/Monitoring.tsx).
+- **Thay đổi thực tế:** Cập nhật các chuỗi hiển thị cứng `"PhoBERT"` trên giao diện Sinh viên và Admin sang `"XLM-RoBERTa"` cho đồng bộ với model `xlm-roberta-base` INT8 (`v4.0.0`).
+- **Kiểm chứng:** `cd apps/web && npx tsc --noEmit && npm run build` (**0 lỗi**, `1718 modules transformed`, `0` chuỗi `PhoBERT` còn sót trong `apps/web/src`).
+
 ## 2026-12-25 — Nâng cấp model phân loại tiêu chí `XLM-RoBERTa Base` INT8 (`v4.0.0`) & bổ sung hard-examples
 
 - **Phạm vi:**

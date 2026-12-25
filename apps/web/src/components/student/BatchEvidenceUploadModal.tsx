@@ -432,7 +432,7 @@ export const BatchEvidenceUploadModal: React.FC<BatchEvidenceUploadModalProps> =
                         {item.aiStatus === 'ANALYZING' && (
                           <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[11px] font-medium text-[#1D6FC2]">
                             <Loader2 className="h-3 w-3 animate-spin" />
-                            Đang đọc ảnh → OCR → PhoBERT...
+                            Đang đọc ảnh → OCR → XLM-RoBERTa...
                           </span>
                         )}
                         {item.aiStatus === 'DONE' && (
@@ -817,7 +817,7 @@ export const BatchEvidenceUploadModal: React.FC<BatchEvidenceUploadModalProps> =
                       </span>
                     </div>
                     <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-2 text-emerald-800">
-                      <span className="font-bold block">3. PhoBERT phân loại</span>
+                      <span className="font-bold block">3. XLM-RoBERTa phân loại</span>
                       <span>
                         {detailItem.aiConfidence != null ? `Tin cậy ${detailItem.aiConfidence}%` : 'Đã phân loại'}
                       </span>
@@ -825,12 +825,12 @@ export const BatchEvidenceUploadModal: React.FC<BatchEvidenceUploadModalProps> =
                   </div>
                 </div>
 
-                {/* 2. Top-3 PhoBERT dự đoán */}
+                {/* 2. Top-3 XLM-RoBERTa dự đoán */}
                 <div className="rounded-xl border border-slate-200 bg-white p-3.5">
                   <div className="flex items-center justify-between mb-2.5">
                     <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
                       <BarChart3 className="h-3.5 w-3.5 text-[#1D6FC2]" />
-                      Phần trăm dự đoán tiêu chí (PhoBERT)
+                      Phần trăm dự đoán tiêu chí (XLM-RoBERTa)
                     </p>
                   </div>
                   {(() => {

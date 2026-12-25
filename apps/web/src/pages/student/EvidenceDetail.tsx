@@ -403,7 +403,7 @@ export const EvidenceDetail: React.FC = () => {
               {Array.isArray(ocr.extractedFieldsJson?.topCandidates) && ocr.extractedFieldsJson.topCandidates.length > 0 && (
                 <div className="pt-2 border-t border-slate-100 space-y-2">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">
-                    Phần trăm dự đoán tiêu chí (PhoBERT)
+                    Phần trăm dự đoán tiêu chí (XLM-RoBERTa)
                   </span>
                   <div className="space-y-1.5">
                     {ocr.extractedFieldsJson.topCandidates.slice(0, 3).map((cand: any, idx: number) => {

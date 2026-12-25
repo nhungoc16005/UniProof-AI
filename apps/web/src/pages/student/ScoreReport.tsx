@@ -1232,7 +1232,7 @@ export const ScoreReport: React.FC = () => {
                       </div>
                     </div>
 
-                    {/* Cột phải: Tiến trình 3 bước, Top-3 PhoBERT & Dữ liệu OCR */}
+                    {/* Cột phải: Tiến trình 3 bước, Top-3 XLM-RoBERTa & Dữ liệu OCR */}
                     <div className="lg:col-span-7 space-y-4">
                       <div className="rounded-xl border border-slate-200 bg-white p-3.5">
                         <p className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2.5">
@@ -1251,7 +1251,7 @@ export const ScoreReport: React.FC = () => {
                             </span>
                           </div>
                           <div className={`rounded-lg border px-2.5 py-2 ${phobertConfPct != null ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-slate-50 text-slate-600'}`}>
-                            <span className="font-bold block">3. PhoBERT phân loại</span>
+                            <span className="font-bold block">3. XLM-RoBERTa phân loại</span>
                             <span>{phobertConfPct != null ? `Tin cậy ${phobertConfPct}%` : 'Chưa phân loại'}</span>
                           </div>
                         </div>
@@ -1261,7 +1261,7 @@ export const ScoreReport: React.FC = () => {
                         <div className="rounded-xl border border-slate-200 bg-white p-3.5">
                           <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500 mb-2.5">
                             <BarChart3 className="h-3.5 w-3.5 text-[#1D6FC2]" />
-                            Phần trăm dự đoán tiêu chí (PhoBERT)
+                            Phần trăm dự đoán tiêu chí (XLM-RoBERTa)
                           </p>
                           <div className="space-y-2">
                             {topCandidates.slice(0, 4).map((cand, idx) => {
