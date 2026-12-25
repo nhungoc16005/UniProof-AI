@@ -491,7 +491,7 @@ export const PublishedResultsSection: React.FC<{
                     </thead>
                     <tbody className="divide-y divide-[#E8E8EC] bg-white">
                       {data.items.map((r: EvaluationRow) => {
-                        const gradeMeta = GRADE_LEVELS.find((g) => g.key === r.classification);
+                        const gradeMeta = GRADE_LEVELS.find((g) => g.label === r.classification);
 
                         return (
                           <tr key={r.studentId} className="hover:bg-[#FAFAFA] transition-colors">

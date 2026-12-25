@@ -1,5 +1,25 @@
 # Nhật ký công việc
 
+## 2026-12-25 — Đợt vá mini cuối cùng trước Go-Live (Final Polish)
+
+- **Phạm vi:**
+  - **Backend:** [assessments.service.ts](../apps/backend/src/assessments/assessments.service.ts), [activity-aggregator.ts](../apps/backend/src/activities/activity-aggregator.ts), [grounding-import.service.ts](../apps/backend/src/grounding-import/grounding-import.service.ts), [evidence-criterion-sync.ts](../apps/backend/src/criteria/evidence-criterion-sync.ts), [reviews.service.ts](../apps/backend/src/reviews/reviews.service.ts), [conduct-scores.controller.ts](../apps/backend/src/conduct-scores/conduct-scores.controller.ts), [activity-and-roles-scoring.test.cjs](../apps/backend/test/activity-and-roles-scoring.test.cjs), [grounding-import-and-batch-finalize.test.cjs](../apps/backend/test/grounding-import-and-batch-finalize.test.cjs).
+  - **Frontend:** [PublishedResultsSection.tsx](../apps/web/src/components/officer/PublishedResultsSection.tsx).
+  - *(Không sửa `apps/ai-service/src/config.py`, `schema.prisma`, hay `tools/simulator/`.)*
+- **Thay đổi thực tế:**
+  1. `assessments.service.ts`: Dùng `resolveFinalOfficialReason` khi chốt từng tiêu chí và chốt toàn phiếu; đổi `leadershipRole: 'NONE'` → `false` cho TC14 trong `buildZeroFallbackVerifiedData`.
+  2. `activity-aggregator.ts`: Đặt `awardTier: 'NONE'` khi TC5 không còn minh chứng/hoạt động `CONFIRMED` để gợi ý `0đ` (`READY_FOR_REVIEW`).
+  3. `grounding-import.service.ts`: Cho phép `ADMIN` xem chi tiết & xuất Excel (`getBatchDetails`) lô do Khoa nhập (giữ chặn chéo ở `revokeBatch`).
+  4. `evidence-criterion-sync.ts`: Bổ sung `status: 'ACTIVE'` cho 2 query `clubLeadershipGrounding.findFirst`.
+  5. `reviews.service.ts`: Truyền `evidence.criterionAssessment?.criterionId` vào `workflow.edit` trong `claimEvidence`.
+  6. `conduct-scores.controller.ts`: Gắn `@Roles(Role.STAFF, Role.ADMIN)` cho `GET /scores/trace/:evidenceId`.
+  7. `PublishedResultsSection.tsx`: Đổi `g.key === r.classification` → `g.label === r.classification` để hiện đúng màu badge xếp loại.
+  8. Cập nhật assertion test cũ ở `activity-and-roles-scoring.test.cjs` (`awardTier: 'NONE'`, `0đ`) và `grounding-import-and-batch-finalize.test.cjs` (`ORGANIZER`, `CHEERLEADER`).
+- **Kiểm chứng:**
+  - Backend: `tsc --noEmit && nest build` (**0 lỗi**); 20 file pure unit tests → **271/271 PASS**.
+  - Frontend: `tsc --noEmit && vite build` (**0 lỗi**, `1718 modules`); Vitest **5/5 PASS**; Node tests **39/39 PASS**.
+  - Python: `python3 -m py_compile apps/ai-service/src/*.py` → **OK**.
+
 ## 2026-12-25 — Điền sẵn trường mặc định `0`/`false`/`NONE` cho `resolveZeroSelfScoreDefault` (`TC4–TC16`)
 
 - **Phạm vi:** [assessments.service.ts](../apps/backend/src/assessments/assessments.service.ts), [d1-staff-grading-fixes.test.cjs](../apps/backend/test/d1-staff-grading-fixes.test.cjs).

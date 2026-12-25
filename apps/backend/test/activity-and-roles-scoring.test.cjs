@@ -943,7 +943,7 @@ describe('Hỗ trợ Mục 5 (award_tier) và Mục 13 (verified_boolean / CTV-B
     scoringConfig: {
       kind: 'award_tier',
       requiredData: ['awardTier'],
-      scores: { PARTICIPATED: 2, CONSOLATION_OR_HIGHER: 3 },
+      scores: { NONE: 0, PARTICIPATED: 2, CONSOLATION_OR_HIGHER: 3 },
     },
     rolesScore: null,
   };
@@ -960,7 +960,7 @@ describe('Hỗ trợ Mục 5 (award_tier) và Mục 13 (verified_boolean / CTV-B
     rolesScore: null,
   };
 
-  test('Mục 5: PARTICIPATED cho 2 điểm, có CONSOLATION_OR_HIGHER nâng lên 3 điểm, thu hồi hết về NEEDS_VERIFICATION', async () => {
+  test('Mục 5: PARTICIPATED cho 2 điểm, có CONSOLATION_OR_HIGHER nâng lên 3 điểm, thu hồi hết về NONE (0đ READY_FOR_REVIEW)', async () => {
     let currentAttendances = [
       { id: 'att-1', activityId: 'act-1', studentId: 'sv-1', formRole: 'PARTICIPATED', status: 'CONFIRMED' },
     ];
@@ -993,9 +993,9 @@ describe('Hỗ trợ Mục 5 (award_tier) và Mục 13 (verified_boolean / CTV-B
       termId: 'term-1',
       criterionId: 'crit-5',
     });
-    assert.equal(resRevoked.verifiedDataUpdates.awardTier, null);
-    assert.equal(resRevoked.evaluation.status, 'NEEDS_VERIFICATION');
-    assert.equal(resRevoked.evaluation.suggestedScore, null);
+    assert.equal(resRevoked.verifiedDataUpdates.awardTier, 'NONE');
+    assert.equal(resRevoked.evaluation.status, 'READY_FOR_REVIEW');
+    assert.equal(resRevoked.evaluation.suggestedScore, 0);
   });
 
   test('Mục 13: xác nhận CTV/BTC tính 5 điểm, thu hồi hết về 0 điểm trừ khi còn căn cứ CLB', async () => {

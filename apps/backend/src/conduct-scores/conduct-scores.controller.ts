@@ -34,6 +34,7 @@ export class ConductScoresController {
   }
 
   @Get('trace/:evidenceId')
+  @Roles(Role.STAFF, Role.ADMIN)
   @ApiOperation({ summary: 'Truy vết điểm số và căn cứ phê duyệt của 1 hồ sơ minh chứng' })
   async traceEvidenceScore(@Param('evidenceId') evidenceId: string, @CurrentUser() actor: any) {
     const evidence = await this.prisma.evidence.findUniqueOrThrow({ where: { id: evidenceId } });

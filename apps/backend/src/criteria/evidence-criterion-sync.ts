@@ -86,7 +86,7 @@ export async function syncEvidenceBackedCriterion(
 
   const approvedCount = evidences.filter((e) => e.status === EvidenceStatus.APPROVED).length;
   const clubGrounding = await tx.clubLeadershipGrounding.findFirst({
-    where: { studentId, termId, criterionCode: code },
+    where: { studentId, termId, criterionCode: code, status: 'ACTIVE' },
     select: { id: true, organizationName: true, roleTitle: true },
   });
 
@@ -177,7 +177,7 @@ export async function syncEvidenceBackedCriterion(
   // TC15 & TC16: Đối chiếu chéo với TC14 của cùng SV trong cùng kỳ
   const [tc14Club, tc14Assessment] = await Promise.all([
     tx.clubLeadershipGrounding.findFirst({
-      where: { studentId, termId, criterionCode: '14' },
+      where: { studentId, termId, criterionCode: '14', status: 'ACTIVE' },
       select: { id: true },
     }),
     tx.criterionAssessment.findFirst({

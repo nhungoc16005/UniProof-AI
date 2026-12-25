@@ -627,13 +627,13 @@ describe('Phase 1: Căn cứ chấm điểm, Import Excel & Chốt phiếu hàng
 
     const p1 = [...data.activityParticipants.values()].find(p => p.studentId === 'sv-1');
     assert.ok(p1);
-    assert.equal(p1.formRole, 'BAN_TO_CHUC');
+    assert.equal(p1.formRole, 'ORGANIZER');
     assert.equal(p1.batchId, 'batch-act-1');
     assert.equal(p1.source, 'Import_NgayHoi.xlsx');
 
     const p2 = [...data.activityParticipants.values()].find(p => p.studentId === 'sv-2');
     assert.ok(p2);
-    assert.equal(p2.formRole, 'CO_VU');
+    assert.equal(p2.formRole, 'CHEERLEADER');
     assert.equal(p2.batchId, 'batch-act-1');
   });
 

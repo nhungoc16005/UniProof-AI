@@ -79,7 +79,7 @@ function buildZeroFallbackVerifiedData(code: string): Record<string, unknown> {
     case '13':
       return { organizerConfirmation: false };
     case '14':
-      return { leadershipRole: 'NONE', collectiveApprovalPercent: 0, advisorConfirmation: false };
+      return { leadershipRole: false, collectiveApprovalPercent: 0, advisorConfirmation: false };
     case '15':
       return { excellentDutyConfirmation: false, awardEvidence: false };
     case '16':
@@ -1364,7 +1364,9 @@ export class AssessmentsService {
         where: { id: assessment.id, status: CriterionAssessmentStatus.READY_FOR_REVIEW, suggestedScore: assessment.suggestedScore, updatedAt: assessment.updatedAt },
         data: {
         officialScore: finalScore,
-        officialReason: adjusted ? body.reason!.trim() : body.reason?.trim() || 'Cán bộ xác nhận điểm đề xuất theo căn cứ đã xác minh.',
+        officialReason: adjusted
+          ? body.reason!.trim()
+          : body.reason?.trim() || resolveFinalOfficialReason(assessment, 'Cán bộ xác nhận điểm đề xuất theo căn cứ đã xác minh.'),
         finalReviewerId: staff.id,
         status: CriterionAssessmentStatus.FINALIZED,
         finalizedAt: new Date(),
@@ -1644,7 +1646,7 @@ export class AssessmentsService {
             where: { id: ca.id },
             data: {
               officialScore: ca.suggestedScore,
-              officialReason: ca.officialReason?.trim() || 'Cán bộ xác nhận điểm đề xuất theo căn cứ đã xác minh',
+              officialReason: resolveFinalOfficialReason(ca, 'Cán bộ xác nhận điểm đề xuất theo căn cứ đã xác minh'),
               status: CriterionAssessmentStatus.FINALIZED,
               finalReviewerId: staff.id,
               finalizedAt: new Date(),

@@ -268,7 +268,7 @@ export async function aggregateStudentActivitySources(
         ? hasConsolation || (approvedEvidences.length > 0 && previousAwardTier === 'CONSOLATION_OR_HIGHER')
           ? 'CONSOLATION_OR_HIGHER'
           : 'PARTICIPATED'
-        : null;
+        : 'NONE';
   }
 
   // 6. Tính evaluation

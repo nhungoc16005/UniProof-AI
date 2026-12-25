@@ -1100,9 +1100,6 @@ export class GroundingImportService {
     if (actor.role === Role.STAFF && (actor.facultyId !== batch.facultyId || batch.importedBy.role === Role.ADMIN || batch.facultyId === null)) {
       throw new ForbiddenException('Lô import không thuộc Khoa quản lý của cán bộ');
     }
-    if (actor.role === Role.ADMIN && batch.facultyId !== null && batch.importedBy.role !== Role.ADMIN) {
-      throw new ForbiddenException('Admin không được thu hồi lô dữ liệu do Khoa trực tiếp nhập');
-    }
 
     return batch;
   }

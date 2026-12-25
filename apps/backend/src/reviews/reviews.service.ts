@@ -139,7 +139,11 @@ export class ReviewsService {
   async claimEvidence(evidenceId: string, officer: any) {
     const evidence = await this.prisma.evidence.findUnique({
       where: { id: evidenceId },
-      include: { lockedBy: true, student: { select: { class: { select: { facultyId: true } } } } },
+      include: {
+        lockedBy: true,
+        student: { select: { class: { select: { facultyId: true } } } },
+        criterionAssessment: { select: { criterionId: true } },
+      },
     });
 
     if (!evidence) throw new NotFoundException('Không tìm thấy hồ sơ minh chứng');
@@ -166,7 +170,7 @@ export class ReviewsService {
     const claimed = await this.workflow.edit(officer, evidence.studentId, evidence.termId, tx => tx.evidence.updateMany({
       where: { id: evidenceId, OR: [{ lockedById: null }, { lockedById: officer.id }, { lockedAt: { lt: new Date(now.getTime() - LOCK_TIMEOUT_MS) } }] },
       data: { lockedById: officer.id, lockedAt: now },
-    }));
+    }), undefined, evidence.criterionAssessment?.criterionId ?? undefined);
     if (!claimed.count) throw new ConflictException('Hồ sơ vừa được cán bộ khác nhận xử lý');
     return this.prisma.evidence.findUniqueOrThrow({ where: { id: evidenceId }, include: { lockedBy: { select: { id: true, fullName: true } } } });
   }
