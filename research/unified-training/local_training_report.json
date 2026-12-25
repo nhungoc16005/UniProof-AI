@@ -1,0 +1,24 @@
+{
+  "ran_at": "2026-12-15T13:12:12.027278+00:00",
+  "model3_vietocr_smoke": {
+    "trainer_verified": true,
+    "pure_pytorch_no_imgaug": true,
+    "smoke_steps": 12,
+    "loss_start": 3.0094,
+    "loss_end": 2.4934,
+    "elapsed_sec": 48.4,
+    "val_samples_checked": 40,
+    "baseline_val": {
+      "exact_match": 0.25,
+      "cer": 0.1622,
+      "wer": 1.0321
+    },
+    "finetuned_val": {
+      "exact_match": 0.2,
+      "cer": 0.1639,
+      "wer": 1.0321
+    },
+    "exported_smoke_checkpoint": "D:\\UniProof-AI\\research\\unified-training\\vietocr_smoke_artifacts\\vietocr_smoke.pth",
+    "note": "Smoke fine-tune Pure-PyTorch thành công & nạp lại chuẩn 100% vào VietOCR Predictor; chạy full epochs trên GPU Colab qua research/EduPoint_Unified_AI_Training.ipynb."
+  }
+}

@@ -17,8 +17,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import random
+from collections import Counter
 from pathlib import Path
 
+import numpy as np
 import torch
 import torch.nn as nn
 from sklearn.metrics import accuracy_score, confusion_matrix, f1_score
@@ -42,12 +45,19 @@ def main() -> None:
     parser.add_argument("--epochs", type=int, default=12)
     parser.add_argument("--batch-size", type=int, default=16)
     parser.add_argument("--lr", type=float, default=3e-4)
+    parser.add_argument("--seed", type=int, default=42)
     parser.add_argument(
         "--output-onnx",
         type=Path,
         default=Path(__file__).resolve().parents[2] / "apps" / "ai-service" / "model" / "event_scene_classifier.onnx",
     )
     args = parser.parse_args()
+
+    random.seed(args.seed)
+    np.random.seed(args.seed)
+    torch.manual_seed(args.seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(args.seed)
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
@@ -76,8 +86,20 @@ def main() -> None:
     model.classifier[3] = nn.Linear(model.classifier[3].in_features, len(train_ds.classes))
     model = model.to(device)
 
-    criterion = nn.CrossEntropyLoss()
-    optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=1e-4)
+    class_counts = Counter(train_ds.targets)
+    num_classes = len(train_ds.classes)
+    total_train = len(train_ds.targets)
+    raw_weights = [
+        (total_train / max(1, num_classes * class_counts[c])) ** 0.5
+        for c in range(num_classes)
+    ]
+    mean_w = sum(raw_weights) / max(1, len(raw_weights))
+    class_weights = torch.tensor([w / mean_w for w in raw_weights], dtype=torch.float32, device=device)
+    print("Class weights:", {train_ds.classes[i]: round(float(class_weights[i]), 3) for i in range(num_classes)})
+
+    criterion = nn.CrossEntropyLoss(weight=class_weights, label_smoothing=0.05)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=1e-3)
+    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=args.epochs, eta_min=1e-5)
 
     for epoch in range(1, args.epochs + 1):
         model.train()
@@ -89,7 +111,9 @@ def main() -> None:
             loss.backward()
             optimizer.step()
             total_loss += float(loss.item()) * len(targets)
-        print(f"Epoch {epoch:02d}/{args.epochs} | train_loss={total_loss / max(1, len(train_ds)):.4f}")
+        current_lr = optimizer.param_groups[0]["lr"]
+        scheduler.step()
+        print(f"Epoch {epoch:02d}/{args.epochs} | lr={current_lr:.6f} | train_loss={total_loss / max(1, len(train_ds)):.4f}")
 
     model.eval()
     y_true, y_pred = [], []

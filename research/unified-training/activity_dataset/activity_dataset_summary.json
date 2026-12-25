@@ -1,0 +1,40 @@
+{
+  "total_labeled": 288,
+  "train_count": 184,
+  "val_count": 52,
+  "test_count": 52,
+  "added_to_train": 29,
+  "criterion_distribution_train": {
+    "MUC_12": 47,
+    "MUC_5": 16,
+    "MUC_8": 16,
+    "MUC_9": 15,
+    "MUC_13": 15,
+    "MUC_10": 14,
+    "MUC_4": 14,
+    "KHONG_HOP_LE": 13,
+    "MUC_14": 12,
+    "MUC_15": 11,
+    "MUC_16": 11
+  },
+  "criterion_distribution_all": {
+    "MUC_12": 67,
+    "MUC_5": 25,
+    "MUC_8": 24,
+    "MUC_13": 24,
+    "MUC_4": 24,
+    "MUC_9": 23,
+    "MUC_10": 23,
+    "KHONG_HOP_LE": 22,
+    "MUC_14": 20,
+    "MUC_15": 18,
+    "MUC_16": 18
+  },
+  "label_sources": {
+    "DUT_REGULATION_CORPUS": 136,
+    "CURATED_FROM_UNLABELED": 72,
+    "HUMAN_EXCEL": 51,
+    "UNIFIED_REAL_OCR": 23,
+    "BILINGUAL_CURATED": 6
+  }
+}
