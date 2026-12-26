@@ -1899,7 +1899,7 @@ export class AssessmentsService {
         select: { id: true, evidenceId: true, criterionAssessment: { select: { criterionId: true } } },
       }),
       this.prisma.evidence.findMany({
-        where: { studentId, termId, status: { in: [...unresolvedEvidenceStatuses] as any } },
+        where: { studentId, termId, status: { in: [...unresolvedEvidenceStatuses, EvidenceStatus.APPROVED] as any } },
         include: {
           criterionAssessment: { select: { criterionId: true, criterion: { select: { code: true, name: true } } } },
           anomalyFlags: { select: { flagType: true, severity: true, description: true } },
@@ -1937,6 +1937,7 @@ export class AssessmentsService {
     const blockedCriterionReasons = new Map<string, string[]>();
 
     for (const ev of evidences) {
+      if (ev.status === EvidenceStatus.APPROVED) continue;
       const critId = ev.criterionAssessment?.criterionId || '';
       const critCode = ev.criterionAssessment?.criterion?.code ?? null;
       const check = evaluateQuickApproveEvidence(ev, staff.id, appealCritIds, appealEvIds);
@@ -2002,7 +2003,9 @@ export class AssessmentsService {
         continue;
       }
 
-      const willApproveCleanActivity = (cleanEvidenceIdsByCriterion.get(criterion.id) || 0) > 0 && isActivitySupportedCriterion(criterion);
+      const willApproveCleanActivity =
+        (cleanEvidenceIdsByCriterion.get(criterion.id) || 0) > 0 &&
+        (isActivitySupportedCriterion(criterion) || isEvidenceBackedCriterionCode(criterion.code));
       if (criterionReady(ca) || willApproveCleanActivity) {
         const suggested = ca?.suggestedScore ?? null;
         const self = ca?.selfScore ?? null;

@@ -5,6 +5,8 @@ require('ts-node').register({ project: require('node:path').join(__dirname, '../
 const { AppealsService } = require('../src/appeals/appeals.service');
 const { AssessmentsService } = require('../src/assessments/assessments.service');
 const { GroundingImportService } = require('../src/grounding-import/grounding-import.service');
+const { EvidenceService } = require('../src/evidence/evidence.service');
+const { AiMockAdapter } = require('../src/evidence/ai-mock.adapter');
 
 test('R2: AppealsService.resolve(ACCEPTED) reopens REJECTED/INVALID evidences when appeal only has criterionAssessmentId', async () => {
   const reopenedEvIds = [];
@@ -208,4 +210,34 @@ test('R5: GroundingImportService locks TC14 finalized and blocks cross-role batc
     () => svc.revokeBatch({ id: 'staff-1', role: 'STAFF', facultyId: 'fac-1' }, 'batch-admin', { reason: 'Thu hồi nhầm' }),
     /Lô import không thuộc Khoa quản lý/,
   );
+});
+
+test('R6: EvidenceService.inspectAi & sanitizeAiAnalysisForStudent strip forensicCheck/ELA for STUDENT but keep for STAFF', async () => {
+  const prevAiMode = process.env.AI_MODE;
+  process.env.AI_MODE = 'MOCK';
+  try {
+    const mockPrisma = { criterion: { findFirst: async () => null } };
+    const svc = new EvidenceService(mockPrisma, {}, {}, {}, new AiMockAdapter());
+    const dto = {
+      activityName: 'Hiến máu tình nguyện',
+      evidenceType: 'GIAY_CHUNG_NHAN',
+      fileData: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+      fileName: 'cert.png',
+      fileType: 'image/png',
+      declaredStudent: { fullName: 'Nguyễn Văn A', studentCode: '102210001' },
+    };
+
+    const studentRes = await svc.inspectAi(dto, { uploadOnly: true, viewerRole: 'STUDENT' });
+    assert.equal(studentRes.forensicCheck, undefined);
+    assert.ok(studentRes.qualityCheck && typeof studentRes.qualityCheck.passed === 'boolean');
+    assert.ok(
+      (studentRes.documentChecks || []).every((c) => !/(forensic|ela|tamper)/i.test(String(c.key || ''))),
+    );
+
+    const staffRes = await svc.inspectAi(dto, { uploadOnly: true, viewerRole: 'STAFF' });
+    assert.ok(staffRes.forensicCheck && typeof staffRes.forensicCheck.elaAnomalyScore === 'number');
+  } finally {
+    if (prevAiMode === undefined) delete process.env.AI_MODE;
+    else process.env.AI_MODE = prevAiMode;
+  }
 });

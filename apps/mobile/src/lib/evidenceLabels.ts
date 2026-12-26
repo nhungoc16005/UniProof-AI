@@ -1,9 +1,9 @@
 import { EvidenceStatus } from '../types';
 
 export const EVIDENCE_TYPE_OPTIONS: Array<{ value: string; label: string }> = [
+  { value: 'GIAY_CHUNG_NHAN', label: 'Giấy chứng nhận' },
   { value: 'GIAY_XAC_NHAN', label: 'Giấy xác nhận / Quyết định' },
   { value: 'GIAY_KHEN', label: 'Giấy khen / Bằng khen' },
-  { value: 'CHUNG_CHI', label: 'Chứng nhận / Chứng chỉ' },
   { value: 'GIAY_HIEN_MAU', label: 'Giấy chứng nhận hiến máu' },
   { value: 'VE_CHECKIN', label: 'Vé tham dự / Điểm danh' },
   { value: 'ANH_SU_KIEN', label: 'Ảnh chụp tham gia sự kiện' },
@@ -11,19 +11,21 @@ export const EVIDENCE_TYPE_OPTIONS: Array<{ value: string; label: string }> = [
 ];
 
 export const DECLARED_ROLE_OPTIONS: Array<{ value: string; label: string }> = [
-  { value: 'PARTICIPANT', label: 'Tham gia chính' },
+  { value: 'PARTICIPANT', label: 'Tham gia chính / Thành viên' },
   { value: 'CHEERLEADER', label: 'Cổ vũ / Tham dự' },
   { value: 'ORGANIZER', label: 'Ban tổ chức / Cộng tác viên' },
-  { value: 'AWARDEE', label: 'Đạt giải / Được khen thưởng' },
-  { value: 'MEMBER', label: 'Thành viên / Cán bộ' },
+  { value: 'CONSOLATION_OR_HIGHER', label: 'Đạt giải / Được khen thưởng' },
 ];
 
 export function getEvidenceTypeLabel(type?: string | null): string {
+  if (type === 'CHUNG_CHI') return 'Giấy chứng nhận';
   const found = EVIDENCE_TYPE_OPTIONS.find((item) => item.value === type);
   return found ? found.label : 'Tài liệu minh chứng';
 }
 
 export function getDeclaredRoleLabel(role?: string | null): string {
+  if (role === 'AWARDEE') return 'Đạt giải / Được khen thưởng';
+  if (role === 'MEMBER') return 'Tham gia chính / Thành viên';
   const found = DECLARED_ROLE_OPTIONS.find((item) => item.value === role);
   return found ? found.label : 'Tham gia';
 }

@@ -572,7 +572,25 @@ export class EvidenceService {
       throw new ServiceUnavailableException('AI chạy thử trả về điểm hoặc giải thích không hợp lệ');
     }
 
-    return { suggestions, analysis: output.analysis, persisted: false };
+    return {
+      suggestions,
+      analysis: this.sanitizeAiAnalysisForStudent(output.analysis),
+      persisted: false,
+    };
+  }
+
+  private sanitizeAiAnalysisForStudent<T extends Record<string, any>>(analysis: T): T {
+    if (!analysis || typeof analysis !== 'object') return analysis;
+    const { forensicCheck: _forensic, ...rest } = analysis;
+    const documentChecks = Array.isArray(rest.documentChecks)
+      ? rest.documentChecks.filter(
+          (check: any) => !/(forensic|ela|tamper)/i.test(String(check?.key || '')),
+        )
+      : rest.documentChecks;
+    return {
+      ...rest,
+      ...(documentChecks !== undefined ? { documentChecks } : {}),
+    } as T;
   }
 
   private validateInspectFileUrl(rawUrl: string): string {
@@ -623,7 +641,7 @@ export class EvidenceService {
 
   // Chạy thử AI trên một tệp minh chứng bất kỳ (không lưu kết quả).
   // Proxy sang AI Service để Web không phải gọi trực tiếp cổng 8000.
-  async inspectAi(dto: InspectAiDto, options?: { uploadOnly?: boolean }) {
+  async inspectAi(dto: InspectAiDto, options?: { uploadOnly?: boolean; viewerRole?: Role }) {
     if (!isAiAssistActive()) throw new BadRequestException('AI đang tắt hoặc chạy nền; không có kết quả kiểm tra để hiển thị.');
 
     if (options?.uploadOnly && dto.fileUrl) {
@@ -651,7 +669,7 @@ export class EvidenceService {
 
     if (getAiMode() === 'MOCK') {
       try {
-        return await this.mockAdapter.inspectEvidence({
+        const mockResult = await this.mockAdapter.inspectEvidence({
           evidenceId: `ai-test-${randomUUID()}`,
           activityName: dto.activityName || null,
           evidenceType: dto.evidenceType,
@@ -660,6 +678,9 @@ export class EvidenceService {
           files: [{ fileName: dto.fileName || null, url: safeFileUrl, fileType: dto.fileType || null }],
           previousHashes: dto.previousHashes || null,
         });
+        return options?.viewerRole === Role.STUDENT
+          ? this.sanitizeAiAnalysisForStudent(mockResult as Record<string, any>)
+          : mockResult;
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Lỗi AI Mock';
         throw new ServiceUnavailableException(message);
@@ -711,7 +732,10 @@ export class EvidenceService {
       throw new ServiceUnavailableException(`AI chạy thử trả HTTP ${response.status}${detail ? `: ${detail}` : ''}`);
     }
 
-    return await response.json();
+    const parsed = await response.json();
+    return options?.viewerRole === Role.STUDENT
+      ? this.sanitizeAiAnalysisForStudent(parsed as Record<string, any>)
+      : parsed;
   }
 
   async getAiHealth() {

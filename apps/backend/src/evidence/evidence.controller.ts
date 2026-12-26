@@ -119,8 +119,8 @@ export class EvidenceController {
   @Post('ai/inspect-upload')
   @Roles(Role.STUDENT, Role.STAFF, Role.ADMIN)
   @ApiOperation({ summary: 'Phân tích AI tệp upload trực tiếp từ máy người dùng (chỉ nhận fileData, chặn fileUrl chống SSRF)' })
-  async inspectUploadedAi(@Body() dto: InspectAiDto) {
-    return this.evidenceService.inspectAi(dto, { uploadOnly: true });
+  async inspectUploadedAi(@Body() dto: InspectAiDto, @CurrentUser() user: { role: Role }) {
+    return this.evidenceService.inspectAi(dto, { uploadOnly: true, viewerRole: user?.role });
   }
 
   @Post(':id/test-ai')

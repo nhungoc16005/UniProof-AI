@@ -307,7 +307,9 @@ export const FacultyStudentLookup: React.FC<{
                                 gradeMeta ? gradeMeta.color : 'border-transparent text-[#6B6B6B]'
                               }`}
                             >
-                              {r.classification || gradeMeta?.label || 'Chưa công bố'}
+                              {r.exclusionReason != null
+                                ? '—'
+                                : r.classification || gradeMeta?.label || 'Chưa công bố'}
                             </span>
                           </td>
                           <td className="py-2 px-3.5 text-right font-mono text-xs text-[#6B6B6B]">

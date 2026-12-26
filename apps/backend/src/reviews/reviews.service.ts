@@ -441,13 +441,21 @@ export class ReviewsService {
           })
         : [];
 
+    const reviewWindowMap =
+      termId && studentIds.length && typeof this.workflow?.reviewWindows === 'function'
+        ? await this.workflow.reviewWindows(this.prisma, termId, studentIds)
+        : new Map<string, { reason: string | null }>();
+
     const eligible: any[] = [];
     const skipped: any[] = [];
     for (const ev of candidates) {
       const svAppeals = pendingAppeals.filter((a) => a.studentId === ev.studentId);
       const appealCritIds = new Set(svAppeals.map((a) => a.criterionAssessment?.criterionId).filter(Boolean) as string[]);
       const appealEvIds = new Set(svAppeals.map((a) => a.evidenceId).filter(Boolean) as string[]);
-      const check = evaluateQuickApproveEvidence(ev, officer.id, appealCritIds, appealEvIds);
+      const windowInfo = reviewWindowMap.get(ev.studentId);
+      const check = windowInfo?.reason
+        ? { eligible: false, confidence: null, reason: windowInfo.reason }
+        : evaluateQuickApproveEvidence(ev, officer.id, appealCritIds, appealEvIds);
       const item = {
         id: ev.id,
         declaredActivityName: ev.declaredActivityName,

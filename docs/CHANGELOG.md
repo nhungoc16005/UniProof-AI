@@ -1,5 +1,21 @@
 # Nhật ký công việc
 
+## 2026-12-26 — Vá 4 điểm chốt cuối trước Deploy Public (Bảo mật `testAi`/`inspectAi`, Preview/Execute Quick-Approve, Mobile & nhãn `EXCLUDED`)
+
+- **Phạm vi:**
+  - **Backend:** [evidence.controller.ts](../apps/backend/src/evidence/evidence.controller.ts), [evidence.service.ts](../apps/backend/src/evidence/evidence.service.ts), [assessments.service.ts](../apps/backend/src/assessments/assessments.service.ts), [reviews.service.ts](../apps/backend/src/reviews/reviews.service.ts), [final-polish-fixes.test.cjs](../apps/backend/test/final-polish-fixes.test.cjs). *(Không sửa migration cũ `20261018000000_baseline_existing_supabase/migration.sql`.)*
+  - **Mobile:** [evidenceLabels.ts](../apps/mobile/src/lib/evidenceLabels.ts).
+  - **Web:** [FacultyStudentLookup.tsx](../apps/web/src/components/officer/FacultyStudentLookup.tsx).
+- **Thay đổi thực tế:**
+  1. Bổ sung `sanitizeAiAnalysisForStudent` lọc bỏ `forensicCheck` và các `documentChecks` chứa `forensic`/`ela`/`tamper` khi `Role.STUDENT` gọi `testAi` hoặc `inspectAi` (`POST /evidence/ai/inspect-upload`), giữ nguyên `qualityCheck` và gợi ý tiêu chí.
+  2. Đồng bộ `previewQuickApproveStudent` với `executeQuickApproveStudent` (bổ sung `isEvidenceBackedCriterionCode(criterion.code)` và đếm cả `EvidenceStatus.APPROVED` vào `evCountMap`) và đồng bộ `previewQuickApproveQueue` kiểm tra `workflow.reviewWindows`.
+  3. Đồng bộ mã Mobile (`GIAY_CHUNG_NHAN`, `CONSOLATION_OR_HIGHER`, `PARTICIPANT`) khớp chuẩn Backend & Web (giữ alias hiển thị cho dữ liệu cũ `CHUNG_CHI`/`AWARDEE`/`MEMBER`).
+  4. Sửa `FacultyStudentLookup.tsx` hiển thị `'—'` thay vì `'Chưa công bố'` khi `r.exclusionReason != null`.
+- **Kiểm chứng:**
+  - Backend: `npx tsc --noEmit && npm run build` (**0 lỗi**); 26 suites pure unit tests → **272 PASS / 0 FAIL** (gồm test mới `R6`; 2 skipped cần DB Postgres test cách ly).
+  - Frontend Web: `npx tsc --noEmit && npm run build` (**0 lỗi**, `1719 modules`); Node tests **39/39 PASS**; Vitest **5/5 PASS** (**44/44 PASS**).
+  - Mobile (`apps/mobile`): `npx tsc --noEmit` (**0 lỗi**).
+
 ## 2026-12-26 — Bổ sung hiển thị đối chiếu nguồn (Google/Serper/Bing/DuckDuckGo), Forensics, EfficientNet-B0 & `evidenceTypes`
 
 - **Phạm vi:**
