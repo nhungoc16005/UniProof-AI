@@ -5,7 +5,7 @@ services:
     region: singapore
     plan: free
     rootDir: apps/backend
-    buildCommand: npm ci && npx prisma generate && npm run build && npx prisma migrate deploy
+    buildCommand: npm ci --include=dev && npx prisma generate && npm run build && npx prisma migrate deploy
     startCommand: npm run start:prod
     healthCheckPath: /api/health/live
     envVars:
