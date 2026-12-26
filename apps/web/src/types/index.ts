@@ -620,6 +620,7 @@ export interface EvidenceInspectionResult {
   documentChecks: Array<{ key: string; label: string; status: 'PASS' | 'REVIEW' | 'FAIL' | 'NOT_CHECKED'; details: string }>;
   webVerification: {
     searched: boolean;
+    searchEngine?: string | null;
     queryUsed?: string | null;
     articleTitle?: string | null;
     articleUrl?: string | null;

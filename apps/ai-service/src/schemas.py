@@ -182,6 +182,7 @@ class SceneVisionResult(BaseModel):
 
 class WebVerificationResult(BaseModel):
     searched: bool = False
+    searchEngine: Optional[str] = None
     queryUsed: Optional[str] = None
     articleTitle: Optional[str] = None
     articleUrl: Optional[str] = None

@@ -4,6 +4,7 @@ import { apiClient } from '../lib/apiClient';
 import { Evidence } from '../types';
 import { errorMessage } from './EvaluationBoard';
 import { StatusBadge } from './ui/StatusBadge';
+import { formatEvidenceTypeLabel, formatSearchEngineLabel, resolveSourceTier } from '../lib/evidenceTypes';
 
 const verifLabel = (status?: string) => {
   if (status === 'PASS') return { text: 'Đạt', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
@@ -119,6 +120,12 @@ export const EvidenceInspection: React.FC = () => {
                     <span>Tiêu chí {data.criterionAssessment.criterion.code}</span>
                   </>
                 )}
+                {data.evidenceType && (
+                  <>
+                    {' · '}
+                    <span>{formatEvidenceTypeLabel(data.evidenceType)}</span>
+                  </>
+                )}
               </p>
             </div>
             <StatusBadge status={data.status} />
@@ -228,6 +235,63 @@ export const EvidenceInspection: React.FC = () => {
                 ) : (
                   <p className="text-xs text-slate-500">Chưa có kết quả xác minh.</p>
                 )}
+
+                {(() => {
+                  const out = (data.aiProcessingJobs?.[0]?.pipelineRuns?.[0]?.output || {}) as Record<string, any>;
+                  const webVerif = out.webVerification || (ocr?.extractedFieldsJson as any)?.webVerification || null;
+                  const forensic = out.forensicCheck || null;
+                  const marks = out.documentMarks || (ocr?.extractedFieldsJson as any)?.documentMarks || null;
+                  const scene = out.sceneVision || null;
+                  const queryText = (webVerif?.queryUsed || ocr?.activityNameExtracted || data.declaredActivityName || '').trim();
+                  const tierInfo = resolveSourceTier(webVerif);
+                  const engineLabel = formatSearchEngineLabel(webVerif?.searchEngine);
+                  if (!webVerif && !forensic && !marks && !scene && !queryText) return null;
+                  return (
+                    <div className="mt-2 space-y-2 border-t border-slate-100 pt-2.5 text-xs">
+                      {(forensic || marks || scene) && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {forensic && (
+                            <span className={`rounded border px-2 py-0.5 text-[11px] font-semibold ${forensic.isTampered ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-emerald-200 bg-emerald-50 text-emerald-700'}`}>
+                              {forensic.isTampered ? 'Nghi vấn chỉnh sửa' : 'Forensics OK'}
+                              {typeof forensic.elaAnomalyScore === 'number' ? ` · ELA ${(forensic.elaAnomalyScore * 100).toFixed(1)}%` : ''}
+                            </span>
+                          )}
+                          {marks && (
+                            <span className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] text-slate-700">
+                              Dấu: {marks.sealStatus === 'PRESENT' ? 'Có' : 'Chưa rõ'} · Chữ ký: {marks.signatureStatus === 'PRESENT' ? 'Có' : 'Chưa rõ'}
+                            </span>
+                          )}
+                          {scene?.sceneContext && (
+                            <span className="rounded border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] text-sky-900">
+                              {scene.sceneContext}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                      {webVerif?.articleUrl && (
+                        <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-2 space-y-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {engineLabel && <span className="rounded bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 border border-slate-200">{engineLabel}</span>}
+                            {tierInfo && <span className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${tierInfo.cls}`}>{tierInfo.label}</span>}
+                          </div>
+                          <a href={webVerif.articleUrl} target="_blank" rel="noopener noreferrer" className="block font-semibold text-sky-800 hover:underline break-all">
+                            {webVerif.articleTitle || webVerif.articleUrl} ↗
+                          </a>
+                        </div>
+                      )}
+                      {queryText && (
+                        <div className="flex flex-wrap gap-1.5 text-[11px]">
+                          <a href={`https://duckduckgo.com/?q=${encodeURIComponent(queryText)}`} target="_blank" rel="noopener noreferrer" className="rounded border border-slate-200 bg-slate-50 px-2 py-1 font-semibold text-slate-700 hover:bg-slate-100">
+                            Tra cứu DuckDuckGo ↗
+                          </a>
+                          <a href={`https://www.google.com/search?q=${encodeURIComponent(queryText)}`} target="_blank" rel="noopener noreferrer" className="rounded border border-sky-200 bg-sky-50 px-2 py-1 font-semibold text-sky-800 hover:bg-sky-100">
+                            Tra cứu Google ↗
+                          </a>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
               </section>
 
               {/* 3. AI Suggestion */}

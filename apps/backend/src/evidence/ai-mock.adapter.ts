@@ -267,6 +267,8 @@ export class AiMockAdapter {
       },
       webVerification: {
         searched: false,
+        searchEngine: null,
+        queryUsed: payload.activityName || null,
         articleTitle: null,
         articleUrl: null,
         confidenceBoost: 0,
@@ -279,6 +281,17 @@ export class AiMockAdapter {
         status: 'NOT_CHECKED',
         facesDetected: 0,
         identityComparisonAvailable: false,
+      },
+      sceneVision: {
+        detectedBannerText: null,
+        sceneContext: 'MOCK: Minh chứng văn bản / giấy chứng nhận · CV EfficientNet-B0: GIAY_KHEN_GCN (92%)',
+        matchesActivity: !isRedOrDup,
+        available: true,
+      },
+      exifData: {
+        captureDate: null,
+        cameraModel: null,
+        matchesDeclaredDate: null,
       },
       documentMarks: {
         signatureStatus: 'PRESENT',

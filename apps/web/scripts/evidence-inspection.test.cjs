@@ -186,6 +186,9 @@ function loadRealComponent(filePath, mockModules = {}) {
     for (const [key, val] of Object.entries(mockModules)) {
       if (request.endsWith(key) || request === key) return val;
     }
+    if (request.endsWith('evidenceTypes')) {
+      return loadRealComponent('../src/lib/evidenceTypes.ts', {});
+    }
     return require(request);
   };
 

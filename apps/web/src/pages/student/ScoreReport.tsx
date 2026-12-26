@@ -5,6 +5,7 @@ import { StudentAssessmentNotice } from '../../components/StudentAssessmentNotic
 import { useAuth } from '../../context/AuthContext';
 import { apiClient } from '../../lib/apiClient';
 import { getCriterionEvidencePolicy, type EvidenceRequirementPolicy } from '../../lib/criterionEvidencePolicy';
+import { formatEvidenceTypeLabel } from '../../lib/evidenceTypes';
 import { renderGroundingSource } from '../../lib/sourceLink';
 import { Criterion, Evidence, EvidenceAiTestResult, RubricCategory, RubricPayload } from '../../types';
 import { BarChart3, Check, Eye, FilePlus2, FileText, Printer, Save, ScanText, Search, Trash2, X, Sparkles, ZoomIn } from 'lucide-react';
@@ -824,7 +825,8 @@ export const ScoreReport: React.FC = () => {
                         <label className="text-[11px] font-semibold text-slate-700">
                           Loại minh chứng
                           <select value={evidenceForm.evidenceType} onChange={(event) => setEvidenceForm((current) => ({ ...current, evidenceType: event.target.value }))} className="mt-1 h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs">
-                            <option value="GIAY_KHEN">Giấy khen / Giấy chứng nhận</option>
+                            <option value="GIAY_CHUNG_NHAN">Giấy chứng nhận</option>
+                            <option value="GIAY_KHEN">Giấy khen / Bằng khen</option>
                             <option value="GIAY_XAC_NHAN">Giấy xác nhận có đóng dấu</option>
                             <option value="GIAY_HIEN_MAU">Giấy chứng nhận hiến máu</option>
                             <option value="VE_CHECKIN">Vé điện tử / check-in QR</option>
@@ -912,7 +914,7 @@ export const ScoreReport: React.FC = () => {
                                 <span className={`inline-block rounded border px-1.5 py-0.5 text-[10px] font-semibold leading-none ${evidenceBadgeTone(evidence.status)}`}>
                                   {evidenceStatusLabels[evidence.status] || evidence.status}
                                 </span>
-                                <span>· {evidence.evidenceType}</span>
+                                <span>· {formatEvidenceTypeLabel(evidence.evidenceType)}</span>
                                 <span>· {evidence.participationDate ? new Date(evidence.participationDate).toLocaleDateString('vi-VN') : 'Chưa có ngày'}</span>
                                 {aiConfPct != null && (
                                   <span className="rounded bg-violet-50 border border-violet-200 px-1.5 py-0.5 text-[10px] font-semibold text-violet-700 leading-none">
@@ -1054,7 +1056,8 @@ export const ScoreReport: React.FC = () => {
                               <label className="text-[11px] font-semibold text-slate-700">
                                 Loại minh chứng
                                 <select value={evidenceForm.evidenceType} onChange={(event) => setEvidenceForm((current) => ({ ...current, evidenceType: event.target.value }))} className="mt-1 h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs">
-                                  <option value="GIAY_KHEN">Giấy khen / Giấy chứng nhận</option>
+                                  <option value="GIAY_CHUNG_NHAN">Giấy chứng nhận</option>
+                            <option value="GIAY_KHEN">Giấy khen / Bằng khen</option>
                                   <option value="GIAY_XAC_NHAN">Giấy xác nhận có đóng dấu</option>
                                   <option value="GIAY_HIEN_MAU">Giấy chứng nhận hiến máu</option>
                                   <option value="VE_CHECKIN">Vé điện tử / check-in QR</option>

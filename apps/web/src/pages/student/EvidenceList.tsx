@@ -8,6 +8,7 @@ import { TableSkeleton } from '../../components/ui/Skeleton';
 import { toast } from '../../components/ui/Toast';
 import { BatchEvidenceUploadModal } from '../../components/student/BatchEvidenceUploadModal';
 import { useStudentAssessmentAccess } from '../../hooks/useStudentAssessmentAccess';
+import { formatEvidenceTypeLabel } from '../../lib/evidenceTypes';
 import { ChevronLeft, ChevronRight, Search, Sparkles } from 'lucide-react';
 
 export const EvidenceList: React.FC = () => {
@@ -325,7 +326,7 @@ export const EvidenceList: React.FC = () => {
                       </td>
 
                       <td className="py-4 px-4 text-slate-600 font-medium whitespace-nowrap">
-                        {item.evidenceType}
+                        {formatEvidenceTypeLabel(item.evidenceType)}
                       </td>
 
                       <td className="py-4 px-4 text-slate-500 whitespace-nowrap">

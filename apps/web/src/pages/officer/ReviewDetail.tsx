@@ -7,7 +7,8 @@ import { AiResultPanel } from '../../components/AiResultPanel';
 import { TwoQuestionsVerification, VerificationBadge } from '../../components/ui/VerificationBadge';
 import { ConfidenceBar } from '../../components/ui/ConfidenceBar';
 import { toast } from '../../components/ui/Toast';
-import { BookOpen, Search, X, CheckCircle, HelpCircle, Sparkles, RefreshCw, ChevronDown } from 'lucide-react';
+import { formatEvidenceTypeLabel, formatSearchEngineLabel, resolveSourceTier } from '../../lib/evidenceTypes';
+import { BookOpen, Search, X, CheckCircle, HelpCircle, Sparkles, RefreshCw, ChevronDown, ExternalLink, Globe, ShieldCheck, AlertTriangle } from 'lucide-react';
 
 interface BoundingBox {
   id: string;
@@ -544,6 +545,74 @@ export const ReviewDetail: React.FC = () => {
 
           <div className="rounded-xl border bg-slate-50 p-3 text-xs text-slate-600">{evidence.anomalyFlags?.length ? evidence.anomalyFlags.map(flag => <p key={flag.id}>{flag.description}</p>) : 'Chưa ghi nhận cảnh báo bất thường. Đây không phải kết luận ảnh không bị chỉnh sửa.'}</div>
 
+          {(() => {
+            const out = (evidence.aiProcessingJobs?.[0]?.pipelineRuns?.[0]?.output || {}) as Record<string, any>;
+            const forensic = out.forensicCheck || null;
+            const quality = out.qualityCheck || null;
+            const marks = out.documentMarks || (ocr?.extractedFieldsJson as any)?.documentMarks || null;
+            const scene = out.sceneVision || null;
+            const exif = out.exifData || null;
+            if (!forensic && !quality && !marks && !scene && !exif) return null;
+            return (
+              <div className="rounded-xl border border-slate-200 bg-white p-3.5 text-xs space-y-2 shadow-sm">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                    Kiểm tra hình ảnh · Forensics · Bối cảnh
+                  </span>
+                  {evidence.evidenceType && (
+                    <span className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
+                      {formatEvidenceTypeLabel(evidence.evidenceType)}
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {forensic && (
+                    <span className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${forensic.isTampered ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-emerald-200 bg-emerald-50 text-emerald-700'}`}>
+                      {forensic.isTampered ? <AlertTriangle className="h-3 w-3" /> : <ShieldCheck className="h-3 w-3" />}
+                      {forensic.isTampered ? 'Nghi vấn chỉnh sửa' : 'Chưa phát hiện chỉnh sửa'}
+                      {typeof forensic.elaAnomalyScore === 'number' ? ` · ELA ${(forensic.elaAnomalyScore * 100).toFixed(1)}%` : ''}
+                    </span>
+                  )}
+                  {forensic?.isScreenshot && (
+                    <span className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">
+                      <AlertTriangle className="h-3 w-3" />
+                      Ảnh chụp màn hình
+                    </span>
+                  )}
+                  {quality && (
+                    <span className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium ${quality.passed ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-amber-200 bg-amber-50 text-amber-800'}`}>
+                      {quality.passed ? 'Ảnh rõ nét' : 'Ảnh mờ / cần chú ý'}
+                      {quality.blurScore != null ? ` (${Math.round(quality.blurScore)})` : ''}
+                    </span>
+                  )}
+                  {marks && (
+                    <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                      <ShieldCheck className="h-3 w-3 text-sky-600" />
+                      Dấu đỏ: {marks.sealStatus === 'PRESENT' ? 'Có' : 'Chưa rõ'} · Chữ ký: {marks.signatureStatus === 'PRESENT' ? 'Có' : 'Chưa rõ'}
+                    </span>
+                  )}
+                </div>
+                {scene?.sceneContext && (
+                  <p className="rounded-lg border border-sky-100 bg-sky-50/70 px-2.5 py-1.5 text-[11px] text-sky-900">
+                    <strong>Bối cảnh ảnh (EfficientNet-B0):</strong> {scene.sceneContext}
+                    {scene.detectedBannerText ? ` · Banner: ${scene.detectedBannerText}` : ''}
+                  </p>
+                )}
+                {exif && (exif.cameraModel || exif.captureDate) && (
+                  <p className="text-[11px] text-slate-600">
+                    <strong>EXIF:</strong> {exif.cameraModel || '—'} · Chụp {exif.captureDate || '—'}
+                    {exif.matchesDeclaredDate != null ? ` (${exif.matchesDeclaredDate ? 'khớp ngày khai báo' : 'lệch ngày khai báo'})` : ''}
+                  </p>
+                )}
+                {Array.isArray(forensic?.warnings) && forensic.warnings.length > 0 && (
+                  <ul className="list-inside list-disc space-y-0.5 border-t border-slate-100 pt-1.5 text-[11px] text-rose-700">
+                    {forensic.warnings.map((w: string, idx: number) => <li key={idx}>{w}</li>)}
+                  </ul>
+                )}
+              </div>
+            );
+          })()}
+
         </div>
 
         {/* Right Panel: Analysis, Verification & Decision (Col 6) */}
@@ -582,7 +651,17 @@ export const ReviewDetail: React.FC = () => {
                 }`}
               >
                 <span className="text-slate-400 text-[10px] block">Họ tên trên chứng nhận</span>
-                <span className="font-bold text-slate-900 block">{ocr?.studentNameExtracted || evidence.student?.fullName || 'Chưa trích xuất'}</span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="font-bold text-slate-900">{ocr?.studentNameExtracted || evidence.student?.fullName || 'Chưa trích xuất'}</span>
+                  {typeof (ocr?.extractedFieldsJson as any)?.nameMatchRatio === 'number' && (() => {
+                    const ratio = Math.round((ocr?.extractedFieldsJson as any).nameMatchRatio);
+                    return (
+                      <span className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${ratio >= 75 ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : ratio >= 40 ? 'border-amber-200 bg-amber-50 text-amber-700' : 'border-rose-200 bg-rose-50 text-rose-700'}`}>
+                        Khớp {ratio}%
+                      </span>
+                    );
+                  })()}
+                </div>
               </div>
 
               <div 
@@ -628,6 +707,15 @@ export const ReviewDetail: React.FC = () => {
                 </span>
               </div>
             </div>
+            {Boolean((verif as any)?.evidenceGap?.termDateMismatch) && (
+              <div className="rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-xs text-rose-900 flex items-start gap-2">
+                <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
+                <div>
+                  <strong className="block font-bold">Cảnh báo sai học kỳ (Ngày minh chứng ngoài thời gian học kỳ)</strong>
+                  <span>Ngày ghi trên minh chứng nằm ngoài khoảng thời gian học kỳ đang xét — cần cán bộ kiểm tra trước khi duyệt.</span>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Section 2: Verification Checklist */}
@@ -672,30 +760,111 @@ export const ReviewDetail: React.FC = () => {
                 </div>
               ))}
               {(() => {
-                const webVerif = (evidence.aiProcessingJobs?.[0]?.pipelineRuns?.[0]?.output as any)?.webVerification;
+                const webVerif =
+                  (evidence.aiProcessingJobs?.[0]?.pipelineRuns?.[0]?.output as any)?.webVerification ||
+                  (ocr?.extractedFieldsJson as any)?.webVerification ||
+                  null;
                 const gap = (verif as any)?.evidenceGap;
                 const yearMismatch = Boolean(webVerif?.yearMismatch || gap?.webYearMismatch);
                 const yearUnverified = !yearMismatch && Boolean(webVerif?.yearUnverified || gap?.webYearUnverified);
-                if (!yearMismatch && !yearUnverified) return null;
+                const queryText = (webVerif?.queryUsed || ocr?.activityNameExtracted || evidence.declaredActivityName || '').trim();
+                const tierInfo = resolveSourceTier(webVerif);
+                const engineLabel = formatSearchEngineLabel(webVerif?.searchEngine);
+                if (!webVerif && !yearMismatch && !yearUnverified && !queryText) return null;
                 return (
-                  <div
-                    className={`rounded-xl border px-3 py-2 text-xs ${
-                      yearMismatch
-                        ? 'border-rose-300 bg-rose-50 text-rose-900'
-                        : 'border-amber-300 bg-amber-50 text-amber-900'
-                    }`}
-                  >
-                    <strong className="block font-bold">
-                      {yearMismatch
-                        ? 'Cảnh báo lệch năm đối chứng nguồn công khai'
-                        : 'Chưa xác minh được năm tổ chức từ nguồn công khai'}
-                    </strong>
-                    <p className="mt-0.5 leading-relaxed">
-                      {webVerif?.warning ||
-                        (yearMismatch
-                          ? 'Năm trên minh chứng không khớp với năm bài báo/nguồn công khai tìm thấy; cần cán bộ kiểm tra dấu hiệu chỉnh sửa năm.'
-                          : 'Không xác minh được năm tổ chức sự kiện trên bài viết đối chứng; cần cán bộ kiểm tra thủ công.')}
-                    </p>
+                  <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-xs space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <span className="inline-flex items-center gap-1.5 font-bold text-slate-800">
+                        <Globe className="h-3.5 w-3.5 text-sky-600" />
+                        Đối chiếu nguồn công khai (AI)
+                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {engineLabel && (
+                          <span className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-700">
+                            {engineLabel}
+                          </span>
+                        )}
+                        {tierInfo && !yearMismatch && !yearUnverified && (
+                          <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${tierInfo.cls}`}>
+                            {tierInfo.label}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {webVerif?.articleUrl ? (
+                      <div className={`rounded-lg border p-2.5 space-y-1 ${yearMismatch ? 'border-rose-300 bg-rose-50' : yearUnverified ? 'border-amber-300 bg-amber-50' : 'border-emerald-200 bg-emerald-50/70'}`}>
+                        <a
+                          href={webVerif.articleUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 font-semibold text-sky-800 hover:underline break-all"
+                        >
+                          <span>{webVerif.articleTitle || webVerif.articleUrl}</span>
+                          <ExternalLink className="h-3 w-3 shrink-0" />
+                        </a>
+                        {typeof webVerif.matchScore === 'number' && (
+                          <p className="text-[11px] text-slate-600">
+                            Mức khớp: <strong>{Math.round(webVerif.matchScore * 100)}%</strong>
+                            {typeof webVerif.confidenceBoost === 'number' ? ` · Cộng +${webVerif.confidenceBoost}đ` : ''}
+                          </p>
+                        )}
+                      </div>
+                    ) : webVerif?.searched ? (
+                      <p className="text-[11px] text-slate-600">Đã tra cứu nhưng chưa tìm thấy bài đăng công khai khớp trực tiếp.</p>
+                    ) : null}
+
+                    {(yearMismatch || yearUnverified) && (
+                      <div
+                        className={`rounded-lg border px-2.5 py-2 text-[11px] ${
+                          yearMismatch
+                            ? 'border-rose-300 bg-rose-50 text-rose-900'
+                            : 'border-amber-300 bg-amber-50 text-amber-900'
+                        }`}
+                      >
+                        <strong className="block font-bold">
+                          {yearMismatch
+                            ? `Cảnh báo lệch năm đối chứng${Array.isArray(webVerif?.matchedYears) && webVerif.matchedYears.length ? ` (Nguồn: ${webVerif.matchedYears.join('/')})` : ''}`
+                            : 'Chưa xác minh được năm tổ chức từ nguồn công khai'}
+                        </strong>
+                        <p className="mt-0.5 leading-relaxed">
+                          {webVerif?.warning ||
+                            (yearMismatch
+                              ? 'Năm trên minh chứng không khớp với năm bài báo/nguồn công khai tìm thấy; cần cán bộ kiểm tra dấu hiệu chỉnh sửa năm.'
+                              : 'Không xác minh được năm tổ chức sự kiện trên bài viết đối chứng; cần cán bộ kiểm tra thủ công.')}
+                        </p>
+                      </div>
+                    )}
+
+                    {queryText && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-200/70 text-[11px]">
+                        <span className="truncate text-slate-500 max-w-[260px]" title={queryText}>
+                          Từ khóa: <strong className="text-slate-700">{queryText}</strong>
+                        </span>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <a
+                            href={`https://duckduckgo.com/?q=${encodeURIComponent(queryText)}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 font-semibold text-slate-700 hover:bg-slate-100"
+                          >
+                            <Search className="h-3 w-3" />
+                            <span>Tra cứu DuckDuckGo</span>
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                          <a
+                            href={`https://www.google.com/search?q=${encodeURIComponent(queryText)}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded-md border border-sky-200 bg-sky-50 px-2 py-1 font-semibold text-sky-800 hover:bg-sky-100"
+                          >
+                            <Search className="h-3 w-3" />
+                            <span>Tra cứu Google</span>
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 );
               })()}

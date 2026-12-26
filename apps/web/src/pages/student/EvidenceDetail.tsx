@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { apiClient } from '../../lib/apiClient';
+import { useAuth } from '../../context/AuthContext';
+import { formatEvidenceTypeLabel, formatSearchEngineLabel, resolveSourceTier } from '../../lib/evidenceTypes';
 import { Evidence } from '../../types';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { Stepper } from '../../components/ui/Stepper';
@@ -14,11 +16,16 @@ import {
   AlertCircle,
   Sparkles,
   UploadCloud,
+  Globe,
+  Search,
+  ExternalLink,
+  AlertTriangle,
 } from 'lucide-react';
 
 export const EvidenceDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const { terms } = useAuth();
 
   const [evidence, setEvidence] = useState<Evidence | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -302,12 +309,99 @@ export const EvidenceDetail: React.FC = () => {
             onExplainClick={() => setShowExplainModal(true)}
           />
 
+          {/* Cảnh báo sai học kỳ (nếu ngày minh chứng nằm ngoài thời gian học kỳ) */}
+          {(() => {
+            const evTerm = terms.find((t) => t.id === evidence.termId) || null;
+            const docDate = ocr?.dateExtracted || evidence.participationDate || null;
+            if (!docDate || !evTerm?.startDate || !evTerm?.endDate) return null;
+            const d = new Date(docDate).getTime();
+            const s = new Date(evTerm.startDate).getTime();
+            const e = new Date(evTerm.endDate).getTime();
+            if (!Number.isFinite(d) || !Number.isFinite(s) || !Number.isFinite(e) || (d >= s && d <= e)) return null;
+            return (
+              <div className="rounded-xl border border-rose-300 bg-rose-50 p-4 text-xs text-rose-900 flex items-start gap-2.5 shadow-sm">
+                <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                <div className="space-y-0.5">
+                  <div className="font-bold text-rose-800 uppercase tracking-wide text-[11px]">
+                    Ngày minh chứng không thuộc học kỳ đang xét
+                  </div>
+                  <p className="leading-relaxed">
+                    Ngày trên minh chứng ({new Date(docDate).toLocaleDateString('vi-VN')}) nằm ngoài khoảng thời gian của {evTerm.name} ({new Date(evTerm.startDate).toLocaleDateString('vi-VN')} – {new Date(evTerm.endDate).toLocaleDateString('vi-VN')}). Cán bộ Khoa sẽ đối chiếu khi thẩm định.
+                  </p>
+                </div>
+              </div>
+            );
+          })()}
+
           {/* Block Xác minh 2 câu hỏi độc lập (Nguyên tắc 3) */}
           <TwoQuestionsVerification
             activityExists={verif ? verif.activityExistsVerified : null}
             studentParticipation={verif ? verif.studentParticipationVerified : null}
             sourceDesc={verif?.sourceDescription}
           />
+
+          {/* Đối chiếu nguồn công khai (chỉ thông tin công khai an toàn cho SV) */}
+          {(() => {
+            const webVerif = (ocr?.extractedFieldsJson as any)?.webVerification || null;
+            const queryText = (webVerif?.queryUsed || ocr?.activityNameExtracted || evidence.declaredActivityName || '').trim();
+            if (!webVerif && !queryText) return null;
+            const tierInfo = resolveSourceTier(webVerif);
+            const engineLabel = formatSearchEngineLabel(webVerif?.searchEngine);
+            return (
+              <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                  <div className="flex items-center gap-2">
+                    <Globe className="w-4 h-4 text-sky-600" />
+                    <span className="text-xs font-bold text-slate-800 uppercase tracking-wider">
+                      Kết quả đối chiếu nguồn công khai
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {engineLabel && (
+                      <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
+                        {engineLabel}
+                      </span>
+                    )}
+                    {tierInfo && !webVerif?.yearMismatch && !webVerif?.yearUnverified && (
+                      <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${tierInfo.cls}`}>
+                        {tierInfo.label}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                {webVerif?.articleUrl ? (
+                  <div className={`rounded-lg border p-3 text-xs space-y-1 ${webVerif.yearMismatch ? 'border-rose-300 bg-rose-50/70' : webVerif.yearUnverified ? 'border-amber-300 bg-amber-50/70' : 'border-emerald-200 bg-emerald-50/60'}`}>
+                    <a href={webVerif.articleUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-800 hover:underline break-all">
+                      <span>{webVerif.articleTitle || webVerif.articleUrl}</span>
+                      <ExternalLink className="w-3 h-3 shrink-0" />
+                    </a>
+                    {webVerif.warning && <p className="text-[11px] text-amber-900">{webVerif.warning}</p>}
+                  </div>
+                ) : webVerif?.searched ? (
+                  <p className="text-xs text-slate-600">Chưa tìm thấy bài viết công khai khớp trực tiếp; Cán bộ Khoa sẽ đối chiếu theo bản gốc và danh sách tham gia.</p>
+                ) : null}
+                {queryText && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-slate-600">
+                    <span className="truncate max-w-[260px]" title={queryText}>
+                      Từ khóa: <strong className="text-slate-800">{queryText}</strong>
+                    </span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <a href={`https://duckduckgo.com/?q=${encodeURIComponent(queryText)}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 font-semibold text-slate-700 hover:bg-slate-100">
+                        <Search className="w-3 h-3" />
+                        <span>Tra cứu DuckDuckGo</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                      <a href={`https://www.google.com/search?q=${encodeURIComponent(queryText)}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-md border border-sky-200 bg-sky-50 px-2.5 py-1 font-semibold text-sky-800 hover:bg-sky-100">
+                        <Search className="w-3 h-3" />
+                        <span>Tra cứu Google</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {/* Evidence Gap (Còn thiếu gì?) */}
           {verif?.evidenceGap && evidence.permissions?.canSupplement && (
@@ -346,7 +440,7 @@ export const EvidenceDetail: React.FC = () => {
               </div>
               <div>
                 <span className="text-slate-400 block font-medium">Loại minh chứng</span>
-                <span className="text-slate-900 font-semibold">{evidence.evidenceType || '—'}</span>
+                <span className="text-slate-900 font-semibold">{formatEvidenceTypeLabel(evidence.evidenceType)}</span>
               </div>
               {evidence.description && (
                 <div className="sm:col-span-2">
@@ -372,7 +466,17 @@ export const EvidenceDetail: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                 <div>
                   <span className="text-slate-400 block font-medium">Họ tên sinh viên</span>
-                  <span className="text-slate-900 font-bold">{ocr.studentNameExtracted || '—'}</span>
+                  <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                    <span className="text-slate-900 font-bold">{ocr.studentNameExtracted || '—'}</span>
+                    {typeof (ocr.extractedFieldsJson as any)?.nameMatchRatio === 'number' && (() => {
+                      const ratio = Math.round((ocr.extractedFieldsJson as any).nameMatchRatio);
+                      return (
+                        <span className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-semibold ${ratio >= 75 ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : ratio >= 40 ? 'border-amber-200 bg-amber-50 text-amber-700' : 'border-rose-200 bg-rose-50 text-rose-700'}`}>
+                          Khớp {ratio}%
+                        </span>
+                      );
+                    })()}
+                  </div>
                 </div>
                 <div>
                   <span className="text-slate-400 block font-medium">Mã số sinh viên (MSSV)</span>

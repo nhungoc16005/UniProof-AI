@@ -722,6 +722,7 @@ class WebSearchVerifierService:
             clean_activity, year, organizer
         )
         if gemini_result is not None and gemini_result.articleUrl:
+            gemini_result.searchEngine = gemini_result.searchEngine or "gemini_grounding"
             return gemini_result
 
         # Tầng 2 (Rất tốt): Google Search thật qua Serper.dev (khi có SERPER_API_KEY)
@@ -729,6 +730,7 @@ class WebSearchVerifierService:
             clean_activity, queries, expected_years, organizer
         )
         if serper_result is not None and serper_result.articleUrl:
+            serper_result.searchEngine = serper_result.searchEngine or "serper_google"
             return serper_result
 
         # Tầng 3 (Miễn phí, ổn định, có ngày đăng trong snippet): Bing Search Việt Nam 2 pha
@@ -736,12 +738,14 @@ class WebSearchVerifierService:
             clean_activity, queries, expected_years, organizer
         )
         if bing_result is not None and bing_result.articleUrl:
+            bing_result.searchEngine = bing_result.searchEngine or "bing"
             return bing_result
 
         # Tầng 4 (Dự phòng miễn phí không cần key): DuckDuckGo HTML đa truy vấn + cache SQLite 7 ngày
         ddg_cache_key = WebSearchVerifierService._normalize(f"ddg2|{clean_activity}|{organizer or ''}|{'-'.join(sorted(expected_years))}")
         cached_ddg = WebSearchVerifierService._cache_get(ddg_cache_key)
         if cached_ddg is not None:
+            cached_ddg.searchEngine = cached_ddg.searchEngine or "duckduckgo"
             return cached_ddg
 
         inst_context = f"{clean_activity} {organizer or ''}".strip()
@@ -824,6 +828,7 @@ class WebSearchVerifierService:
                             )
                             res_mismatch = WebVerificationResult(
                                 searched=True,
+                                searchEngine="duckduckgo",
                                 queryUsed=fallback_query_used,
                                 articleTitle=title,
                                 articleUrl=article_url,
@@ -844,6 +849,7 @@ class WebSearchVerifierService:
                             )
                             res_unverified = WebVerificationResult(
                                 searched=True,
+                                searchEngine="duckduckgo",
                                 queryUsed=fallback_query_used,
                                 articleTitle=title,
                                 articleUrl=article_url,
@@ -883,6 +889,7 @@ class WebSearchVerifierService:
                 boost = WebSearchVerifierService.OTHER_BOOST
         ddg_result = WebVerificationResult(
             searched=True,
+            searchEngine="duckduckgo",
             queryUsed=query_used,
             articleTitle=title,
             articleUrl=article_url,

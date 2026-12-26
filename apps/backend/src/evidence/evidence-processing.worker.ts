@@ -204,21 +204,50 @@ export class EvidenceProcessingWorker implements OnModuleInit, OnModuleDestroy {
             ocrBoxes?: Array<{ text: string; confidence: number; bbox: number[] }> | null;
           } | null;
           webVerification?: {
+            searched?: boolean;
+            searchEngine?: string | null;
+            queryUsed?: string | null;
             articleTitle?: string | null;
             articleUrl?: string | null;
+            snippet?: string | null;
+            matchScore?: number | null;
             confidenceBoost?: number;
             yearMismatch?: boolean;
             yearUnverified?: boolean;
             matchedYears?: string[] | null;
             warning?: string | null;
+            errorDetails?: string | null;
           };
           faceVerification?: {
             status?: string;
             facesDetected?: number;
             identityComparisonAvailable?: boolean;
           } | null;
+          sceneVision?: {
+            detectedBannerText?: string | null;
+            sceneContext?: string | null;
+            sceneClass?: string | null;
+            confidence?: number | null;
+            matchesActivity?: boolean | null;
+            available?: boolean;
+          } | null;
+          exifData?: {
+            captureDate?: string | null;
+            cameraModel?: string | null;
+            matchesDeclaredDate?: boolean | null;
+          } | null;
+          rubricPrediction?: {
+            predictedLabel?: string | null;
+            predictedCriterionCode?: string | null;
+            predictedLabelName?: string | null;
+            confidence?: number | null;
+            topCandidates?: Array<{ label: string; criterionCode?: string | null; labelName: string; probability: number }>;
+            modelName?: string | null;
+            modelVersion?: string | null;
+          } | null;
           forensicCheck?: {
             isTampered?: boolean;
+            isScreenshot?: boolean;
             sha256?: string;
             pHash?: string;
             elaAnomalyScore?: number;
@@ -424,6 +453,26 @@ export class EvidenceProcessingWorker implements OnModuleInit, OnModuleDestroy {
                 recognitionMethod: (ocr as any).recognitionMethod ?? null,
                 recognitionConfidence: (ocr as any).recognitionConfidence ?? null,
                 processingTimeMs: (ocr as any).processingTimeMs ?? null,
+                documentMarks: analysis?.documentMarks ?? null,
+                topCandidates:
+                  analysis?.rubricPrediction?.topCandidates ??
+                  (analysis?.criterionAssessment as any)?.mlPrediction?.topCandidates ??
+                  null,
+                webVerification: analysis?.webVerification
+                  ? {
+                      searched: Boolean(analysis.webVerification.searched ?? analysis.webVerification.articleUrl),
+                      searchEngine: analysis.webVerification.searchEngine ?? null,
+                      queryUsed: analysis.webVerification.queryUsed ?? null,
+                      articleTitle: analysis.webVerification.articleTitle ?? null,
+                      articleUrl: analysis.webVerification.articleUrl ?? null,
+                      matchScore: analysis.webVerification.matchScore ?? null,
+                      confidenceBoost: analysis.webVerification.confidenceBoost ?? 0,
+                      yearMismatch: Boolean(analysis.webVerification.yearMismatch),
+                      yearUnverified: Boolean(analysis.webVerification.yearUnverified),
+                      matchedYears: analysis.webVerification.matchedYears ?? null,
+                      warning: analysis.webVerification.warning ?? null,
+                    }
+                  : null,
               } as Prisma.InputJsonValue,
               confidenceScore: (analysis?.aiConfidenceScore ?? 0) / 100,
             },
@@ -650,6 +699,8 @@ export class EvidenceProcessingWorker implements OnModuleInit, OnModuleDestroy {
             : null,
           webVerification: analysis?.webVerification ?? null,
           faceVerification: analysis?.faceVerification?.status === 'NOT_CHECKED' ? null : analysis?.faceVerification ?? null,
+          sceneVision: analysis?.sceneVision ?? null,
+          exifData: analysis?.exifData ?? null,
           forensicCheck: analysis?.forensicCheck ?? null,
           documentChecks: analysis?.documentChecks ?? [],
           documentMarks: analysis?.documentMarks ?? null,

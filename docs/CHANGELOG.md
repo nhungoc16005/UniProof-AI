@@ -1,5 +1,21 @@
 # Nhật ký công việc
 
+## 2026-12-26 — Bổ sung hiển thị đối chiếu nguồn (Google/Serper/Bing/DuckDuckGo), Forensics, EfficientNet-B0 & `evidenceTypes`
+
+- **Phạm vi:**
+  - **AI Service:** [schemas.py](../apps/ai-service/src/schemas.py), [web_search_verifier.py](../apps/ai-service/src/web_search_verifier.py) *(giữ nguyên `config.py` không sửa)*.
+  - **Backend:** [evidence-processing.worker.ts](../apps/backend/src/evidence/evidence-processing.worker.ts), [ai-mock.adapter.ts](../apps/backend/src/evidence/ai-mock.adapter.ts) *(giữ nguyên `sanitizeEvidenceForStudent`, không khôi phục `dto.initialInspection`, không đụng `schema.prisma`, `assessments.service.ts`, `rubric-scoring.ts`)*.
+  - **Frontend:** [evidenceTypes.ts](../apps/web/src/lib/evidenceTypes.ts), [types/index.ts](../apps/web/src/types/index.ts), [AiResultPanel.tsx](../apps/web/src/components/AiResultPanel.tsx), [ReviewDetail.tsx](../apps/web/src/pages/officer/ReviewDetail.tsx), [EvidenceInspection.tsx](../apps/web/src/components/EvidenceInspection.tsx), [BatchEvidenceUploadModal.tsx](../apps/web/src/components/student/BatchEvidenceUploadModal.tsx), [EvidenceDetail.tsx](../apps/web/src/pages/student/EvidenceDetail.tsx), [EvidenceList.tsx](../apps/web/src/pages/student/EvidenceList.tsx), [ScoreReport.tsx](../apps/web/src/pages/student/ScoreReport.tsx), [evidence-inspection.test.cjs](../apps/web/scripts/evidence-inspection.test.cjs), [score-report-and-evidence-list.test.cjs](../apps/web/scripts/score-report-and-evidence-list.test.cjs).
+- **Thay đổi thực tế:**
+  1. Thêm `searchEngine` (`gemini_grounding` / `serper_google` / `bing` / `duckduckgo`) vào `WebVerificationResult` & `web_search_verifier.py`.
+  2. `EvidenceProcessingWorker` & `AiMockAdapter`: lưu đủ `sceneVision` (EfficientNet-B0), `exifData`, `webVerification.searchEngine` vào `aiPipelineRun.output`; lưu `documentMarks`, `topCandidates`, và `webVerification` công khai vào `ocrResult.extractedFieldsJson` (không ghi `forensicCheck` hay `anomalyFlags` vào dữ liệu SV).
+  3. Bổ sung `evidenceTypes.ts` tách `GIAY_CHUNG_NHAN` khỏi `GIAY_KHEN`, chuẩn hóa nhãn tiếng Việt & tự nhận diện loại giấy tờ lúc upload.
+  4. Màn hình Khoa (`ReviewDetail.tsx`), Admin (`EvidenceInspection.tsx`), `/ai-lab` (`AiResultPanel.tsx`) và phần công khai an toàn của SV (`student/EvidenceDetail.tsx`): hiển thị đối chiếu nguồn công khai (link bài báo, `sourceTier`, `searchEngine`, cảnh báo lệch năm/sai học kỳ, 2 nút *"Tra cứu DuckDuckGo"* & *"Tra cứu Google"*), `% Khớp họ tên`, cùng khối Forensics / ELA / Dấu đỏ / EfficientNet-B0 / EXIF riêng cho Khoa & Admin.
+- **Kiểm chứng:**
+  - Python: `python3 -m py_compile apps/ai-service/src/*.py` → **OK (0 lỗi)**.
+  - Backend: `npx tsc --noEmit && npm run build` (**0 lỗi**); 26 suites pure unit tests → **271 PASS / 0 FAIL** (2 skipped: concurrency test cần DB Postgres test cách ly).
+  - Frontend: `npx tsc --noEmit && npm run build` (**0 lỗi**, `1719 modules`); Node tests → **39/39 PASS**; Vitest (`AiResultPanel.test.tsx`) → **5/5 PASS**.
+
 ## 2026-12-25 — Đồng bộ nhãn giao diện AI từ `PhoBERT` sang `XLM-RoBERTa` (`apps/web`)
 
 - **Phạm vi:** [BatchEvidenceUploadModal.tsx](../apps/web/src/components/student/BatchEvidenceUploadModal.tsx), [EvidenceDetail.tsx](../apps/web/src/pages/student/EvidenceDetail.tsx), [ScoreReport.tsx](../apps/web/src/pages/student/ScoreReport.tsx), [Monitoring.tsx](../apps/web/src/pages/admin/Monitoring.tsx).

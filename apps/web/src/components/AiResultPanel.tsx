@@ -1,5 +1,6 @@
 import React from 'react';
 import { EvidenceInspectionResult } from '../types';
+import { formatSearchEngineLabel, resolveSourceTier } from '../lib/evidenceTypes';
 
 export interface AiPipelineAdviceResult {
   kind: 'pipeline';
@@ -338,7 +339,24 @@ export const AiResultPanel: React.FC<{ result: AiPanelResult; mode?: 'OFF' | 'SH
       )}
 
       <section className="rounded-xl border border-slate-200 bg-white p-4">
-        <h3 className="text-sm font-bold text-slate-800">Tra cứu nguồn công khai (Luồng 2)</h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-bold text-slate-800">Tra cứu nguồn công khai (Luồng 2)</h3>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {formatSearchEngineLabel(web.searchEngine) && (
+              <span className="rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
+                Nguồn: {formatSearchEngineLabel(web.searchEngine)}
+              </span>
+            )}
+            {(() => {
+              const tierInfo = resolveSourceTier(web);
+              return tierInfo ? (
+                <span className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${tierInfo.cls}`}>
+                  {tierInfo.label}
+                </span>
+              ) : null;
+            })()}
+          </div>
+        </div>
         {web.searched ? (
           <>
             {web.queryUsed && <p className="mt-1 text-xs text-slate-600">Truy vấn: {web.queryUsed}</p>}
@@ -376,6 +394,30 @@ export const AiResultPanel: React.FC<{ result: AiPanelResult; mode?: 'OFF' | 'SH
         ) : (
           <p className="mt-1 text-sm text-slate-600">Chưa bật tra cứu nguồn công khai cho lần chạy này.</p>
         )}
+        {(() => {
+          const q = (web.queryUsed || ocr?.activityNameExtracted || '').trim();
+          if (!q) return null;
+          return (
+            <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2.5 text-[11px]">
+              <a
+                href={`https://duckduckgo.com/?q=${encodeURIComponent(q)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 font-semibold text-slate-700 hover:bg-slate-100"
+              >
+                Tra cứu DuckDuckGo ↗
+              </a>
+              <a
+                href={`https://www.google.com/search?q=${encodeURIComponent(q)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 rounded-md border border-sky-200 bg-sky-50 px-2.5 py-1 font-semibold text-sky-800 hover:bg-sky-100"
+              >
+                Tra cứu Google ↗
+              </a>
+            </div>
+          );
+        })()}
       </section>
 
       {!!breakdownEntries.length && (

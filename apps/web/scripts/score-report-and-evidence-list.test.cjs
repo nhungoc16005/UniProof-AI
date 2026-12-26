@@ -169,6 +169,9 @@ function loadRealComponent(filePath, mockModules = {}, transformSource = value =
     if (request.endsWith('criterionEvidencePolicy')) {
       return loadRealComponent('../src/lib/criterionEvidencePolicy.ts', {});
     }
+    if (request.endsWith('evidenceTypes')) {
+      return loadRealComponent('../src/lib/evidenceTypes.ts', {});
+    }
     if (request.endsWith('/classification') || request.endsWith('lib/classification')) {
       return loadRealComponent('../src/lib/classification.ts', {});
     }
