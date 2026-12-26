@@ -1,0 +1,39 @@
+services:
+  - type: web
+    name: edupoint-backend
+    runtime: node
+    region: singapore
+    plan: free
+    rootDir: apps/backend
+    buildCommand: npm ci && npx prisma generate && npm run build && npx prisma migrate deploy
+    startCommand: npm run start:prod
+    healthCheckPath: /api/health/live
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_OPTIONS
+        value: --max-old-space-size=400
+      - key: ENABLE_SWAGGER
+        value: "true"
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CORS_ORIGINS
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: SUPABASE_EVIDENCE_BUCKET
+        value: evidence
+      - key: AI_MODE
+        value: MOCK
+      - key: AI_PIPELINE_URL
+        sync: false
+      - key: AI_PIPELINE_TOKEN
+        sync: false
+      - key: AI_PIPELINE_TIMEOUT_MS
+        value: "60000"

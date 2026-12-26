@@ -60,10 +60,10 @@ async function bootstrap() {
     SwaggerModule.setup('api/docs', app, document);
   }
 
-  const port = process.env.PORT || 3001;
-  await app.listen(port);
-  console.log(`🚀 Backend EduPoint đang chạy tại: http://localhost:${port}/api`);
-  console.log(`📑 Swagger Documentation sẵn sàng tại: http://localhost:${port}/api/docs`);
+  const port = Number(process.env.PORT) || 3001;
+  await app.listen(port, '0.0.0.0');
+  console.log(`🚀 Backend EduPoint đang chạy tại: http://0.0.0.0:${port}/api`);
+  console.log(`📑 Swagger Documentation sẵn sàng tại: http://0.0.0.0:${port}/api/docs`);
 }
 
 bootstrap();

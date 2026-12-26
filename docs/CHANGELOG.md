@@ -1,5 +1,15 @@
 # Nhật ký công việc
 
+## 2026-12-26 — Bổ sung cấu hình & tài liệu Deploy Public (Supabase + Render Singapore + Vercel + Cloudflare Tunnel)
+
+- **Phạm vi:** [apps/backend/src/main.ts](../apps/backend/src/main.ts), [apps/web/vercel.json](../apps/web/vercel.json), [render.yaml](../render.yaml), [apps/backend/.env.production.example](../apps/backend/.env.production.example), [apps/web/.env.production.example](../apps/web/.env.production.example), [apps/ai-service/.env.production.example](../apps/ai-service/.env.production.example), [scripts/start-ai-tunnel.sh](../scripts/start-ai-tunnel.sh), [docs/DEPLOY_PUBLIC.md](../docs/DEPLOY_PUBLIC.md). *(Không sửa `apps/ai-service/src/config.py`, DB schema hay logic nghiệp vụ; giữ `apps/ai-service/Dockerfile` sẵn sàng cho Docker/VPS.)*
+- **Thay đổi thực tế:**
+  1. `apps/backend/src/main.ts`: Ràng buộc `await app.listen(port, '0.0.0.0')` để Render proxy kết nối ổn định theo port động.
+  2. `render.yaml`: Chuyển sang **Supabase PostgreSQL** (`DATABASE_URL` + `DIRECT_URL`, bỏ Render Postgres Free), sửa `healthCheckPath` từ `/api/health` (chặn `ADMIN`) sang **`/api/health/live`** (public HTTP `200`), đặt `NODE_OPTIONS=--max-old-space-size=400`, `SUPABASE_EVIDENCE_BUCKET=evidence` (khớp mặc định `evidence.service.ts`), `AI_MODE=MOCK`.
+  3. Tạo 3 file `.env.production.example` (chỉ placeholder, 0 secret thật) và script `scripts/start-ai-tunnel.sh` (khởi động `uvicorn` + `cloudflared`, cảnh báo nếu thiếu `AI_PIPELINE_TOKEN`, tự dọn tiến trình con khi `Ctrl+C`).
+  4. Cập nhật `docs/DEPLOY_PUBLIC.md` thành hướng dẫn bấm nút 5 bước (Supabase → Render → Vercel → Cloudflare Tunnel → Smoke-Test & Expo Go 4G).
+- **Kiểm chứng:** `bash -n scripts/start-ai-tunnel.sh` (**OK**); `config.py` untouched (`0` diff); Backend `tsc --noEmit && npm run build` (**0 lỗi**), 26 suites → **272 PASS / 0 FAIL** (2 skipped). *(Lưu ý: thư mục `scripts/` đang nằm trong `.gitignore` dòng 55 nên dùng `git add -f scripts/start-ai-tunnel.sh` khi commit.)*
+
 ## 2026-12-26 — Vá 4 điểm chốt cuối trước Deploy Public (Bảo mật `testAi`/`inspectAi`, Preview/Execute Quick-Approve, Mobile & nhãn `EXCLUDED`)
 
 - **Phạm vi:**
