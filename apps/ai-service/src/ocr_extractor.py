@@ -12,7 +12,9 @@ from typing import Any, Optional
 from PIL import Image, ImageEnhance, ImageOps
 
 from .config import settings
+from .ner_extractor import CertificateNerExtractor
 from .schemas import BloodDonationData, EvidenceType, OcrBoxItem, OcrExtractionResult
+from .unorouter_client import UnoRouterClient
 from .vietnamese_ocr_engine import (
     is_rapidocr_installed,
     recognize_pil_image,
@@ -135,7 +137,11 @@ class OcrExtractorService:
         declared_citizen_id: Optional[str] = None,
         ocr_engine: str = "auto",
     ) -> OcrExtractionResult:
-        recognition = OcrExtractorService._extract_text_detailed(file_bytes, ocr_engine=ocr_engine)
+        recognition = OcrExtractorService._extract_text_detailed(
+            file_bytes,
+            ocr_engine=ocr_engine,
+            declared_name=declared_name,
+        )
         return OcrExtractorService.parse_text(
             recognition.text,
             recognition.available,
@@ -169,7 +175,11 @@ class OcrExtractorService:
         recognitions: list[_RecognitionResult] = []
         for file_bytes in files:
             recognitions.append(
-                OcrExtractorService._extract_text_detailed(file_bytes, ocr_engine=ocr_engine)
+                OcrExtractorService._extract_text_detailed(
+                    file_bytes,
+                    ocr_engine=ocr_engine,
+                    declared_name=declared_name,
+                )
             )
         texts = [result.text for result in recognitions if result.available and result.text]
         merged = "\n".join(texts).strip()
@@ -237,7 +247,24 @@ class OcrExtractorService:
         processing_time_ms: Optional[int] = None,
         ocr_boxes: Optional[list[OcrBoxItem]] = None,
     ) -> OcrExtractionResult:
-        student_name = OcrExtractorService._extract_name(raw_text, declared_name)
+        ner_fields = CertificateNerExtractor.extract_entities(raw_text) if available and raw_text else None
+
+        regex_name = OcrExtractorService._extract_name(raw_text, declared_name)
+        ner_persons: list[str] = list(ner_fields.get("persons") or []) if ner_fields else []
+        if not ner_persons and ner_fields and ner_fields.get("person"):
+            ner_persons = [str(ner_fields["person"])]
+        if declared_name:
+            name_pool = [*ner_persons, *([regex_name] if regex_name else [])]
+            if name_pool:
+                student_name = max(
+                    name_pool,
+                    key=lambda cand: OcrExtractorService._vietnamese_name_match_ratio(declared_name, cand),
+                )
+            else:
+                student_name = None
+        else:
+            student_name = (ner_persons[0] if ner_persons else None) or regex_name
+
         student_code = OcrExtractorService._extract_student_code(raw_text)
         blood_data = None
         if evidence_type == EvidenceType.GIAY_HIEN_MAU.value or "hiến máu" in raw_text.lower():
@@ -258,8 +285,17 @@ class OcrExtractorService:
             and declared_student_code.strip() != student_code.strip()
         )
 
-        # Activity name match
-        ocr_activity_name = OcrExtractorService._extract_activity_name(raw_text)
+        # Activity name: kết hợp Hybrid NER hiểu ngữ cảnh + Regex (nếu Regex chứa trọn vẹn NER với đầy đủ tiền tố sự kiện thì lấy bản đầy đủ hơn)
+        ner_activity = ner_fields.get("event") if ner_fields else None
+        regex_activity = OcrExtractorService._extract_activity_name(raw_text)
+        if ner_activity and regex_activity and len(regex_activity) <= 140 and ner_activity.casefold() in regex_activity.casefold():
+            ocr_activity_name = regex_activity
+        else:
+            ocr_activity_name = ner_activity or regex_activity
+        if not ocr_activity_name and (evidence_type == EvidenceType.GIAY_HIEN_MAU.value or re.search(r"hi[ếê]n\s+m[áa]u", raw_text, re.IGNORECASE)):
+            ocr_activity_name = "Hiến máu tình nguyện"
+        if ocr_activity_name and "70.3" in raw_text:
+            ocr_activity_name = re.sub(r"\b70[.,]?33?\b", "70.3", ocr_activity_name)
         activity_name_ratio = 0.0
         activity_name_mismatch = False
         if declared_activity_name and ocr_activity_name:
@@ -273,6 +309,12 @@ class OcrExtractorService:
                 1,
             )
             activity_name_mismatch = activity_name_ratio < 50
+
+        # Organizer & Issued Date (NER phân biệt ngày cấp vs ngày sinh, rồi chuẩn hóa ISO qua _extract_date)
+        ner_org = ner_fields.get("organizer") if ner_fields else None
+        organizer_extracted = ner_org or OcrExtractorService._extract_organizer(raw_text)
+        ner_date_iso = OcrExtractorService._extract_date(ner_fields["date_text"]) if (ner_fields and ner_fields.get("date_text")) else None
+        issued_date_extracted = ner_date_iso or OcrExtractorService._extract_date(raw_text)
 
         # CCCD verification for blood donation
         citizen_id_matched: Optional[bool] = None
@@ -289,8 +331,8 @@ class OcrExtractorService:
             studentNameExtracted=student_name,
             studentCodeExtracted=student_code,
             activityNameExtracted=ocr_activity_name,
-            organizerExtracted=OcrExtractorService._extract_organizer(raw_text),
-            issuedDateExtracted=OcrExtractorService._extract_date(raw_text),
+            organizerExtracted=organizer_extracted,
+            issuedDateExtracted=issued_date_extracted,
             certificateNumber=OcrExtractorService._extract_cert_number(raw_text),
             bloodDonation=blood_data,
             nameMatchRatio=name_ratio,
@@ -313,7 +355,11 @@ class OcrExtractorService:
         return result.text, result.available, result.error
 
     @staticmethod
-    def _extract_text_detailed(file_bytes: bytes, ocr_engine: str = "auto") -> _RecognitionResult:
+    def _extract_text_detailed(
+        file_bytes: bytes,
+        ocr_engine: str = "auto",
+        declared_name: Optional[str] = None,
+    ) -> _RecognitionResult:
         started = time.perf_counter()
         images: list[Image.Image] = []
         if file_bytes.startswith(b"%PDF"):
@@ -355,6 +401,26 @@ class OcrExtractorService:
             else ocr_engine
         ).strip().lower()
 
+        # Nếu bật chế độ ưu tiên UnoRouter Vision (UNOROUTER_VISION_PRIMARY=true) ở chế độ auto
+        if (
+            ocr_engine == "auto"
+            and settings.UNOROUTER_VISION_FALLBACK_ENABLED
+            and settings.UNOROUTER_VISION_PRIMARY
+            and images
+        ):
+            vision_hit = UnoRouterClient.vision_ocr_fallback(images[0])
+            if vision_hit:
+                v_text, v_model = vision_hit
+                return _RecognitionResult(
+                    text=v_text,
+                    available=True,
+                    confidence=92.0,
+                    method=f"unorouter_vision:{v_model}",
+                    ambiguous=False,
+                    word_count=len(v_text.split()),
+                    elapsed_ms=int((time.perf_counter() - started) * 1000),
+                )
+
         if resolved_engine in {"rapidocr_vietocr", "rapidocr"} and is_rapidocr_installed():
             engine_outputs = [
                 recognize_pil_image(image, mode=resolved_engine)
@@ -373,6 +439,44 @@ class OcrExtractorService:
                     )
                     for box in engine_outputs[0].boxes
                 ]
+                # Dự phòng Vision LLM trên UnoRouter khi:
+                # 1) Điểm tin cậy trung bình dưới ngưỡng hoặc quá ngắn
+                # 2) Có dòng con đọc yếu (< 72%, VD chữ bị con dấu đỏ đè lên)
+                # 3) Đã có tên sinh viên khai báo nhưng tên OCR đọc ra chưa khớp >= 85% (VD font thư pháp Lê -> Tê)
+                min_box_conf = min((b.confidence for b in first_boxes), default=100.0)
+                local_name_mismatch = False
+                if declared_name:
+                    extracted_local_name = OcrExtractorService._extract_name(merged_text, declared_name)
+                    if not extracted_local_name or (
+                        OcrExtractorService._vietnamese_name_match_ratio(declared_name, extracted_local_name) < 85.0
+                    ):
+                        local_name_mismatch = True
+
+                should_try_vision = (
+                    ocr_engine == "auto"
+                    and settings.UNOROUTER_VISION_FALLBACK_ENABLED
+                    and bool(images)
+                    and (
+                        (mean_conf is not None and mean_conf < settings.UNOROUTER_VISION_MIN_CONFIDENCE)
+                        or len(merged_text) < 35
+                        or min_box_conf < 72.0
+                        or local_name_mismatch
+                    )
+                )
+                if should_try_vision:
+                    vision_hit = UnoRouterClient.vision_ocr_fallback(images[0])
+                    if vision_hit and len(vision_hit[0]) >= max(20, int(len(merged_text) * 0.65)):
+                        v_text, v_model = vision_hit
+                        return _RecognitionResult(
+                            text=v_text,
+                            available=True,
+                            confidence=90.0,
+                            method=f"unorouter_vision:{v_model}",
+                            ambiguous=False,
+                            word_count=len(v_text.split()),
+                            elapsed_ms=int((time.perf_counter() - started) * 1000),
+                            boxes=first_boxes,
+                        )
                 return _RecognitionResult(
                     text=merged_text,
                     available=True,
@@ -383,6 +487,20 @@ class OcrExtractorService:
                     elapsed_ms=int((time.perf_counter() - started) * 1000),
                     boxes=first_boxes,
                 )
+            # Nếu VietOCR hoàn toàn không đọc được chữ ở chế độ auto -> thử Vision LLM dự phòng 1 lần
+            if ocr_engine == "auto" and settings.UNOROUTER_VISION_FALLBACK_ENABLED and images:
+                vision_hit = UnoRouterClient.vision_ocr_fallback(images[0])
+                if vision_hit:
+                    v_text, v_model = vision_hit
+                    return _RecognitionResult(
+                        text=v_text,
+                        available=True,
+                        confidence=88.0,
+                        method=f"unorouter_vision:{v_model}",
+                        ambiguous=False,
+                        word_count=len(v_text.split()),
+                        elapsed_ms=int((time.perf_counter() - started) * 1000),
+                    )
             if ocr_engine in {"rapidocr_vietocr", "rapidocr"}:
                 first_err = next((out.error for out in engine_outputs if out.error), None)
                 any_avail = any(out.available for out in engine_outputs)
@@ -655,9 +773,9 @@ class OcrExtractorService:
             return not any(norm_spaces.startswith(prefix) for prefix in non_name_prefixes)
 
         patterns = (
-            r"(?:họ\s*và\s*tên|họ\s*tên|sinh\s*viên|người\s*hiến|"
-            r"ho\s*va\s*ten|ho\s*ten|sinh\s*vien|nguoi\s*hien)"
-            r"\s*[:\-]\s*(.+?)(?=\s{2,}|\s+(?:mssv|mã\s*(?:số\s*)?sinh\s*viên|ma\s*(?:so\s*)?sinh\s*vien|cccd|cmnd|lớp|lop|đơn\s*vị|don\s*vi|chứng\s*nhận|chung\s*nhan|giấy\s*khen|giay\s*khen)\b|\n|$)",
+            r"(?:họ\s*và\s*tên|họ\s*tên|sinh\s*viên|đồng\s*chí|người\s*hiến|học\s*viên|"
+            r"ho\s*va\s*ten|ho\s*ten|sinh\s*vien|dong\s*chi|nguoi\s*hien|hoc\s*vien)"
+            r"\s*[:\-]\s*(.+?)(?=\s{2,}|\s+(?:mssv|mã\s*(?:số\s*)?sinh\s*viên|ma\s*(?:so\s*)?sinh\s*vien|cccd|cmnd|lớp|lop|chi\s*đoàn|chi\s*doan|đơn\s*vị|don\s*vi|chứng\s*nhận|chung\s*nhan|giấy\s*khen|giay\s*khen)\b|\n|$)",
             r"(?:this\s+is\s+to\s+certify\s+that|awarded\s+to|presented\s+to)\s*[:\-]?\s*\n?\s*([^\n,;]{4,60})",
             r"(?:chứng nhận|tặng)[ \t]+(?:sinh viên[ \t]+)?([^\n,;]{5,60})",
         )
@@ -738,6 +856,25 @@ class OcrExtractorService:
         if field_match:
             return field_match.group(1).strip(" \"'“”")
 
+        # 1b. Mẫu "BAN TỔ CHỨC SỰ KIỆN / CHƯƠNG TRÌNH / CUỘC THI <TÊN SỰ KIỆN> TRÂN TRỌNG GHI NHẬN / CẢM ƠN..."
+        btc_event_match = re.search(
+            r"(?:ban\s+t[ổồỏõọo]\s+ch[ứừửữựưủu]c)\s+"
+            r"((?:s[ựựụu]\s+ki[ệềểễệe]n|ch[ươư]ng\s+tr[ìi]nh|cu[ộôồốổỗo]c\s+thi|gi[ảa]i(?:\s+ch[ạa]y)?|"
+            r"ng[àa]y\s+h[ộô]i|chi[ếê]n\s+d[ịi]ch|h[ộô]i\s+(?:th[ảa]o|ngh[ịi]|thi|thao))"
+            r"\s+[^\n.;:]{4,110}?)"
+            r"(?=\s+(?:tr[âaàầảãạ]n\s+tr[ọo]ng|tr[àa]n\s+tr[ọo]ng|ghi\s+nh[ậa]n|ch[ứu]ng\s+nh[ậa]n|"
+            r"c[ảa]m\s+[ơoô]n|k[íi]nh\s+t[ặa]ng|trao\s+t[ặa]ng|t[ặa]ng)\b|\n|$)",
+            text,
+            re.IGNORECASE,
+        )
+        if btc_event_match:
+            ev = re.sub(r"\s+", " ", btc_event_match.group(1)).strip(" \"'“”:.-")
+            # Chuẩn hóa lỗi OCR phổ biến trên số thập phân sự kiện (vd "IRONMAN 7033" -> "IRONMAN 70.3" khi văn bản có "70.3")
+            if "70.3" in text:
+                ev = re.sub(r"\b70[.,]?33?\b", "70.3", ev)
+            if len(ev) >= 6:
+                return ev[:160]
+
         # 2. Mẫu "ĐÃ THAM GIA / ĐÃ HOÀN THÀNH" đi kèm tên hoạt động ở cùng dòng hoặc dòng kế tiếp
         lead_in_re = re.compile(
             r"(?:(?:\b(?:tại|trong|cho|của|ở|at|in|for|of|the|as\s+a?\s*volunteer\s+at)\b)\s*$|"
@@ -746,12 +883,19 @@ class OcrExtractorService:
             r"for\s+duty\s+finishing|completing\s+his|role\s+as\s+volunteer)\b)",
             re.IGNORECASE,
         )
+        praise_prose_re = re.compile(
+            r"^(?:c[ủu]a\s+b[ạa]n|kh[ôo]ng\s+ch[ỉi]|g[óo]p\s+ph[ầaá]n|lan\s+t[ỏo]a|v[àa]\s+s[ựu])\b",
+            re.IGNORECASE,
+        )
         meta_line_re = re.compile(
             r"^(?:ngày|lớp|mssv|mã\s*số|đơn\s*vị|khoa\s*:|đà\s*nẵng|da\s*nang|tm\.|"
             r"ban\s*chấp\s*hành|ký\s*tên|chứng\s*nhận|cảm\s*ơn|thank\s*you)\b",
             re.IGNORECASE,
         )
         for idx, line in enumerate(lines):
+            # Bỏ qua câu văn cảm ơn dạng "Sự tham gia của bạn không chỉ góp phần..."
+            if re.search(r"\bs[ựụu]\s+tham\s+gia\s+c[ủu]a\b", line, re.IGNORECASE):
+                continue
             inline_after = re.search(
                 r"(?:đã\s+tham\s+gia|đã\s+hoàn\s+thành|tích\s+cực\s+tham\s+gia|tham\s+gia(?:\s+hỗ\s+trợ)?)\s+([^\n.;]{6,140})",
                 line,
@@ -759,6 +903,8 @@ class OcrExtractorService:
             )
             if inline_after:
                 candidate = inline_after.group(1).strip(" :.-")
+                if praise_prose_re.search(candidate):
+                    continue
                 # Nếu phần sau "đã hoàn thành / đã tham gia" chỉ là câu dẫn song ngữ
                 # (vd "xuất sắc nhiệm vụ tại / for duty finishing his/ her role as volunteer at") -> lấy DÒNG KẾ TIẾP
                 if lead_in_re.search(candidate) and idx + 1 < len(lines):
@@ -819,7 +965,7 @@ class OcrExtractorService:
             r"ngày hội|ngay hoi|chiến dịch|chien dich|giải thưởng|giai thuong|"
             r"giải chạy|giai chay|tọa đàm|toa dam|talkshow|workshop|"
             r"phong trào|phong trao|lớp tập huấn|lop tap huan|diễn đàn|dien dan|"
-            r"hackathon|marathon|festival|summit|bootcamp|challenge|tedx|olympic)"
+            r"hackathon|marathon|ironman|triathlon|festival|summit|bootcamp|challenge|tedx|olympic)"
             r"(?:\s+[^\n.;]{3,130})?",
             text,
             re.IGNORECASE,
@@ -841,24 +987,44 @@ class OcrExtractorService:
         if en_match:
             return en_match.group(1).strip(" \"'“”?!")
 
+        # 5. Fallback Giấy khen học tập / khen thưởng ("Đã đạt thành tích...", "Đã có thành tích...")
+        achievement_match = re.search(
+            r"((?:đã\s+)?(?:đạt|có)\s+thành\s+tích\s+[^\n.;]{5,140})",
+            text,
+            re.IGNORECASE,
+        )
+        if achievement_match:
+            return re.sub(r"\s+", " ", achievement_match.group(1)).strip(" \"'“”:.-")[:160]
+
         return None
 
     @staticmethod
     def _extract_organizer(text: str) -> Optional[str]:
         if not text:
             return None
-        certify_phrase_re = re.compile(
-            r"(?:chứng\s*nhận|chung\s*nhan|certifies|certify|trân\s*trọng|kính\s*tặng|trao\s*tặng|"
-            r"trưởng\s*ban\s*tổ\s*chức|head\s*of\s*(?:the\s*)?organizing)",
+        skip_role_re = re.compile(
+            r"(?:trưởng\s*ban\s*tổ\s*chức|head\s*of\s*(?:the\s*)?organizing|thay\s*mặt\s*ban\s*tổ\s*chức)",
+            re.IGNORECASE,
+        )
+        # Cắt bỏ cụm động từ chứng nhận / cảm ơn đi liền phía sau tên đơn vị tổ chức (chấp nhận cả lỗi dấu OCR: tràn/trần trọng)
+        tail_cut_re = re.compile(
+            r"\s+(?:tr[âaàầảãạ]n\s+tr[ọo]ng|tr[àa]n\s+tr[ọo]ng|ghi\s+nh[ậa]n|ch[ứu]ng\s+nh[ậa]n|chung\s+nhan|"
+            r"c[ảa]m\s+[ơoô]n|k[íi]nh\s+t[ặa]ng|trao\s+t[ặa]ng|certifies|certify)\b.*$",
             re.IGNORECASE,
         )
         for match in re.finditer(
-            r"(?:đơn vị tổ chức|ban tổ chức|trường đại học|đoàn trường|hội sinh viên)\s*[:\-]?\s*([^\n]{0,100})",
+            r"(?:đơn vị tổ chức|ban tổ chức|trường đại học|đoàn trường|hội sinh viên)\s*[:\-]?\s*([^\n]{0,120})",
             text,
             re.IGNORECASE,
         ):
-            cand = re.sub(r"\s+", " ", match.group(0)).strip(" :.-")
-            if len(cand) < 5 or certify_phrase_re.search(cand):
+            raw_cand = re.sub(r"\s+", " ", match.group(0)).strip(" :.-")
+            if skip_role_re.search(raw_cand):
+                continue
+            cand = tail_cut_re.sub("", raw_cand).strip(" :.-")
+            if "70.3" in text:
+                cand = re.sub(r"\b70[.,]?33?\b", "70.3", cand)
+            # Bỏ qua nếu sau khi cắt chỉ còn cụm chung chung "Ban tổ chức" / "Đơn vị tổ chức" không có tên tổ chức cụ thể
+            if len(cand) < 5 or re.fullmatch(r"(?:ban\s+t[ổồỏõọo]\s+ch[ứừửữựưủu]c|đ[ơo]n\s+v[ịi]\s+t[ổồỏõọo]\s+ch[ứừửữựưủu]c)", cand, re.IGNORECASE):
                 continue
             return cand
 
@@ -924,14 +1090,17 @@ class OcrExtractorService:
             if iso:
                 return iso
 
-        # 3. Mẫu chỉ có tháng/năm ("tháng 3 năm 2026", "tháng 03/2026")
+        # 3. Mẫu chỉ có tháng/năm ("tháng 3 năm 2026", "tháng 03/2026", hoặc "Ngày cấp / Date Issued: 12/2026")
         month_only = re.search(
-            r"thang\s*(\d{1,2})\s*(?:[/.-]|nam)\s*(\d{4})",
+            r"(?:thang\s*(\d{1,2})\s*(?:[/.-]|nam)\s*(\d{4})|"
+            r"(?:ngay\s*cap|date\s*issued|issued)\s*[:.\-/]?\s*(?:date\s*issued\s*[:.\-/]?\s*)?(\d{1,2})\s*[/.-]\s*(\d{4}))",
             normalized,
             re.IGNORECASE,
         )
         if month_only:
-            month, year = int(month_only.group(1)), int(month_only.group(2))
+            m_str = month_only.group(1) or month_only.group(3)
+            y_str = month_only.group(2) or month_only.group(4)
+            month, year = int(m_str), int(y_str)
             iso = valid_iso(year, month, 1)
             if iso:
                 return iso
@@ -940,8 +1109,13 @@ class OcrExtractorService:
 
     @staticmethod
     def _extract_cert_number(text: str) -> Optional[str]:
-        match = re.search(r"(?:số\s*(?:QĐ|quyết định)?|QĐ)\s*[:.]?\s*([A-Za-z0-9/-]{3,30})", text, re.IGNORECASE)
-        return match.group(1).strip() if match else None
+        match = re.search(
+            r"(?:(?:QĐ|quyết\s+định)\s+số|số\s*(?:QĐ|quyết\s+định)?|QĐ)\s*[:.]?\s*"
+            r"((?=[A-Za-zÀ-ỹĐđ0-9/.-]*\d)[A-Za-zÀ-ỹĐđ0-9/.-]{3,35})",
+            text,
+            re.IGNORECASE,
+        )
+        return match.group(1).strip(" .:-") if match else None
 
     @staticmethod
     def _extract_blood_donation_data(text: str) -> BloodDonationData:

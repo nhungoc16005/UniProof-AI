@@ -7,8 +7,11 @@ import { apiClient } from '../../lib/apiClient';
 import { getCriterionEvidencePolicy, type EvidenceRequirementPolicy } from '../../lib/criterionEvidencePolicy';
 import { renderGroundingSource } from '../../lib/sourceLink';
 import { Criterion, Evidence, EvidenceAiTestResult, RubricCategory, RubricPayload } from '../../types';
-import { BarChart3, Check, Eye, FilePlus2, FileText, Printer, Save, ScanText, Search, Trash2, X, Sparkles, ZoomIn } from 'lucide-react';
+import { BarChart3, Check, Eye, FilePlus2, FileText, Printer, RotateCcw, RotateCw, Save, ScanText, Search, SlidersHorizontal, Trash2, X, Sparkles, ZoomIn } from 'lucide-react';
 import { BatchEvidenceUploadModal } from '../../components/student/BatchEvidenceUploadModal';
+import { ImageRotateModal } from '../../components/student/ImageRotateModal';
+import { EVIDENCE_TYPE_OPTIONS, normalizeEvidenceTypeForSelect } from '../../lib/evidenceTypes';
+import { normalizeAngle, rotateImageDataUrl } from '../../lib/imageRotate';
 import { toast } from '../../components/ui/Toast';
 
 export { getCriterionEvidencePolicy, type EvidenceRequirementPolicy };
@@ -122,8 +125,10 @@ export const ScoreReport: React.FC = () => {
   const [previewEvidenceImage, setPreviewEvidenceImage] = useState<{ url: string; name: string } | null>(null);
   const [editingEvidence, setEditingEvidence] = useState<Evidence | null>(null);
   const [showNewEvidenceForm, setShowNewEvidenceForm] = useState(false);
-  const [evidenceForm, setEvidenceForm] = useState({ activityId: '', declaredActivityName: '', description: '', declaredRole: 'PARTICIPANT', evidenceType: 'GIAY_XAC_NHAN', participationDate: new Date().toISOString().slice(0, 10) });
+  const [evidenceForm, setEvidenceForm] = useState({ activityId: '', declaredActivityName: '', description: '', declaredRole: 'PARTICIPANT', evidenceType: 'GIAY_CHUNG_NHAN', participationDate: new Date().toISOString().slice(0, 10) });
   const [evidenceFormFiles, setEvidenceFormFiles] = useState<File[]>([]);
+  const [stagedFilePreviews, setStagedFilePreviews] = useState<Record<number, { original: string; current: string; angle: number }>>({});
+  const [rotateFormFileIdx, setRotateFormFileIdx] = useState<number | null>(null);
   const [evidenceBusy, setEvidenceBusy] = useState(false);
   const [modalError, setModalError] = useState('');
   const [aiTestingEvidenceId, setAiTestingEvidenceId] = useState<string | null>(null);
@@ -340,13 +345,104 @@ export const ScoreReport: React.FC = () => {
     };
   }, [draftScores, canWrite, savingAll, submittingAll, effectiveTermId]);
 
+  const clearEvidenceFormFiles = () => {
+    setEvidenceFormFiles([]);
+    setStagedFilePreviews({});
+    setRotateFormFileIdx(null);
+  };
+
+  const handleSelectEvidenceFormFiles = async (files: File[]) => {
+    setEvidenceFormFiles(files);
+    const nextPreviews: Record<number, { original: string; current: string; angle: number }> = {};
+    for (let i = 0; i < files.length; i++) {
+      if (files[i].type.startsWith('image/')) {
+        try {
+          const url = await fileAsDataUrl(files[i]);
+          nextPreviews[i] = { original: url, current: url, angle: 0 };
+        } catch {
+          // ignore preview error
+        }
+      }
+    }
+    setStagedFilePreviews(nextPreviews);
+  };
+
+  const quickRotateFormFile = async (idx: number, delta: number) => {
+    const entry = stagedFilePreviews[idx];
+    const file = evidenceFormFiles[idx];
+    if (!entry || !file) return;
+    const nextAngle = normalizeAngle(entry.angle + delta);
+    try {
+      const rotated = await rotateImageDataUrl(entry.original, nextAngle, file.type || 'image/jpeg');
+      setStagedFilePreviews((prev) => ({ ...prev, [idx]: { ...entry, current: rotated, angle: nextAngle } }));
+    } catch {
+      toast.error('Không thể xoay ảnh này.');
+    }
+  };
+
+  const renderStagedFormFileRotators = () => {
+    const imgIndices = evidenceFormFiles
+      .map((f, idx) => (f.type.startsWith('image/') && stagedFilePreviews[idx] ? idx : -1))
+      .filter((idx) => idx >= 0);
+    if (!imgIndices.length) return null;
+    return (
+      <div className="flex flex-wrap gap-2 pt-1">
+        {imgIndices.map((idx) => {
+          const file = evidenceFormFiles[idx];
+          const prev = stagedFilePreviews[idx];
+          return (
+            <div key={`${file.name}-${idx}`} className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white p-1.5 shadow-2xs">
+              <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded border border-slate-200 bg-slate-100">
+                <img src={prev.current} alt={file.name} className="h-full w-full object-cover" />
+                {prev.angle !== 0 && (
+                  <span className="absolute top-0.5 left-0.5 rounded bg-slate-900/75 px-1 text-[8px] font-bold text-white">
+                    {prev.angle > 0 ? `+${prev.angle}°` : `${prev.angle}°`}
+                  </span>
+                )}
+              </div>
+              <div className="min-w-0 max-w-[150px] space-y-1">
+                <div className="truncate text-[10px] font-medium text-slate-700" title={file.name}>{file.name}</div>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => void quickRotateFormFile(idx, -90)}
+                    title="Xoay trái 90°"
+                    className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-slate-600 hover:bg-blue-50 hover:text-[#1D6FC2]"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void quickRotateFormFile(idx, 90)}
+                    title="Xoay phải 90°"
+                    className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-slate-600 hover:bg-blue-50 hover:text-[#1D6FC2]"
+                  >
+                    <RotateCw className="h-3 w-3" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRotateFormFileIdx(idx)}
+                    className="inline-flex items-center gap-0.5 rounded border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-[#1D6FC2] hover:bg-blue-100"
+                  >
+                    <SlidersHorizontal className="h-2.5 w-2.5" />
+                    Chỉnh góc
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
+
   const openEvidenceManager = (criterion: Criterion) => {
     setEvidenceCriterion(criterion);
     setEditingEvidence(null);
     setShowNewEvidenceForm(false);
     setModalError('');
-    setEvidenceForm({ activityId: '', declaredActivityName: '', description: '', declaredRole: 'PARTICIPANT', evidenceType: 'GIAY_XAC_NHAN', participationDate: new Date().toISOString().slice(0, 10) });
-    setEvidenceFormFiles([]);
+    setEvidenceForm({ activityId: '', declaredActivityName: '', description: '', declaredRole: 'PARTICIPANT', evidenceType: 'GIAY_CHUNG_NHAN', participationDate: new Date().toISOString().slice(0, 10) });
+    clearEvidenceFormFiles();
   };
 
   const editEvidence = (evidence: Evidence) => {
@@ -356,10 +452,10 @@ export const ScoreReport: React.FC = () => {
     setEvidenceForm({
       activityId: evidence.activityId || '',
       declaredActivityName: evidence.declaredActivityName || '', description: evidence.description || '',
-      declaredRole: evidence.declaredRole || 'PARTICIPANT', evidenceType: evidence.evidenceType || 'GIAY_XAC_NHAN',
+      declaredRole: evidence.declaredRole || 'PARTICIPANT', evidenceType: normalizeEvidenceTypeForSelect(evidence.evidenceType),
       participationDate: evidence.participationDate ? new Date(evidence.participationDate).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10),
     });
-    setEvidenceFormFiles([]);
+    clearEvidenceFormFiles();
   };
 
   const fileAsDataUrl = (file: File) => new Promise<string>((resolve, reject) => {
@@ -391,11 +487,14 @@ export const ScoreReport: React.FC = () => {
       clearAiTestResult(record.id);
       setEditingEvidence(record);
       let unsignedCount = 0;
-      for (const file of evidenceFormFiles) {
-        const uploadRes = await apiClient.uploadEvidenceDraftFile(record.id, await fileAsDataUrl(file), file.name, file.type || 'application/octet-stream');
+      for (let i = 0; i < evidenceFormFiles.length; i++) {
+        const file = evidenceFormFiles[i];
+        const staged = stagedFilePreviews[i];
+        const dataUrl = staged?.current || (await fileAsDataUrl(file));
+        const uploadRes = await apiClient.uploadEvidenceDraftFile(record.id, dataUrl, file.name, file.type || 'application/octet-stream');
         if (uploadRes?.signedUrlAvailable === false) unsignedCount++;
       }
-      setEditingEvidence(null); setShowNewEvidenceForm(false); setEvidenceFormFiles([]); setModalError('');
+      setEditingEvidence(null); setShowNewEvidenceForm(false); clearEvidenceFormFiles(); setModalError('');
       await load(true);
       if (unsignedCount > 0) {
         setNotice(`Đã lưu hồ sơ và ${unsignedCount} tệp minh chứng an toàn. Liên kết xem tệp tạm thời chưa khởi tạo được, bạn có thể bấm "Tải lại" để thử lại.`);
@@ -750,7 +849,7 @@ export const ScoreReport: React.FC = () => {
                       type="button"
                       onClick={() => {
                         setEditingEvidence(null);
-                        setEvidenceForm({ activityId: '', declaredActivityName: '', description: '', declaredRole: 'PARTICIPANT', evidenceType: 'GIAY_XAC_NHAN', participationDate: new Date().toISOString().slice(0, 10) });
+                        setEvidenceForm({ activityId: '', declaredActivityName: '', description: '', declaredRole: 'PARTICIPANT', evidenceType: 'GIAY_CHUNG_NHAN', participationDate: new Date().toISOString().slice(0, 10) });
                         setEvidenceFormFiles([]);
                         setShowNewEvidenceForm((v) => !v);
                       }}
@@ -824,12 +923,9 @@ export const ScoreReport: React.FC = () => {
                         <label className="text-[11px] font-semibold text-slate-700">
                           Loại minh chứng
                           <select value={evidenceForm.evidenceType} onChange={(event) => setEvidenceForm((current) => ({ ...current, evidenceType: event.target.value }))} className="mt-1 h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs">
-                            <option value="GIAY_KHEN">Giấy khen / Giấy chứng nhận</option>
-                            <option value="GIAY_XAC_NHAN">Giấy xác nhận có đóng dấu</option>
-                            <option value="GIAY_HIEN_MAU">Giấy chứng nhận hiến máu</option>
-                            <option value="VE_CHECKIN">Vé điện tử / check-in QR</option>
-                            <option value="ANH_SU_KIEN">Ảnh chụp tham gia sự kiện</option>
-                            <option value="OTHER">Minh chứng khác</option>
+                            {EVIDENCE_TYPE_OPTIONS.map((opt) => (
+                              <option key={opt.value} value={opt.value}>{opt.label}</option>
+                            ))}
                           </select>
                         </label>
                       </div>
@@ -840,13 +936,14 @@ export const ScoreReport: React.FC = () => {
                       <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                         <label className="text-[11px] font-semibold text-slate-600">
                           <span className="mr-2">Đính kèm tệp:</span>
-                          <input type="file" multiple accept="image/*,application/pdf" onChange={(event) => setEvidenceFormFiles(Array.from(event.target.files || []))} className="text-[11px]" />
+                          <input type="file" multiple accept="image/*,application/pdf" onChange={(event) => void handleSelectEvidenceFormFiles(Array.from(event.target.files || []))} className="text-[11px]" />
                         </label>
                         <div className="flex items-center gap-2">
-                          <button type="button" onClick={() => { setShowNewEvidenceForm(false); setEvidenceFormFiles([]); }} className="rounded-md border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50">Hủy</button>
+                          <button type="button" onClick={() => { setShowNewEvidenceForm(false); clearEvidenceFormFiles(); }} className="rounded-md border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50">Hủy</button>
                           <button type="submit" disabled={evidenceBusy} className="rounded-md bg-[#1D6FC2] px-3 py-1 text-xs font-semibold text-white hover:bg-[#175A9E] disabled:opacity-50">{evidenceBusy ? 'Đang lưu…' : 'Lưu minh chứng'}</button>
                         </div>
                       </div>
+                      {renderStagedFormFileRotators()}
                     </fieldset>
                   </form>
                 )}
@@ -1054,12 +1151,9 @@ export const ScoreReport: React.FC = () => {
                               <label className="text-[11px] font-semibold text-slate-700">
                                 Loại minh chứng
                                 <select value={evidenceForm.evidenceType} onChange={(event) => setEvidenceForm((current) => ({ ...current, evidenceType: event.target.value }))} className="mt-1 h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs">
-                                  <option value="GIAY_KHEN">Giấy khen / Giấy chứng nhận</option>
-                                  <option value="GIAY_XAC_NHAN">Giấy xác nhận có đóng dấu</option>
-                                  <option value="GIAY_HIEN_MAU">Giấy chứng nhận hiến máu</option>
-                                  <option value="VE_CHECKIN">Vé điện tử / check-in QR</option>
-                                  <option value="ANH_SU_KIEN">Ảnh chụp tham gia sự kiện</option>
-                                  <option value="OTHER">Minh chứng khác</option>
+                                  {EVIDENCE_TYPE_OPTIONS.map((opt) => (
+                                    <option key={opt.value} value={opt.value}>{opt.label}</option>
+                                  ))}
                                 </select>
                               </label>
                             </div>
@@ -1070,13 +1164,14 @@ export const ScoreReport: React.FC = () => {
                             <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                               <label className="text-[11px] font-semibold text-slate-600">
                                 <span className="mr-2">Bổ sung tệp:</span>
-                                <input type="file" multiple accept="image/*,application/pdf" onChange={(event) => setEvidenceFormFiles(Array.from(event.target.files || []))} className="text-[11px]" />
+                                <input type="file" multiple accept="image/*,application/pdf" onChange={(event) => void handleSelectEvidenceFormFiles(Array.from(event.target.files || []))} className="text-[11px]" />
                               </label>
                               <div className="flex items-center gap-2">
-                                <button type="button" onClick={() => { setEditingEvidence(null); setEvidenceFormFiles([]); }} className="rounded-md border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50">Hủy</button>
+                                <button type="button" onClick={() => { setEditingEvidence(null); clearEvidenceFormFiles(); }} className="rounded-md border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50">Hủy</button>
                                 <button type="submit" disabled={evidenceBusy} className="rounded-md bg-[#1D6FC2] px-3 py-1 text-xs font-semibold text-white hover:bg-[#175A9E] disabled:opacity-50">{evidenceBusy ? 'Đang lưu…' : 'Lưu thay đổi'}</button>
                               </div>
                             </div>
+                            {renderStagedFormFileRotators()}
                           </fieldset>
                         </form>
                       )}
@@ -1086,6 +1181,24 @@ export const ScoreReport: React.FC = () => {
               </div>
             </section>
           </div>}
+
+          {rotateFormFileIdx !== null && evidenceFormFiles[rotateFormFileIdx] && stagedFilePreviews[rotateFormFileIdx] && (
+            <ImageRotateModal
+              open
+              fileName={evidenceFormFiles[rotateFormFileIdx].name}
+              originalDataUrl={stagedFilePreviews[rotateFormFileIdx].original}
+              mimeType={evidenceFormFiles[rotateFormFileIdx].type || 'image/jpeg'}
+              initialAngle={stagedFilePreviews[rotateFormFileIdx].angle}
+              onClose={() => setRotateFormFileIdx(null)}
+              onApply={({ angle, rotatedDataUrl }) => {
+                setStagedFilePreviews((prev) => {
+                  const cur = prev[rotateFormFileIdx];
+                  if (!cur) return prev;
+                  return { ...prev, [rotateFormFileIdx]: { ...cur, current: rotatedDataUrl, angle } };
+                });
+              }}
+            />
+          )}
 
           {previewEvidenceImage && (
             <div

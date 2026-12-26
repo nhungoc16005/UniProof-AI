@@ -60,6 +60,49 @@ _RAPIDOCR_INSTANCE: Any = None
 _RAPIDOCR_ERROR: Optional[str] = None
 _VIETOCR_INSTANCE: Any = None
 _VIETOCR_ERROR: Optional[str] = None
+_ORIENTATION_MODEL: Any = None
+_ORIENTATION_ANGLES: list[int] = [0, 45, 90, 135, 180, 225, 270, 315]
+_ORIENTATION_LOAD_ATTEMPTED = False
+
+
+def _predict_orientation_360(image: Image.Image) -> tuple[int, float]:
+    """Dự đoán góc xoay (8 góc 360°) bằng MobileNetV3-Small TorchScript đã train trên Kaggle."""
+    global _ORIENTATION_MODEL, _ORIENTATION_ANGLES, _ORIENTATION_LOAD_ATTEMPTED
+    if not _ORIENTATION_LOAD_ATTEMPTED:
+        _ORIENTATION_LOAD_ATTEMPTED = True
+        model_dir = Path(__file__).resolve().parents[1] / "model"
+        ori_path = model_dir / "orientation_360_best.pt"
+        meta_path = model_dir / "orientation_360_best.meta.json"
+        if ori_path.exists():
+            try:
+                import json as _json
+                import torch
+
+                _ORIENTATION_MODEL = torch.jit.load(str(ori_path), map_location="cpu").eval()
+                if meta_path.exists():
+                    meta = _json.loads(meta_path.read_text(encoding="utf-8"))
+                    if isinstance(meta.get("angles"), list) and meta["angles"]:
+                        _ORIENTATION_ANGLES = [int(a) for a in meta["angles"]]
+            except Exception as exc:
+                logger.debug("Không tải được orientation_360_best.pt: %s", exc)
+                _ORIENTATION_MODEL = None
+    if _ORIENTATION_MODEL is None:
+        return 0, 0.0
+    try:
+        import torch
+
+        im = image.convert("RGB").resize((224, 224), Image.Resampling.BILINEAR)
+        arr = np.asarray(im, dtype=np.float32) / 255.0
+        mean = np.array([0.485, 0.456, 0.406], dtype=np.float32)
+        std = np.array([0.229, 0.224, 0.225], dtype=np.float32)
+        norm = ((arr - mean) / std).transpose((2, 0, 1))
+        tensor = torch.from_numpy(norm).unsqueeze(0)
+        with torch.no_grad():
+            probs = torch.softmax(_ORIENTATION_MODEL(tensor), dim=-1)[0].cpu().numpy()
+        idx = int(np.argmax(probs))
+        return int(_ORIENTATION_ANGLES[idx]), float(probs[idx])
+    except Exception:
+        return 0, 0.0
 
 
 def is_rapidocr_installed() -> bool:
@@ -136,7 +179,7 @@ def _poly_to_bbox(poly: Any) -> tuple[int, int, int, int]:
 
 
 def reconstruct_layout_lines(boxes: list[OcrTextBox]) -> str:
-    """Sắp xếp các box theo hàng ngang (y_center) và từ trái sang phải (x1)."""
+    """Sắp xếp các box theo hàng ngang (y_center) và từ trái sang phải (x1), tách cột khi khoảng cách ngang lớn."""
     if not boxes:
         return ""
     enriched = []
@@ -161,12 +204,32 @@ def reconstruct_layout_lines(boxes: list[OcrTextBox]) -> str:
         else:
             rows.append([item])
 
+    page_span_x = max(1, max(b.bbox[2] for b in boxes) - min(b.bbox[0] for b in boxes))
     lines: list[str] = []
     for row in rows:
         row.sort(key=lambda entry: entry[1])
-        parts = [entry[3].text.strip() for entry in row if entry[3].text.strip()]
-        if parts:
-            lines.append("  ".join(parts))
+        avg_h = sum(entry[2] for entry in row) / len(row)
+        # Ngưỡng tách cột tự co giãn theo bề rộng văn bản (tách được cả ảnh nhỏ ~570px lẫn ảnh lớn ~2000px)
+        column_gap_threshold = max(min(180.0, 0.16 * page_span_x), 3.6 * avg_h)
+        groups: list[list[OcrTextBox]] = []
+        for entry in row:
+            box = entry[3]
+            text = box.text.strip()
+            if not text:
+                continue
+            if not groups:
+                groups.append([box])
+                continue
+            prev_box = groups[-1][-1]
+            x_gap = box.bbox[0] - prev_box.bbox[2]
+            if x_gap > column_gap_threshold:
+                groups.append([box])
+            else:
+                groups[-1].append(box)
+        for group in groups:
+            parts = [b.text.strip() for b in group if b.text.strip()]
+            if parts:
+                lines.append("  ".join(parts))
     return "\n".join(lines).strip()
 
 
@@ -210,23 +273,394 @@ def _is_mostly_vertical_boxes(raw_result: list[Any], viet_mode: bool) -> bool:
     return total_checked >= 3 and (vertical_count / total_checked) >= 0.55
 
 
+_VI_OCR_POST_FIXES: list[tuple[re.Pattern[str], str]] = [
+    (re.compile(r"\bĐÀ\s+N[ẰẮẲẴẠ]NG\b"), "ĐÀ NẴNG"),
+    (re.compile(r"\bĐà\s+N[ằắẳẵạ]ng\b"), "Đà Nẵng"),
+    (re.compile(r"\bGIẤY\s+CHỨNG\s+NH[ẠÁÀẢÃ]N\b"), "GIẤY CHỨNG NHẬN"),
+    (re.compile(r"\bGIẤY\s+[Iil|]\s+KHEN\b"), "GIẤY KHEN"),
+    (re.compile(r"\bCHỨNG\s+NH[ẠÁÀẢÃ]N\b"), "CHỨNG NHẬN"),
+    (re.compile(r"\bChứng\s+nh[ạáàảã]n\b"), "Chứng nhận"),
+    (re.compile(r"\bHIẾN\s+M[ẨẬÁÀẢÃ]U\b"), "HIẾN MÁU"),
+    (re.compile(r"\bTÌNH\s+NGUY[ỆẾỀỂỄE]N\b"), "TÌNH NGUYỆN"),
+    (re.compile(r"\bSINH\s+VI[ÊE]N\b"), "SINH VIÊN"),
+    (re.compile(r"\bĐẠI\s+H[ỌOÔỔỖỘ]C\b"), "ĐẠI HỌC"),
+    (re.compile(r"\bNGHIÊN\s+CỨU\s+KHOA\s+H[ỌOÔ]C\b"), "NGHIÊN CỨU KHOA HỌC"),
+    (re.compile(r"\bKHOA\s+QUÁN\s+TRỊ\b"), "KHOA QUẢN TRỊ"),
+    (re.compile(r"\bQUÁN\s+TRỊ\s+KINH\s+DOANH\b"), "QUẢN TRỊ KINH DOANH"),
+    (re.compile(r"\bđạl\b"), "đạt"),
+    (re.compile(r"\bĐạl\b"), "Đạt"),
+    (re.compile(r"\bthành\s+lích\b"), "thành tích"),
+    (re.compile(r"\bhọc\s+lập\b"), "học tập"),
+    (re.compile(r"\bQĐ-DHKT\b"), "QĐ-ĐHKT"),
+]
+
+_VIETNAMESE_DIACRITIC_RE = re.compile(
+    r"[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ"
+    r"ÀÁẢÃẠĂẰẮẲẴẶÂẦẤẨẪẬÈÉẺẼẸÊỀẾỂỄỆÌÍỈĨỊÒÓỎÕỌÔỒỐỔỖỘƠỜỚỞỠỢÙÚỦŨỤƯỪỨỬỮỰỲÝỶỸỴĐ]"
+)
+
+
+def _looks_like_ornament_gibberish(token: str) -> bool:
+    """Phát hiện chuỗi giả chữ sinh ra từ họa tiết viền lặp (VD: HHHHHEH, HEHEHEHES, CARKERERNAR, opogon)."""
+    letters = re.sub(r"[^A-Za-z]", "", token)
+    if len(letters) < 4:
+        return False
+    low = letters.lower()
+    # Một ký tự lặp chiếm quá nửa chuỗi (VD: HHHHHEH, 0000000)
+    max_char_freq = max(low.count(ch) for ch in set(low))
+    if max_char_freq / len(low) >= 0.55:
+        return True
+    # Lặp cụm 2-3 ký tự liên tiếp (VD: HEHEHEHES, ERERN, HAHAHA)
+    if re.search(r"([a-z]{2,3})\1{2,}", low):
+        return True
+    # Độ đa dạng ký tự rất thấp trên chuỗi dài >= 7 ký tự (VD: CHEARHANDHOO, HOHECHANAHO, CARKERERNAR)
+    if len(low) >= 7 and (len(set(low)) / len(low)) <= 0.58:
+        return True
+    # Cụm chữ dài >= 8 không có dấu cách, toàn phụ âm/lặp vô nghĩa
+    if len(low) >= 9 and re.search(r"(?:er|he|ha|ho|ar|an|og|oo){3,}", low):
+        return True
+    return False
+
+
+def _detect_lower_red_stamps(rgb: np.ndarray) -> list[tuple[int, int, int, int]]:
+    """Phát hiện các cụm con dấu tròn/oval mực đỏ ở nửa dưới trang (tách biệt với viền khung đỏ/vàng và tiêu đề đỏ)."""
+    if cv2 is None or rgb.ndim != 3:
+        return []
+    h, w = rgb.shape[:2]
+    if h < 120 or w < 120:
+        return []
+    r = rgb[:, :, 0].astype(np.int16)
+    g = rgb[:, :, 1].astype(np.int16)
+    b = rgb[:, :, 2].astype(np.int16)
+    # Mực dấu đỏ chuẩn: R cao hơn G và B rõ rệt, đồng thời G không vượt B như viền hoa văn vàng/cam
+    red_mask = ((r - g > 38) & (r - b > 38) & (r > 85) & ((g - b) < 35)).astype(np.uint8)
+
+    # Loại bỏ các đường khung viền đỏ chạy dọc/ngang suốt chiều rộng hoặc chiều cao trang (> 28% cạnh)
+    cleaned_mask = red_mask.copy()
+    row_red_frac = cleaned_mask.mean(axis=1)
+    col_red_frac = cleaned_mask.mean(axis=0)
+    border_rows = np.where(row_red_frac > 0.28)[0]
+    border_cols = np.where(col_red_frac > 0.28)[0]
+    pad_band = max(8, int(round(min(w, h) * 0.012)))
+    for ry in border_rows:
+        cleaned_mask[max(0, ry - pad_band) : min(h, ry + pad_band + 1), :] = 0
+    for cx in border_cols:
+        cleaned_mask[:, max(0, cx - pad_band) : min(w, cx + pad_band + 1)] = 0
+
+    y_start = int(h * 0.45)
+    y_end = int(h * 0.93)
+    x_start = int(w * 0.08)
+    x_end = int(w * 0.92)
+    inner = np.zeros_like(cleaned_mask)
+    inner[y_start:y_end, x_start:x_end] = cleaned_mask[y_start:y_end, x_start:x_end]
+    if int(inner.sum()) < max(300, int(0.0005 * w * h)):
+        return []
+
+    k_size = max(13, min(21, int(round(min(w, h) * 0.013))))
+    if k_size % 2 == 0:
+        k_size += 1
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k_size, k_size))
+    closed = cv2.morphologyEx(inner, cv2.MORPH_CLOSE, kernel)
+    num_labels, _labels, stats, _centroids = cv2.connectedComponentsWithStats(closed)
+
+    page_area = float(w * h)
+    stamps: list[tuple[int, int, int, int]] = []
+    for label_idx in range(1, num_labels):
+        sx, sy, sw, sh, area = (int(v) for v in stats[label_idx])
+        if area < 0.0025 * page_area or area > 0.14 * page_area:
+            continue
+        aspect = sw / max(1.0, float(sh))
+        if not (0.45 <= aspect <= 2.3):
+            continue
+        raw_red_pixels = int(inner[sy : sy + sh, sx : sx + sw].sum())
+        if raw_red_pixels / max(1.0, float(sw * sh)) < 0.06:
+            continue
+        stamps.append((sx, sy, sx + sw, sy + sh))
+
+    # Gộp các vùng con dấu lồng nhau hoặc chạm nhau (VD: chữ đỏ bên trong và vòng tròn đỏ bao ngoài)
+    merged: list[tuple[int, int, int, int]] = []
+    for box in sorted(stamps, key=lambda b: (b[2] - b[0]) * (b[3] - b[1]), reverse=True):
+        placed = False
+        for idx, prev in enumerate(merged):
+            if _bbox_overlap_ratio(box, prev) > 0.0 or _bbox_overlap_ratio(prev, box) > 0.0:
+                merged[idx] = (
+                    min(prev[0], box[0]),
+                    min(prev[1], box[1]),
+                    max(prev[2], box[2]),
+                    max(prev[3], box[3]),
+                )
+                placed = True
+                break
+        if not placed:
+            merged.append(box)
+    return merged
+
+
+def _bbox_overlap_ratio(inner: tuple[int, int, int, int], outer: tuple[int, int, int, int]) -> float:
+    ix1 = max(inner[0], outer[0])
+    iy1 = max(inner[1], outer[1])
+    ix2 = min(inner[2], outer[2])
+    iy2 = min(inner[3], outer[3])
+    if ix2 <= ix1 or iy2 <= iy1:
+        return 0.0
+    inter = float((ix2 - ix1) * (iy2 - iy1))
+    inner_area = max(1.0, float((inner[2] - inner[0]) * (inner[3] - inner[1])))
+    return inter / inner_area
+
+
+def _is_red_stamp_interior_box(
+    rgb: np.ndarray,
+    bbox: tuple[int, int, int, int],
+    stamp_bboxes: list[tuple[int, int, int, int]],
+    img_w: int,
+) -> bool:
+    """Trả về True nếu box là chữ mực đỏ nằm bên trong con dấu tròn (không phải chữ đen bị dấu đè lên)."""
+    if not stamp_bboxes:
+        return False
+    x1, y1, x2, y2 = bbox
+    bw = x2 - x1
+    if bw >= int(img_w * 0.24):
+        return False
+    if not any(_bbox_overlap_ratio(bbox, stamp) >= 0.50 for stamp in stamp_bboxes):
+        return False
+    patch = rgb[y1:y2, x1:x2]
+    if patch.size == 0:
+        return False
+    r = patch[:, :, 0].astype(np.int16)
+    g = patch[:, :, 1].astype(np.int16)
+    b = patch[:, :, 2].astype(np.int16)
+    red_ink = (r - g > 30) & (r - b > 30) & (r > 80) & ((g - b) < 40)
+    dark_non_red = (r < 120) & (g < 120) & (b < 145) & (~red_ink)
+    red_cnt = int(red_ink.sum())
+    dark_cnt = int(dark_non_red.sum())
+    fg_cnt = max(1, red_cnt + dark_cnt)
+    return (red_cnt / fg_cnt >= 0.45) and (dark_cnt / max(1, patch.shape[0] * patch.shape[1]) < 0.06)
+
+
+def _is_noise_or_border_box(
+    text: str,
+    confidence: float,
+    bbox: tuple[int, int, int, int],
+    rgb: np.ndarray,
+    img_w: int,
+    img_h: int,
+) -> bool:
+    """Lọc box rác do khung viền hoa văn, họa tiết góc hoặc nét dọc bị nhận nhầm thành chữ."""
+    stripped = text.strip()
+    if not stripped:
+        return True
+    x1, y1, x2, y2 = bbox
+    bw = max(1, x2 - x1)
+    bh = max(1, y2 - y1)
+    cx = (x1 + x2) / 2.0
+    cy = (y1 + y2) / 2.0
+
+    alnum = re.sub(r"[^A-Za-zÀ-ỹĐđ0-9]", "", stripped)
+    if not alnum:
+        return True
+
+    has_diacritics = bool(_VIETNAMESE_DIACRITIC_RE.search(stripped))
+    has_digits = any(ch.isdigit() for ch in stripped)
+    words = stripped.split()
+
+    # 1. Chuỗi lặp 1 ký tự duy nhất (VD: 00000000000, HHHHHH)
+    if len(alnum) >= 4 and len(set(alnum.lower())) == 1:
+        return True
+
+    # 2. Mảnh dọc mảnh (tỉ lệ cao/rộng > 1.45) chỉ có 1-2 ký tự trên trang chữ ngang
+    if len(alnum) <= 2 and bh > bw * 1.45:
+        return True
+
+    # 3. Ký tự đơn lẻ phi số với confidence thấp hoặc tỷ lệ dọc (VD: y, E, V, l, g)
+    if len(stripped) == 1 and not stripped.isdigit() and (confidence < 88.0 or bh > bw * 1.15):
+        return True
+
+    # 4. Độ tin cậy rất thấp trên từ rác không có dấu tiếng Việt và không chứa số
+    if confidence < 48.0 and not has_diacritics and not has_digits and (len(words) == 1 or len(alnum) <= 4):
+        return True
+
+    # 5. Box có hoa văn khung viền màu vàng/cam đặc trưng + confidence chưa cao
+    patch = rgb[y1:y2, x1:x2]
+    if patch.size > 0 and not has_diacritics and confidence < 74.0:
+        pr = patch[:, :, 0].astype(np.int16)
+        pg = patch[:, :, 1].astype(np.int16)
+        pb = patch[:, :, 2].astype(np.int16)
+        dark_or_colored = (pr < 175) | (pg < 175) | (pb < 175)
+        gold_ornament = (pr > 125) & (pg > 85) & (pr - pb > 42) & (pg - pb > 22)
+        gold_ratio = int(gold_ornament.sum()) / max(1, int(dark_or_colored.sum()))
+        if gold_ratio >= 0.42:
+            return True
+
+    # 6. Họa tiết góc / dải viền ngoài trang sinh giả chữ đơn lẻ (opogon, moogo, DO, OG, CARKERERNAR...)
+    in_outer_corner = (
+        (cx < 0.24 * img_w or cx > 0.76 * img_w)
+        and (cy < 0.28 * img_h or cy > 0.78 * img_h)
+    )
+    in_outer_edge = (
+        cy < 0.14 * img_h
+        or cy > 0.88 * img_h
+        or cx < 0.10 * img_w
+        or cx > 0.90 * img_w
+    )
+    if in_outer_corner or in_outer_edge:
+        if len(alnum) <= 1 and confidence < 90.0:
+            return True
+        if len(words) == 1 and not has_diacritics and not has_digits and confidence < 80.0:
+            if stripped.islower() or len(alnum) <= 2 or _looks_like_ornament_gibberish(alnum):
+                return True
+
+    # 7. Chuỗi giả chữ lặp dị dạng ở mọi vị trí khi độ tin cậy < 68%
+    if len(words) == 1 and not has_diacritics and not has_digits and confidence < 68.0:
+        if _looks_like_ornament_gibberish(alnum):
+            return True
+
+    return False
+
+
+def _recover_text_under_red_stamps(
+    normalized: Image.Image,
+    rgb: np.ndarray,
+    stamp_bboxes: list[tuple[int, int, int, int]],
+    existing_boxes: list[OcrTextBox],
+    rapid_engine: Any,
+    viet_predictor: Any,
+    scale: float,
+) -> list[OcrTextBox]:
+    """Khôi phục dòng chữ đen/xanh bị con dấu đỏ đè lên (VD: tên người ký) bằng cách khử mực đỏ cục bộ quanh dấu."""
+    if cv2 is None or not stamp_bboxes or viet_predictor is None:
+        return []
+    orig_w, orig_h = normalized.size
+    recovered: list[OcrTextBox] = []
+
+    for sx1, sy1, sx2, sy2 in stamp_bboxes:
+        rx1 = max(0, sx1 - int(0.08 * orig_w))
+        ry1 = max(0, sy1 - int(0.04 * orig_h))
+        rx2 = min(orig_w, sx2 + int(0.28 * orig_w))
+        ry2 = min(orig_h, sy2 + int(0.08 * orig_h))
+        roi_rgb = rgb[ry1:ry2, rx1:rx2]
+        if roi_rgb.size == 0 or roi_rgb.shape[0] < 32 or roi_rgb.shape[1] < 32:
+            continue
+
+        r = roi_rgb[:, :, 0].astype(np.int16)
+        g = roi_rgb[:, :, 1].astype(np.int16)
+        b = roi_rgb[:, :, 2].astype(np.int16)
+        dark_neutral = (r < 95) & (g < 95) & (b < 115)
+        red_only = ((r - g > 26) & (r - b > 26) & (r > 80) & ((g - b) < 42) & (~dark_neutral)).astype(np.uint8)
+        red_dilated = cv2.dilate(red_only, np.ones((3, 3), np.uint8), iterations=1)
+        erase_mask = (red_dilated > 0) & (~dark_neutral)
+
+        gray = cv2.cvtColor(roi_rgb, cv2.COLOR_RGB2GRAY)
+        bg_val = int(np.percentile(gray, 82))
+        clean_gray = gray.copy()
+        clean_gray[erase_mask] = np.clip(
+            np.maximum(r[erase_mask] + 35, bg_val - 8),
+            0,
+            255,
+        ).astype(np.uint8)
+        clean_pil = Image.fromarray(clean_gray, mode="L").convert("RGB")
+
+        roi_w, roi_h = clean_pil.size
+        det_w = max(1, round(roi_w * scale))
+        det_h = max(1, round(roi_h * scale))
+        work_roi = clean_pil.resize((det_w, det_h), Image.Resampling.LANCZOS) if scale != 1.0 else clean_pil
+        try:
+            raw_polys, _ = rapid_engine(np.asarray(work_roi), use_det=True, use_cls=False, use_rec=False)
+        except Exception:
+            continue
+        if not raw_polys:
+            continue
+
+        inv_scale = 1.0 / scale
+        cand_bboxes: list[tuple[int, int, int, int]] = []
+        cand_crops: list[Image.Image] = []
+        for poly in raw_polys:
+            if poly is None:
+                continue
+            wx1, wy1, wx2, wy2 = _poly_to_bbox(poly)
+            lx1 = max(0, int(round(wx1 * inv_scale)))
+            ly1 = max(0, int(round(wy1 * inv_scale)))
+            lx2 = min(roi_w, int(round(wx2 * inv_scale)))
+            ly2 = min(roi_h, int(round(wy2 * inv_scale)))
+            if lx2 - lx1 < 24 or ly2 - ly1 < 12:
+                continue
+            gx1, gy1, gx2, gy2 = rx1 + lx1, ry1 + ly1, rx1 + lx2, ry1 + ly2
+            gbbox = (gx1, gy1, gx2, gy2)
+            # Bỏ qua nếu đã bị một box đủ tự tin (>= 76%) bao phủ; ngược lại cho phép thay thế box yếu bị dấu đỏ phá hỏng
+            overlapping_strong = [
+                prev for prev in existing_boxes + recovered
+                if _bbox_overlap_ratio(gbbox, prev.bbox) >= 0.35 and prev.confidence >= 76.0
+            ]
+            if overlapping_strong:
+                continue
+            # Bỏ qua nếu vùng này trên ảnh gốc thực chất chỉ là chữ dấu đỏ
+            if _is_red_stamp_interior_box(rgb, gbbox, stamp_bboxes, orig_w):
+                continue
+            # Bắt buộc có nét mực tối thực (chữ đen/xanh bị dấu đè), tránh bắt nhầm bóng mờ của vòng dấu
+            orig_patch = rgb[gy1:gy2, gx1:gx2]
+            pr = orig_patch[:, :, 0].astype(np.int16)
+            pg = orig_patch[:, :, 1].astype(np.int16)
+            pb = orig_patch[:, :, 2].astype(np.int16)
+            dark_ink = (pr < 120) & (pg < 120) & (pb < 145) & (~((pr - pg > 30) & (pr - pb > 30)))
+            if int(dark_ink.sum()) / max(1, orig_patch.shape[0] * orig_patch.shape[1]) < 0.025:
+                continue
+            cand_bboxes.append(gbbox)
+            cand_crops.append(_crop_polygon_aligned(clean_pil, poly, inv_scale, roi_w, roi_h, pad_x=6, pad_y=4))
+
+        if not cand_crops:
+            continue
+        try:
+            r_texts, r_probs = viet_predictor.predict_batch(cand_crops, return_prob=True)
+        except Exception:
+            continue
+        for gbbox, rt, rp in zip(cand_bboxes, r_texts, r_probs):
+            cleaned_text = _clean_ocr_text_line(str(rt or ""))
+            if not cleaned_text:
+                continue
+            prob_val = float(rp) if rp is not None else 0.0
+            conf_pct = round(prob_val * 100.0, 1) if prob_val <= 1.0 else round(prob_val, 1)
+            if conf_pct < 72.0:
+                continue
+            if _is_noise_or_border_box(cleaned_text, conf_pct, gbbox, rgb, orig_w, orig_h):
+                continue
+            recovered.append(OcrTextBox(text=cleaned_text, confidence=conf_pct, bbox=gbbox))
+
+    return recovered
+
+
+_CURLY_QUOTE_MISREAD_RE = re.compile(
+    r"^[4U]([ÁÀẢÃẠĂẮẰẲẴẶÂẤẦẨẪẬÉÈẺẼẸÊẾỀỂỄỆÍÌỈĨỊÓÒỎÕỌÔỐỒỔỖỘƠỚỜỞỠỢÚÙỦŨỤƯỨỪỬỮỰÝỲỶỸỴĐ]"
+    r"[A-ZÀ-ỸĐ0-9-]*(?:\s+[A-ZÀ-ỸĐ0-9-]+)+)\?$"
+)
+
+
 def _clean_ocr_text_line(text: str) -> str:
     cleaned = unicodedata.normalize("NFC", str(text or "")).strip()
     # Bỏ dấu ? / ~ / | lạc ở đầu chữ do viền khung hoặc con dấu đỏ bị nhận nhầm
     cleaned = re.sub(r"(?:^|\s)[?~|]+(?=[A-Za-zÀ-ỹĐđ])", lambda m: " " if m.group(0).startswith(" ") else "", cleaned)
-    return re.sub(r"\s+", " ", cleaned).strip()
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    # Khôi phục cặp dấu ngoặc kép cong (“...”) bị VietOCR ép thành 4/U ở đầu và ? ở cuối cụm in hoa
+    cleaned = _CURLY_QUOTE_MISREAD_RE.sub(r'"\1"', cleaned)
+    for pat, repl in _VI_OCR_POST_FIXES:
+        cleaned = pat.sub(repl, cleaned)
+    return cleaned
 
 
 def _enhance_image_for_detection(image: Image.Image) -> Image.Image:
-    """Tăng tương phản cục bộ (CLAHE) để RapidOCR cắt box chữ rõ trên nền hoa văn / thiếu sáng."""
+    """Tăng tương phản cục bộ (CLAHE) và tự động làm nét Unsharp Mask khi ảnh bị mờ/rung tay."""
     if cv2 is None:
         return image
     try:
         rgb = np.asarray(image)
         lab = cv2.cvtColor(rgb, cv2.COLOR_RGB2LAB)
         l_ch, a_ch, b_ch = cv2.split(lab)
-        clahe = cv2.createCLAHE(clipLimit=1.8, tileGridSize=(8, 8))
+        lap_var = float(cv2.Laplacian(l_ch, cv2.CV_64F).var())
+        clip = 2.4 if lap_var < 120.0 else 1.8
+        clahe = cv2.createCLAHE(clipLimit=clip, tileGridSize=(8, 8))
         l_enh = clahe.apply(l_ch)
+        if lap_var < 120.0:
+            # Ảnh mờ / rung tay -> Unsharp Mask nhẹ giúp RapidOCR bắt được dòng chữ mờ
+            blurred = cv2.GaussianBlur(l_enh, (0, 0), sigmaX=1.3)
+            l_enh = cv2.addWeighted(l_enh, 1.55, blurred, -0.55, 0)
         merged = cv2.merge((l_enh, a_ch, b_ch))
         return Image.fromarray(cv2.cvtColor(merged, cv2.COLOR_LAB2RGB), mode="RGB")
     except Exception:
@@ -234,21 +668,30 @@ def _enhance_image_for_detection(image: Image.Image) -> Image.Image:
 
 
 def _suppress_red_stamp_crop(crop: Image.Image) -> Image.Image:
-    """Làm mờ mực con dấu đỏ và tăng tương phản chữ đen cho các dòng OCR yếu."""
+    """Khôi phục dòng chữ yếu/mờ/bị dấu đỏ đè: Upscale 2x cho chữ nhỏ + khử mực đỏ + CLAHE + Unsharp Mask."""
     if cv2 is None:
         return crop
     try:
-        rgb = np.asarray(crop.convert("RGB"))
+        work = crop.convert("RGB")
+        # Phóng to 2x (Lanczos) cho các dòng chữ nhỏ/mờ (height < 32px) để VietOCR đọc rõ dấu
+        if work.height < 32 and work.width < 1200:
+            work = work.resize((work.width * 2, work.height * 2), Image.Resampling.LANCZOS)
+        rgb = np.asarray(work)
         r = rgb[:, :, 0].astype(np.int16)
         g = rgb[:, :, 1].astype(np.int16)
         b = rgb[:, :, 2].astype(np.int16)
-        # Mực đỏ có R vượt trội so với G và B -> kéo sáng lên gần nền trắng bằng kênh R
-        red_mask = (r - g > 35) & (r - b > 35) & (r > 90)
+        # Mực đỏ có R vượt trội so với G và B -> kéo sáng lên nền trắng nhưng bảo toàn nét mực đen cắt qua dấu
+        dark_neutral = (r < 95) & (g < 95) & (b < 115)
+        red_mask = (r - g > 30) & (r - b > 30) & (r > 85) & (~dark_neutral)
         gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
-        gray[red_mask] = np.clip(r[red_mask] + 35, 0, 255).astype(np.uint8)
-        clahe = cv2.createCLAHE(clipLimit=2.2, tileGridSize=(4, 4))
+        bg_val = int(np.percentile(gray, 82))
+        gray[red_mask] = np.clip(np.maximum(r[red_mask] + 35, bg_val - 8), 0, 255).astype(np.uint8)
+        clahe = cv2.createCLAHE(clipLimit=2.4, tileGridSize=(4, 4))
         enhanced = clahe.apply(gray)
-        return Image.fromarray(enhanced, mode="L").convert("RGB")
+        # Unsharp Mask cứu nét chữ mờ/rung tay
+        blur = cv2.GaussianBlur(enhanced, (0, 0), sigmaX=1.1)
+        sharpened = cv2.addWeighted(enhanced, 1.50, blur, -0.50, 0)
+        return Image.fromarray(sharpened, mode="L").convert("RGB")
     except Exception:
         return crop
 
@@ -467,12 +910,13 @@ def _run_ocr_on_normalized(
                             texts_out.append("")
                             probs_out.append(0.0)
 
-                # Đọc lại riêng các dòng yếu (< 72%) bằng ảnh khử dấu đỏ + padding rộng hơn
+                # Đọc lại riêng các dòng yếu (< 78%) hoặc dòng chữ nhỏ/mờ (height < 26px) bằng ảnh phục hồi mờ + upscale 2x + khử dấu đỏ
                 weak_indices = [
                     idx
                     for idx, (raw_t, raw_p) in enumerate(zip(texts_out, probs_out))
                     if not str(raw_t or "").strip()
-                    or ((float(raw_p) * 100.0 if float(raw_p or 0) <= 1.0 else float(raw_p or 0)) < 72.0)
+                    or ((float(raw_p) * 100.0 if float(raw_p or 0) <= 1.0 else float(raw_p or 0)) < 78.0)
+                    or crops[idx].height < 26
                 ]
                 if weak_indices and cv2 is not None:
                     retry_crops = [
@@ -496,14 +940,45 @@ def _run_ocr_on_normalized(
                     except Exception:
                         pass
 
+                orig_rgb = np.asarray(normalized)
+                stamp_bboxes = _detect_lower_red_stamps(orig_rgb)
+
                 for bbox, raw_t, raw_p in zip(valid_bboxes, texts_out, probs_out):
                     final_text = _clean_ocr_text_line(str(raw_t or ""))
                     if not final_text:
                         continue
                     prob_val = float(raw_p) if raw_p is not None else 0.85
                     conf_pct = round(prob_val * 100.0, 1) if prob_val <= 1.0 else round(prob_val, 1)
+                    if _is_red_stamp_interior_box(orig_rgb, bbox, stamp_bboxes, orig_w):
+                        continue
+                    if _is_noise_or_border_box(final_text, conf_pct, bbox, orig_rgb, orig_w, orig_h):
+                        continue
                     boxes.append(OcrTextBox(text=final_text, confidence=conf_pct, bbox=bbox))
                     confidences.append(conf_pct)
+
+                # Khôi phục dòng chữ đen/xanh bị con dấu tròn đỏ đè lên (VD: họ tên người ký, chức vụ bị dấu đè)
+                if stamp_bboxes:
+                    recovered_boxes = _recover_text_under_red_stamps(
+                        normalized,
+                        orig_rgb,
+                        stamp_bboxes,
+                        boxes,
+                        rapid_engine,
+                        viet_predictor,
+                        scale,
+                    )
+                    for rbox in recovered_boxes:
+                        replaced = False
+                        for idx, prev in enumerate(boxes):
+                            if _bbox_overlap_ratio(rbox.bbox, prev.bbox) >= 0.35 or _bbox_overlap_ratio(prev.bbox, rbox.bbox) >= 0.35:
+                                if prev.confidence < 76.0 and rbox.confidence >= prev.confidence + 6.0:
+                                    boxes[idx] = rbox
+                                    confidences[idx] = rbox.confidence
+                                replaced = True
+                                break
+                        if not replaced:
+                            boxes.append(rbox)
+                            confidences.append(rbox.confidence)
         else:
             for item in raw_result:
                 if not item or len(item) < 3:
@@ -536,6 +1011,21 @@ def recognize_pil_image(
     """
     started = time.perf_counter()
     normalized = ImageOps.exif_transpose(image).convert("RGB")
+
+    # Bước 0: Xoay 360° 2 tầng — dùng MobileNetV3-Small tiền xoay góc chéo (45°,135°,225°,315°) hoặc góc 90/270° (>=78%)
+    # Với góc 180°, chỉ tiền xoay khi rất tự tin (>=90%), còn lại để tầng kiểm tra điểm tiếng Việt 4 góc phần tư quyết định chính xác!
+    pred_angle, pred_conf = _predict_orientation_360(normalized)
+    should_prerotate = (
+        (pred_angle in (45, 135, 225, 315) and pred_conf >= 0.72)
+        or (pred_angle in (90, 270) and pred_conf >= 0.78)
+        or (pred_angle == 180 and pred_conf >= 0.90)
+    )
+    if should_prerotate:
+        try:
+            normalized = _rotate_pil_clean(normalized, -pred_angle)
+            logger.debug("Orientation-360 pre-rotated by %d deg (conf=%.2f)", -pred_angle, pred_conf)
+        except Exception:
+            pass
 
     rapid_engine, rapid_err = _get_rapidocr()
     if rapid_engine is None:

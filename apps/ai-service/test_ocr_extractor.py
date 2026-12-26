@@ -290,6 +290,62 @@ class LocalVietnameseTesseractTests(unittest.TestCase):
         self.assertEqual(OcrExtractorService._extract_organizer(raw), "VnExpress Marathon")
         self.assertEqual(OcrExtractorService._extract_date(raw), "2025-07-20")
 
+    def test_extracts_vietnamese_qd_cert_number_with_d_bar_and_academic_achievement(self):
+        raw = (
+            "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM\n"
+            "HIỆU TRƯỞNG TRƯỜNG ĐẠI HỌC KINH TẾ - ĐẠI HỌC ĐÀ NẴNG\n"
+            "GIẤY KHEN\n"
+            "Sinh viên: Lê Huyền Trang\n"
+            "LỚP 49K30.2 - KHOA QUẢN TRỊ KINH DOANH\n"
+            "Đã đạt thành tích học tập loại Giỏi năm học 2024-2025\n"
+            "Đà Nẵng, ngày 26 tháng 11 năm 2025\n"
+            "Vào sổ khen thưởng\n"
+            "QĐ số: 4746/QĐ-ĐHKT\n"
+            "TS. Huỳnh Thị Hồng Hạnh"
+        )
+        parsed = OcrExtractorService.parse_text(raw, available=True, error=None)
+        self.assertEqual(parsed.studentNameExtracted, "Lê Huyền Trang")
+        self.assertEqual(parsed.certificateNumber, "4746/QĐ-ĐHKT")
+        self.assertEqual(
+            parsed.activityNameExtracted,
+            "Đã đạt thành tích học tập loại Giỏi năm học 2024-2025",
+        )
+        self.assertEqual(parsed.issuedDateExtracted, "2025-11-26")
+
+    def test_triggers_unorouter_vision_when_local_ocr_name_mismatches_declared_name(self):
+        from src.vietnamese_ocr_engine import EngineOcrResult, OcrTextBox
+        from src.config import settings
+
+        image = Image.new("RGB", (300, 120), "white")
+        buf = io.BytesIO()
+        image.save(buf, format="PNG")
+        fake_local = EngineOcrResult(
+            text="GIẤY CHỨNG NHẬN\nĐồng chí: Tê Trung Nhật\nChi đoàn: 49K30.2",
+            available=True,
+            engine="rapidocr_vietocr",
+            confidence=91.0,
+            boxes=[OcrTextBox(text="Đồng chí: Tê Trung Nhật", confidence=91.0, bbox=(10, 40, 260, 70))],
+        )
+        vision_text = (
+            "GIẤY CHỨNG NHẬN\n"
+            "Đồng chí: Lê Trung Nhật\n"
+            "Chi đoàn: 49K30.2\n"
+            'TÌNH NGUYỆN VIÊN: TRUNG THU THIỆN NGUYỆN 2023 "ÁNH TRĂNG CHO EM"'
+        )
+        with patch.object(settings, "UNOROUTER_VISION_FALLBACK_ENABLED", True), \
+             patch.object(settings, "UNOROUTER_VISION_PRIMARY", False), \
+             patch("src.ocr_extractor.is_rapidocr_installed", return_value=True), \
+             patch("src.ocr_extractor.recognize_pil_image", return_value=fake_local), \
+             patch("src.ocr_extractor.UnoRouterClient.vision_ocr_fallback", return_value=(vision_text, "qwen3.8-27b:free")) as mock_vision:
+            result = OcrExtractorService.extract_and_parse(
+                buf.getvalue(),
+                declared_name="Lê Trung Nhật",
+            )
+        mock_vision.assert_called_once()
+        self.assertEqual(result.recognitionMethod, "unorouter_vision:qwen3.8-27b:free")
+        self.assertEqual(result.studentNameExtracted, "Lê Trung Nhật")
+        self.assertEqual(result.nameMatchRatio, 100.0)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -225,6 +225,7 @@ export class EvidenceProcessingWorker implements OnModuleInit, OnModuleDestroy {
             warnings?: string[];
           };
           qualityCheck?: { passed?: boolean; blurScore?: number; brightness?: number; qualityScore?: number; errorDetails?: string | null };
+          sceneVision?: { detectedBannerText?: string | null; sceneContext?: string | null; sceneClass?: string | null; sceneConfidence?: number | null; fusionApplied?: boolean | null; matchesActivity?: boolean | null; available?: boolean } | null;
           documentChecks?: Array<{ key: string; label: string; status: string; details: string; score_delta?: number; evidence?: Record<string, unknown>; message_vi?: string }>;
           documentMarks?: {
             signatureStatus?: string;
@@ -424,6 +425,19 @@ export class EvidenceProcessingWorker implements OnModuleInit, OnModuleDestroy {
                 recognitionMethod: (ocr as any).recognitionMethod ?? null,
                 recognitionConfidence: (ocr as any).recognitionConfidence ?? null,
                 processingTimeMs: (ocr as any).processingTimeMs ?? null,
+                // Đồng bộ đầy đủ kết quả chấm điểm & kiểm tra sang giao diện EvidenceDetail
+                aiConfidenceScore: analysis?.aiConfidenceScore ?? null,
+                tier: analysis?.tier ?? null,
+                scoringProfile: (analysis?.breakdown as any)?.scoringProfile ?? null,
+                scoringProfileLabel: (analysis?.breakdown as any)?.scoringProfileLabel ?? null,
+                scoreBreakdown: analysis?.scoreBreakdown ?? null,
+                qualityCheck: analysis?.qualityCheck ?? null,
+                forensicCheck: analysis?.forensicCheck ?? null,
+                sceneVision: analysis?.sceneVision ?? null,
+                webVerification: analysis?.webVerification ?? null,
+                documentMarks: analysis?.documentMarks ?? null,
+                qrVerification: (analysis as any)?.qrVerification ?? null,
+                termMismatch: termDateMismatch,
               } as Prisma.InputJsonValue,
               confidenceScore: (analysis?.aiConfidenceScore ?? 0) / 100,
             },

@@ -1,5 +1,231 @@
 # Nhật ký công việc
 
+## 2026-12-26 — Lượng tử hóa Model NER sang ONNX INT8 (`266,42 MB`), đóng gói Drive cho nhóm & kiểm thử E2E 5 kịch bản
+
+- **Phạm vi:** `apps/ai-service/model/ner_certificate_quantized/model_quantized.onnx` (đóng gói lên Google Drive, không commit file >100MB vào Git), [run_e2e_5_scenarios.py](../research/kaggle-ner/run_e2e_5_scenarios.py), [edupoint_production_ner_ocr_models.zip](../research/kaggle-ner/edupoint_production_ner_ocr_models.zip).
+- **Lượng tử hóa ONNX INT8:** Xuất `XLM-RoBERTa-Base NER` qua `torch.onnx.export(..., dynamo=True)` và lượng tử hóa `QUInt8` (`onnxruntime.quantization.quantize_dynamic`) giảm kích thước **4×** từ `1.060,1 MB` → **`266,42 MB`** (`ner_extractor.py` tự nạp backend `onnx` CPU).
+- **Đóng gói cho nhóm:** Nén trọn bộ `NER ONNX INT8 + VietOCR Fine-tuned + Tự xoay 360° + README_CAI_DAT_MODEL.txt` vào `edupoint_production_ner_ocr_models.zip` (**298,23 MB**) tải lên thư mục Drive dùng chung của nhóm.
+- **Kiểm thử E2E qua `POST http://127.0.0.1:8000/api/v1/evidence/inspect`:**
+  1. GCN HR MASTERMIND: `79/100 YELLOW_STRONG`, `GIAY_KHEN_GCN 98,1%`, Mục `5` (`87,2%`), khớp tên `100%`, ngày `2026-11-02`.
+  2. Giấy khen DUE (Mục 14/15/16): `79/100 YELLOW_STRONG`, `GIAY_KHEN_GCN 98,0%`, Mục `14` (`83,2%`), khớp tên `100%`.
+  3. Giấy hiến máu: ảnh mờ/tối bị cổng chất lượng chặn đúng (`0/100 RED`), ảnh rõ nhận đúng `BLOOD_DONATION` & `GIAY_HIEN_MAU`.
+  4. Ảnh sự kiện tình nguyện: `70/100`, `SU_KIEN_TINH_NGUYEN`, Mục `12` (`94,4%`), `EVENT_PHOTO`.
+  5. Ảnh rác (`KHONG_PHAI_MINH_CHUNG 93,4%`) → **`0/100 RED`**; ảnh ngoài học kỳ (`2025-01-10` trong kỳ `2026-2027`) → **`0/100 RED`**.
+
+## 2026-12-26 — Sửa lỗi OpenCV 4.5+ `minAreaRect` trả `skewAngle = -90°` trên ảnh thẳng gây chặn nhầm OCR ở cổng chất lượng
+
+- **Phạm vi:** [quality_forensics.py](../apps/ai-service/src/quality_forensics.py). Không thay đổi API contract, trọng số công thức chất lượng hay ngưỡng `70/100`.
+- **Nguyên nhân:** OpenCV ≥ 4.5 trả góc `cv2.minAreaRect` trong `(0, 90]` (ảnh thẳng đứng trả `90°`), nhưng hàm cũ chỉ đổi dấu thành `-90°` khiến ảnh giấy khen đóng khung thẳng đứng bị trừ oan toàn bộ `-10đ` độ nghiêng (`skew_score = 0`), đẩy ảnh rõ nét (`blurScore = 141`) tụt xuống dưới `70/100` và bị chặn trước bước OCR (`0/100`, không trích xuất được chữ).
+- **Cách sửa:** Quy chuẩn `raw_angle > 45.0 -> raw_angle - 90.0` về đúng góc lệch thực tế trong `[-45°, +45°]` (`90°` → `0°`).
+- **Kiểm chứng:** `test_m2_contract_quality.py` (**PASS**).
+
+## 2026-12-26 — Cài đặt chính thức Model NER `XLM-RoBERTa-Base` (Kaggle) vào `ai-service` & tối ưu Hybrid đạt 90–95% toàn bộ 4 trường trên Real-20
+
+- **Phạm vi:** [ner_extractor.py](../apps/ai-service/src/ner_extractor.py), [ocr_extractor.py](../apps/ai-service/src/ocr_extractor.py), `apps/ai-service/model/ner_certificate_quantized/` (`xlm_roberta_base_ner`, Best Epoch 5), [research/kaggle-ner/results](../research/kaggle-ner/results). Không thay đổi API contract hay business rules.
+- **Kết quả thực nghiệm Kaggle (`edupoint_ner_kaggle_results.zip`, 0% Leakage):**
+  - `XLM-RoBERTa-Base NER` đứng #1: **Test Micro-F1 `95,92%`**, **Macro-F1 `95,92%`** (`DATE 100%`, `PERSON 97,77%`, `EVENT 95,87%`, `ROLE 94,64%`, `ORG 91,30%`) — vượt `Baseline Regex` (`39,89%`, **+56,03%**) và `DistilBERT-Multilingual` (`93,10%`).
+  - Stress-Test nhiễu dấu OCR (100 mẫu unseen): `Clean 99,69%` → `Moderate VietOCR 99,19%` → `Heavy Unaccented 99,19%` (trong khi Regex sập còn `27,84%`).
+- **Tối ưu Hybrid (`ner_extractor.py` + `ocr_extractor.py`) & kiểm chứng trên 20 văn bản OCR sinh viên thật (`Real-20`):**
+  - Trả về đầy đủ danh sách `persons` từ NER để so khớp đúng sinh viên trên ảnh danh sách nhiều người + fallback dự phòng cho giấy hiến máu.
+  - **Độ chính xác thực dụng trên `Real-20` (Hybrid Production):** `PERSON` **`19/20 (95,0%)`**, `ORG` **`19/20 (95,0%)`**, `DATE` **`19/20 (95,0%)`** *(trích chuỗi ngày gốc `20/20 = 100%`)*, `EVENT` **`18/20 (90,0%)`** — trung bình **`93,75%`**, cả 4/4 trường đều `≥ 90%`.
+
+## 2026-12-26 — Kích hoạt Vision OCR dự phòng thông minh (Gemini Vision → UnoRouter Vision → VietOCR Offline), sửa nhận dạng dấu ngoặc kép & nhãn `Đồng chí:`
+
+- **Phạm vi:** [config.py](../apps/ai-service/src/config.py), [unorouter_client.py](../apps/ai-service/src/unorouter_client.py), [ocr_extractor.py](../apps/ai-service/src/ocr_extractor.py), [vietnamese_ocr_engine.py](../apps/ai-service/src/vietnamese_ocr_engine.py), [test_vietnamese_ocr_engine.py](../apps/ai-service/test_vietnamese_ocr_engine.py), [test_ocr_extractor.py](../apps/ai-service/test_ocr_extractor.py). Không thay đổi API contract phá vỡ tương thích hay business rules; giữ công tắc `UNOROUTER_VISION_FALLBACK_ENABLED` (mặc định `false` trong code, bật theo `.env` local).
+- **Chẩn đoán thực tế trên ảnh Giấy chứng nhận CLB C-RES (`574×364`):**
+  - Trước đây `UNOROUTER_VISION_MIN_CONFIDENCE=72.0` thấp hơn `mean_conf=84.7%` của VietOCR nên không kích hoạt; danh sách `UNOROUTER_VISION_MODELS` cũ đặt 2 model đang `503` lên đầu và chứa `gemini-3.6-flash:free` (chỉ nhận text trên UnoRouter), đồng thời kênh `:free` trên UnoRouter giới hạn `1 req/phút/tài khoản` (hay gặp `429`).
+- **Thay đổi thực tế:**
+  - `unorouter_client.py` & `config.py`: Bổ sung tầng `_gemini_vision_ocr` (`gemini-3.5-flash-lite` → `gemini-3.8-flash` qua `GEMINI_API_KEY` sẵn có) ưu tiên trước kênh UnoRouter `:free` (`qwen3.8-27b:free`, `qwen4-35b-a3b:free`, `gpt-4.1-mini:free`, `nemotron-3.5-super-vl:free`), tách cooldown `429` theo từng model, tự xoay thẳng ảnh 90/180/270° trước khi gửi, và chặn phản hồi từ chối/không thấy ảnh (`_is_vision_refusal_or_non_ocr`). Bổ sung cờ `UNOROUTER_VISION_PRIMARY` và nâng `UNOROUTER_VISION_MIN_CONFIDENCE` mặc định lên `86.0`.
+  - `ocr_extractor.py`: Tự kích hoạt Vision OCR dự phòng ở chế độ `auto` khi `mean_conf < 86%`, tổng text `< 35` ký tự, có dòng con đọc yếu `< 72%` (chữ bị con dấu đỏ đè lên), hoặc tên VietOCR đọc ra chưa khớp `>= 85%` với `declared_name` (như `Tê Trung Nhật` vs `Lê Trung Nhật`). Bổ sung nhãn `Đồng chí:` / `Học viên:` và ranh giới `Chi đoàn:` vào `_extract_name`.
+  - `vietnamese_ocr_engine.py` (cải thiện cả nhánh offline 100%): Ngưỡng tách cột `reconstruct_layout_lines` co giãn theo bề rộng văn bản (tách cột tốt trên cả ảnh nhỏ `574×364`); khôi phục dấu ngoặc kép cong (`4ÁNH TRĂNG CHO EM?` / `UÁNH TRĂNG CHO EM?` → `"ÁNH TRĂNG CHO EM"`); bảo vệ nét mực đen khi khử dấu đỏ trong `_suppress_red_stamp_crop` và cho phép thay thế box yếu bị dấu đỏ làm hỏng.
+- **Kiểm chứng:**
+  - Kiểm thử live end-to-end trên ảnh CLB C-RES (`declared_name="Lê Trung Nhật"`): tự kích hoạt `unorouter_vision:gemini:gemini-3.5-flash-lite`, đọc chính xác 100% toàn bộ văn bản (`Đồng chí: Lê Trung Nhật`, `"ÁNH TRĂNG CHO EM"`, `PHÓ BÍ THƯ - CHỦ TỊCH HSV`, `Trần Xuân Quỳnh`, `Nguyễn Thị Ngọc Lan`), `nameMatchRatio = 100.0%`, `issuedDateExtracted = 2023-09-29`.
+  - `py_compile` (0 lỗi) và `python -m unittest test_vietnamese_ocr_engine test_ocr_extractor test_m2_contract_quality -v`: **38/38 PASS**.
+- **Giới hạn & lưu ý `D8`:** Gửi ảnh ra Vision API bên ngoài (`Gemini` / `UnoRouter`) phụ thuộc hạn mức API key và đang bật ở môi trường thử nghiệm local; khi triển khai production cần tuân thủ quyết định `D8` (có phê duyệt provider/PII hoặc tắt `UNOROUTER_VISION_FALLBACK_ENABLED=false` để chạy 100% offline).
+
+## 2026-12-26 — Tinh gọn danh sách Loại minh chứng sang Phương án B (5 mục chuẩn khớp Model 2 & 5 thang điểm AI)
+
+- **Phạm vi:** [evidenceTypes.ts](../apps/web/src/lib/evidenceTypes.ts), [BatchEvidenceUploadModal.tsx](../apps/web/src/components/student/BatchEvidenceUploadModal.tsx), [ScoreReport.tsx](../apps/web/src/pages/student/ScoreReport.tsx). Không phá vỡ tương thích ngược với dữ liệu DB cũ (`EVIDENCE_TYPE_LABELS` và `normalizeEvidenceTypeForSelect` vẫn đọc/map an toàn các giá trị cũ `GIAY_XAC_NHAN`, `VE_CHECKIN`, `OTHER`).
+- **5 loại minh chứng chuẩn:**
+  1. `GIAY_CHUNG_NHAN`: **Giấy chứng nhận / Giấy xác nhận**
+  2. `GIAY_KHEN`: **Giấy khen / Bằng khen**
+  3. `GIAY_HIEN_MAU`: **Giấy chứng nhận hiến máu**
+  4. `DANH_SACH_THAM_GIA`: **Ảnh chụp danh sách tham gia**
+  5. `ANH_SU_KIEN`: **Ảnh chụp tại sự kiện**
+- **Kiểm chứng:** `apps/web` `npx tsc --noEmit` (**0 lỗi**).
+
+## 2026-12-26 — Bổ sung chức năng xoay nhanh (±90° / 180°) & chỉnh nghiêng tinh (-45°..+45°) ảnh minh chứng trước khi tải lên / chạy AI
+
+- **Phạm vi:** [imageRotate.ts](../apps/web/src/lib/imageRotate.ts), [ImageRotateModal.tsx](../apps/web/src/components/student/ImageRotateModal.tsx), [BatchEvidenceUploadModal.tsx](../apps/web/src/components/student/BatchEvidenceUploadModal.tsx), [ScoreReport.tsx](../apps/web/src/pages/student/ScoreReport.tsx). Xử lý hoàn toàn phía trình duyệt bằng HTML5 Canvas, không thay đổi API contract hay schema DB.
+- **Tính năng thực tế:**
+  - `imageRotate.ts`: Xoay ảnh trực tiếp từ bản gốc (`originalFileData`) theo tổng góc tích lũy (không giảm chất lượng do nén lặp lại), tự mở rộng khung bao chống cắt mất chữ ở góc và phủ nền trắng sạch tối ưu cho OCR (giới hạn cạnh tối đa `2200px` đảm bảo sắc nét và gọn `< 8 MB`).
+  - `ImageRotateModal.tsx`: Xem trước trực tiếp kèm **lưới căn dòng 3×3 + trục ngang**, 4 nút xoay nhanh (`-90°`, `+90°`, `180°`, `0°`), thanh kéo chỉnh góc nghiêng tinh chỉnh `-45° → +45°` (bước `1°`).
+  - `BatchEvidenceUploadModal.tsx`: Thêm cặp nút xoay nhanh `↺ -90°` / `↻ +90°` + nút `Chỉnh góc` ngay dưới từng thumbnail; sau khi xoay ảnh đã chạy AI, tự động mở nút **`Đọc lại AI`** để OCR/XLM-RoBERTa/Model 2 phân tích lại ngay ảnh đã chỉnh thẳng.
+  - `ScoreReport.tsx`: Hỗ trợ xem trước + xoay nhanh / chỉnh góc ngay trước khi lưu ở cả form `+ Thêm` minh chứng và form `Sửa` / bổ sung tệp từng tiêu chí.
+- **Kiểm chứng:** `apps/web`: `npx tsc --noEmit`, `npm run build`, `node --test scripts/faculty-analytics.test.cjs`.
+
+## 2026-12-26 — Tích hợp UnoRouter (`:free` OpenAI-compatible) cho thẩm định nguồn Web (0% PII) & dự phòng Vision-OCR ca khó
+
+- **Phạm vi:** [config.py](../apps/ai-service/src/config.py), [unorouter_client.py](../apps/ai-service/src/unorouter_client.py), [web_search_verifier.py](../apps/ai-service/src/web_search_verifier.py), [ocr_extractor.py](../apps/ai-service/src/ocr_extractor.py). Key lưu cục bộ trong `apps/ai-service/.env` (đã xác nhận bị `.gitignore` chặn, không commit). Không phá vỡ API contract hay khóa bảo mật hiện có.
+- **Kiến trúc dự phòng an toàn (Graceful Fallback + Circuit Breaker 18s chống 429):**
+  1. **Web Search Judge (`Serper Google Search -> UnoRouter LLM Judge`, 0% PII):** Top 5 ứng viên từ Serper được thẩm định ngữ nghĩa qua `gpt-4.1-mini:free` (fallback `gpt-4.1:free`, `gemini-3.6-flash:free`, `qwen-sea-lion-v5-27b:free`) để chọn đúng bài khớp sự kiện/trường/năm, loại bài khác trường hoặc tuyên dương cá nhân không liên quan, và bắt lệch năm; kết quả cache SQLite 7 ngày (`serper4|...`). Nếu gặp 429/timeout tự rớt êm về bộ lọc cục bộ.
+  2. **Vision OCR Fallback (`UNOROUTER_VISION_FALLBACK_ENABLED`):** Giữ `RapidOCR + VietOCR` offline làm lõi chính; chỉ kích hoạt `gpt-4.1-mini:free` / `nemotron-3.5-super-vl:free` làm dự phòng khi VietOCR đọc yếu (`< 72%`) hoặc quá ngắn (`< 35` ký tự).
+- **Kiểm chứng:**
+  - `git check-ignore -v apps/ai-service/.env` (xác nhận bị chặn commit).
+  - Live probe UnoRouter `GET /v1/models` (`105` model `:free`) & live test `UnoRouterClient.judge_web_candidates`: `gpt-4.1-mini:free` chọn chính xác bài `DUE 2025` (`matchedIndex=1`, `verified=True`, `confidence=0.95`), loại HUST và bài ThS. Văn Công Vũ.
+  - `py_compile` (0 lỗi), `unittest` (`test_m2_contract_quality`, `test_ocr_extractor`, `test_vietnamese_ocr_engine`) **36/36 PASS**.
+
+## 2026-12-26 — Lọc rác viền hoa văn giấy khen, tách cột OCR, khử chữ trong con dấu đỏ & khôi phục dòng người ký
+
+- **Phạm vi:** [vietnamese_ocr_engine.py](../apps/ai-service/src/vietnamese_ocr_engine.py), [ocr_extractor.py](../apps/ai-service/src/ocr_extractor.py), [test_vietnamese_ocr_engine.py](../apps/ai-service/test_vietnamese_ocr_engine.py), [test_ocr_extractor.py](../apps/ai-service/test_ocr_extractor.py). Không thay đổi API contract, schema DB hay business rules nên không cần cập nhật `API_CONTRACT`, `BUSINESS_RULES` hay feature spec.
+- **Thay đổi thực tế:**
+  - `vietnamese_ocr_engine.py`:
+    - Bổ sung `_is_noise_or_border_box` và `_looks_like_ornament_gibberish` để lọc box rác do khung viền hoa văn vàng/góc kỷ hà (`CARKERERNAR`, `HHHHHEH`, `opogon`, `moogo`, `00000000000`) và các mảnh dọc / ký tự đơn lẻ phi số (`y`, `E`, `l`, `g`).
+    - Nâng cấp `reconstruct_layout_lines` tách dòng khi khoảng cách ngang giữa 2 box cùng hàng vượt ngưỡng cột (`x_gap > max(180, 5.5 * avg_h)`), chấm dứt trộn ngang cột số QĐ bên trái với vùng chữ ký/con dấu bên phải (vẫn giữ nguyên ghép nhãn–giá trị trong cùng cột).
+    - Bổ sung `_detect_lower_red_stamps` (tự loại đường viền khung đỏ dài suốt cạnh và gộp vùng lồng nhau), `_is_red_stamp_interior_box` (loại chữ thuần mực đỏ bên trong con dấu tròn như `DUC`/`TRUONG`/`ĐẠI HỌC`/`KINH TẾ`, giữ nguyên chữ đen bị dấu đè như `PHÓ HIỆU TRƯỞNG`), và `_recover_text_under_red_stamps` (khử mực đỏ cục bộ quanh dấu trong khi bảo toàn nét chữ đen để khôi phục dòng người ký như `TS. Huỳnh Thị Hồng Hạnh`).
+    - Mở rộng `_VI_OCR_POST_FIXES` cho các lỗi OCR cố định trên giấy khen (`GIẤY I KHEN`, `KHOA QUÁN TRỊ`, `đạl`, `thành lích`, `học lập`, `QĐ-DHKT`).
+  - `ocr_extractor.py`:
+    - Sửa `_extract_cert_number` hỗ trợ ký tự `Đ/đ` và bắt buộc có chữ số để giữ trọn `4746/QĐ-ĐHKT` (không bị cắt thành `4746/Q`).
+    - Bổ sung fallback nhận diện cụm thành tích trên giấy khen học tập (`"Đã đạt thành tích..."` / `"Đã có thành tích..."`) trong `_extract_activity_name`.
+- **Kiểm chứng:**
+  - Kiểm thử trực tiếp trên ảnh giấy khen xoay 90° có khung hoa văn & con dấu đỏ đè người ký: confidence tăng từ `72,5%` → `92,1%`, loại sạch `12` box rác viền/góc và `4` box chữ trong dấu đỏ, khôi phục trọn `TS. Huỳnh Thị Hồng Hạnh` (`94,5%`), parse đủ 5 trường (`Lê Huyên Trang`, `TRƯỜNG ĐẠI HỌC KINH TẾ - ĐẠI HỌC ĐÀ NẴNG`, `Đã đạt thành tích học tập loại Giỏi năm học 2024-2025`, `2025-11-26`, `4746/QĐ-ĐHKT`).
+  - `py_compile` (0 lỗi) và `python -m unittest test_vietnamese_ocr_engine test_ocr_extractor test_m2_contract_quality -v`: **36/36 PASS**.
+- **Giới hạn:** Không thay đổi trọng số model; các lỗi dấu nhẹ trên tên riêng viết font thư pháp (ví dụ `Lê Huyên Trang` thiếu dấu huyền trên chữ `y`) vẫn phụ thuộc năng lực nhận dạng của trọng số `vietocr_vgg_seq2seq.pth` hiện có (đã được `_vietnamese_name_match_ratio` đối khớp chuẩn vì so không dấu theo từ).
+
+## 2026-12-26 — Bổ sung 180 ảnh sự kiện đại học Việt Nam mới (Batch 3) & đóng gói lại Kaggle Model 2 v2 (`851` train / `99` test, 100% Internet OFF)
+
+- **Phạm vi:** [collect_events_batch3_web.py](../research/kaggle-model2-v2/collect_events_batch3_web.py), [build_kaggle_model2_v2_offline.py](../research/kaggle-model2-v2/build_kaggle_model2_v2_offline.py), [edupoint_model2_v2_kaggle_dataset.zip](../research/kaggle-model2-v2/edupoint_model2_v2_kaggle_dataset.zip), [EduPoint_Model2_v2_384px_Kaggle.ipynb](../research/kaggle-model2-v2/EduPoint_Model2_v2_384px_Kaggle.ipynb). Không thay đổi code ứng dụng, API contract hay business rules.
+- **Thu thập & khử trùng lặp (0% rò rỉ 99 ảnh test thật):**
+  - Thu thập thêm **180 ảnh sự kiện đại học Việt Nam thật** qua Serper Google Images kèm lọc chất lượng (`>= 450×320`, chặn domain stock/watermark) và khử trùng lặp `SHA-256 + dHash (Hamming ≤ 5)` với toàn bộ `770` ảnh trước đó:
+    - `SU_KIEN_CLB_NGAY_HOI`: **+45 ảnh** (Club Day, gian hàng CLB, Job Fair, Ngày hội văn hóa)
+    - `SU_KIEN_TINH_NGUYEN`: **+45 ảnh** (Mùa hè Xanh áo xanh, Tiếp sức mùa thi, Xuân tình nguyện, dọn rác bãi biển)
+    - `SU_KIEN_VAN_NGHE_THE_THAO`: **+60 ảnh** (`45` bóng đá/bóng rổ/bóng chuyền SV + `15` hội diễn văn nghệ/gala sân khấu)
+    - `SU_KIEN_HOI_TRUONG`: **+30 ảnh** (hội thảo khoa học, tọa đàm/talkshow giảng đường đại học)
+- **Đóng gói lại bộ Kaggle Model 2 v2 (100% Internet OFF):**
+  - Tổng tăng từ `671` → **`851` ảnh train**, giữ nguyên **`99` ảnh test sinh viên thật** (`469,52 MB`, tích hợp sẵn `efficientnet_b0.pth`, `efficientnet_b3.pth`, `convnext_small.pth`).
+- **Kiểm chứng:** `collect_events_batch3_web.py` (exit 0, `+180` ảnh mới sạch), `build_kaggle_model2_v2_offline.py` (`train=851, test=99`, `0` lỗi AST).
+
+## 2026-12-26 — Đóng gói trọn bộ Kaggle NER Hiểu Ngữ Cảnh Offline (Hướng 2 — 100% Internet OFF) & tích hợp sẵn loader Hybrid vào `ai-service`
+
+- **Phạm vi:** [build_ner_dataset.py](../research/kaggle-ner/build_ner_dataset.py), [build_kaggle_ner_notebook.py](../research/kaggle-ner/build_kaggle_ner_notebook.py), [EduPoint_NER_Kaggle_Benchmark_And_Training.ipynb](../research/kaggle-ner/EduPoint_NER_Kaggle_Benchmark_And_Training.ipynb), [edupoint_ner_kaggle_dataset.zip](../research/kaggle-ner/edupoint_ner_kaggle_dataset.zip), [ner_extractor.py](../apps/ai-service/src/ner_extractor.py), [ocr_extractor.py](../apps/ai-service/src/ocr_extractor.py). Không thay đổi API contract phá vỡ tương thích hay business rules; giữ nguyên 0% gửi PII ra ngoài.
+- **Bộ dữ liệu NER chuẩn BIO (11 nhãn: `O`, `PERSON`, `EVENT`, `ORG`, `DATE`, `ROLE`, 0% Leakage):**
+  - `train.jsonl`: **1.200** văn bản chứng chỉ đa bố cục (50% sạch, 35% lỗi dấu VietOCR, 15% mất dấu hoàn toàn), gắn nhãn trực tiếp từ character span chuẩn xác (không nhiễu Regex).
+  - `val.jsonl`: **180** văn bản (tập tên sinh viên / sự kiện / đơn vị hoàn toàn tách biệt với Train).
+  - `test.jsonl`: **180** văn bản gồm **20 văn bản OCR thật từ repo & DB** (IRONMAN 70.3, Giấy khen DUE, HR MASTERMIND, Neo-Up, Mùa hè Xanh, VnExpress Marathon, AirAsia RedRun, Inbound HubSpot, Hiến máu, Olympic Mác-Lênin, World Cleanup Day, Danh sách tham gia...) + **160 mẫu khó unseen**.
+  - 3 tập Stress-Test (`100` mẫu/tập): `Clean` vs `Moderate VietOCR Noise` vs `Heavy Unaccented`.
+- **Gói Kaggle 100% Internet OFF:**
+  - [edupoint_ner_kaggle_dataset.zip](../research/kaggle-ner/edupoint_ner_kaggle_dataset.zip) (**1.588,9 MB**): tích hợp sẵn toàn bộ dataset + 2 bộ trọng số pretrained offline (`distilbert-multilingual-cased` và `xlm-roberta-base`).
+  - [EduPoint_NER_Kaggle_Benchmark_And_Training.ipynb](../research/kaggle-ner/EduPoint_NER_Kaggle_Benchmark_And_Training.ipynb) (`12` cell, `0` lỗi AST): so sánh 3 phương pháp (`Baseline Regex` vs `DistilBERT-Multilingual-Cased NER` vs `XLM-RoBERTa-Base NER`) theo chuẩn CoNLL Entity-level Precision/Recall/F1, biểu đồ 300 DPI + OCR Noise Stress-Test + xuất `ner_certificate_quantized/`.
+- **Tích hợp sẵn Hybrid NER Offline vào `apps/ai-service`:**
+  - [ner_extractor.py](../apps/ai-service/src/ner_extractor.py) tự động nạp `apps/ai-service/model/ner_certificate_quantized/` (`ONNX INT8`/`FP32` ưu tiên, fallback PyTorch safetensors); nếu chưa có trọng số thì trả `None` êm ái để [ocr_extractor.py](../apps/ai-service/src/ocr_extractor.py) dùng Regex dự phòng.
+- **Kiểm chứng:** `build_ner_dataset.py` (`zeroLeakageVerified: true`), kiểm thử nạp offline `local_files_only=True` cho cả 2 tokenizer (`distilbert-multilingual-cased`, `xlm-roberta-base`), `py_compile`, `unittest` (**31/31 PASS**).
+
+## 2026-12-26 — Sửa lỗi trích xuất sai câu cảm ơn làm tên hoạt động & chuẩn hóa tách thực thể OCR
+
+- **Phạm vi:** [ocr_extractor.py](../apps/ai-service/src/ocr_extractor.py). Không thay đổi API contract hay business rules.
+- **Thay đổi thực tế:**
+  - `_extract_activity_name`: Bổ sung nhận diện mẫu `"BAN TỔ CHỨC (SỰ KIỆN|CHƯƠNG TRÌNH|CUỘC THI|GIẢI|NGÀY HỘI|...) <TÊN SỰ KIỆN> TRÂN TRỌNG GHI NHẬN / CẢM ƠN..."`, chuẩn hóa số thập phân sự kiện (`7033 -> 70.3` khi đầu giấy có `70.3`), bổ sung từ khóa sự kiện quốc tế (`ironman`, `triathlon`), và chặn cụm văn xuôi cảm ơn (`"Sự tham gia của bạn không chỉ góp phần..."`) bị bắt nhầm thành tên hoạt động.
+  - `_extract_organizer`: Cắt gọn sạch cụm động từ cảm ơn/chứng nhận phía sau (chịu cả lỗi dấu OCR như `TRÀN/TRẦN TRỌNG`) thay vì nuốt cả đoạn lời cảm ơn.
+  - `_extract_date`: Hỗ trợ thêm định dạng `Ngày cấp / Date Issued: MM/YYYY` (ví dụ `12/2026` → `2026-12-01`).
+- **Kiểm chứng:** Test trực tiếp văn bản OCR mẫu IRONMAN 70.3 Đà Nẵng (`ACTIVITY = SỰ KIỆN 2025 IRONMAN 70.3 ĐÀ NẴNG`, `ORGANIZER = BAN TỔ CHỨC SỰ KIỆN 2025 IRONMAN 70.3 ĐÀ NẴNG`, `DATE = 2026-12-01`); `unittest` (`test_m2_contract_quality`, `test_ocr_extractor`, `test_vietnamese_ocr_engine`) **31/31 PASS**.
+
+## 2026-12-26 — Sửa lỗi chia loãng độ tin cậy Model 2 trên giấy khen & khóa trần 92đ khi chưa xác nhận tham gia (Câu hỏi 2)
+
+- **Phạm vi:** [face_verifier.py](../apps/ai-service/src/face_verifier.py), [pipeline_orchestrator.py](../apps/ai-service/src/pipeline_orchestrator.py), [EvidenceDetail.tsx](../apps/web/src/pages/student/EvidenceDetail.tsx). Không phá vỡ tương thích API contract.
+- **Sửa lỗi Model 2 chỉ đạt 82% trên ảnh Giấy khen có chữ "Câu lạc bộ":** Trong `classify_multimodal_scene`, khi ảnh đã xác định rõ là văn bản giấy tờ (`doc_mass >= 0,65`), luôn triệt tiêu toàn bộ điểm OCR rơi sang 4 lớp `SU_KIEN_*` (không phụ thuộc `max_ocr_cls`), tránh từ khóa *"Câu lạc bộ / tình nguyện / hội thảo"* trong thân giấy chia loãng xác suất `GIAY_KHEN_GCN` từ ~97% xuống 82%.
+- **Khóa trần 92/100 khi chưa có QR xác thực gốc / danh sách điểm danh (Câu hỏi 2):** Khi hồ sơ đủ điều kiện XANH nhưng chưa có QR xác thực trực tiếp trên cổng trường (Câu hỏi 2 *"Sinh viên có tham gia"* còn `CHƯA ĐỦ CĂN CỨ`), không cấp `100/100` tuyệt đối mà khóa trần `92/100` (vẫn là XANH hợp lệ, hiển thị rõ dòng `participation_cap` giải trình trên popup).
+
+## 2026-12-26 — Chống ghép nhầm bài báo không liên quan trong `web_search_verifier` & kiểm chứng ngày đăng thống nhất
+
+- **Phạm vi:** [web_search_verifier.py](../apps/ai-service/src/web_search_verifier.py), [pipeline_orchestrator.py](../apps/ai-service/src/pipeline_orchestrator.py). Không phá vỡ tương thích API contract (`certificate_number` là tham số tùy chọn).
+- **Nguyên nhân thực tế vừa phát hiện:** Khi giấy khen chỉ có câu văn mẫu khen thưởng chung chung (*"Đã có thành tích xuất sắc trong công tác cán bộ lớp, Đoàn, Hội và phong trào sinh viên"*), Serper không trả bài năm 2026 nên rớt xuống Bing/DuckDuckGo; hai tầng này trước đó chưa chặn `yearUnverified` và tính trùng từ văn mẫu nên ghép nhầm bài tuyên dương cá nhân khác năm 2024 trên `due.udn.vn` (`matchScore=0.69`, `+20đ`).
+- **4 lớp sửa triệt để:**
+  1. **Lọc câu văn mẫu khen thưởng chung chung (`_is_generic_commendation`):** Yêu cầu tối thiểu 2 từ đặc thù (hoặc tên riêng/viết tắt sự kiện). Với giấy khen nội bộ chung chung, chỉ tra cứu chính xác theo **số Quyết định** (`"1526/QĐ-ĐHKT"`); nếu không công khai, dừng ngay (`confidenceBoost=0`, không ghép bài báo ngẫu nhiên) và ghi rõ hướng dẫn Cán bộ Khoa đối chiếu sổ khen thưởng nội bộ.
+  2. **Loại từ văn mẫu khỏi `_similarity()`:** Bắt buộc khớp ≥ 45% từ đặc thù của sự kiện (độ tương đồng với bài báo tuyên dương không liên quan giảm từ `0,69` → `0,0`).
+  3. **Chặn bài tuyên dương cá nhân/giải thưởng khác (`_is_personal_award_mismatch`):** Loại các bài về học vị/cá nhân cụ thể (`ThS./TS./PGS./GS. ...`, `Giải thưởng 26/3`, `cán bộ đoàn tiêu biểu`) khi minh chứng không nhắc tới.
+  4. **Kiểm chứng năm thống nhất (`_finalize_matched_candidate` + `_fetch_page_years`) cho cả Serper, Bing và DuckDuckGo:** Không bao giờ cộng `+20đ` cho bài không xác nhận được năm (`yearUnverified=True -> boost=0`), đồng thời tăng version khóa cache SQLite (`serper3`/`bing3`/`ddg3`) để xóa sạch kết quả cũ bị ghép nhầm.
+- **Kiểm chứng:** Kịch bản đối chiếu thực tế trên câu giấy khen của user (`articleUrl=None`, `confidenceBoost=0`, `similarity=0.0`), `test_m2_contract_quality`, `test_ocr_extractor`, `test_vietnamese_ocr_engine` (**31/31 PASS**).
+
+## 2026-12-26 — Quy tắc chấm điểm tin cậy AI riêng theo 5 nhóm loại minh chứng (mức ĐỎ < 60) & sửa lỗi đồng bộ popup điểm tin cậy
+
+- **Phạm vi:** [config.py](../apps/ai-service/src/config.py), [schemas.py](../apps/ai-service/src/schemas.py), [pipeline_orchestrator.py](../apps/ai-service/src/pipeline_orchestrator.py), [evidence-processing.worker.ts](../apps/backend/src/evidence/evidence-processing.worker.ts), [evidenceTypes.ts](../apps/web/src/lib/evidenceTypes.ts), [EvidenceDetail.tsx](../apps/web/src/pages/student/EvidenceDetail.tsx). Không phá vỡ tương thích API contract hay làm giảm khóa an toàn HITL/D2/D3/D7.
+- **5 nhóm quy tắc chấm điểm tin cậy AI (mức ĐỎ luôn `< 60` điểm):**
+  1. **Giấy chứng nhận / Giấy khen / Giấy xác nhận (`CERTIFICATE`):** Nền `+25`, Chất lượng `+15`, OCR `+10`, **Khớp tên ≥ 85% `+20`**, Dấu đỏ/Chữ ký `+10`, Nguồn web `+20`; MSSV `+10` và QR `+10` là **điểm thưởng tùy chọn** (không có không bị trừ). **XANH ≥ 80đ** khi khớp tên ≥ 85% và có nguồn web chính thống/báo chí hoặc QR khớp (thiếu nguồn khóa trần `79đ` VÀNG MẠNH).
+  2. **Giấy chứng nhận hiến máu (`BLOOD_DONATION`):** Nền `+25`, Chất lượng `+15`, Model 2/OCR hiến máu & lượng máu `+15`, Khớp tên `+20`, Dấu đỏ `+15`, CCCD/nguồn `+10` (**XANH ≥ 85đ**, không đòi MSSV/QR/báo chí).
+  3. **Ảnh chụp danh sách tham gia (`PARTICIPATION_LIST` / `DANH_SACH_THAM_GIA`):** Nền `+20`, Chất lượng `+15`, OCR tiêu đề `+10`, Khớp tên `+20`, **Khớp MSSV bắt buộc `+20`**, Nguồn/Dấu đỏ `+15` (**XANH ≥ 85đ**, thiếu MSSV khóa trần `74đ` VÀNG YẾU).
+  4. **Vé điện tử / Check-in (`EVENT_TICKET`):** Nền `+20`, Chất lượng `+15`, OCR sự kiện `+15`, Khớp tên/MSSV `+20`, QR/Mã vé `+15`, Nguồn web `+15` (**XANH ≥ 85đ**).
+  5. **Ảnh chụp tại sự kiện (`EVENT_PHOTO`):** Nền `+20`, Chất lượng `+15`, Model 2 bối cảnh sự kiện `+20`, OCR băng rôn `+15`, EXIF ngày chụp `+15`, Nguồn web `+15` (giữ nguyên khóa HITL tối đa `85đ` VÀNG MẠNH, ảnh rác → `0đ` ĐỎ).
+- **Sửa lỗi hiển thị popup `Chất lượng ảnh: 0` & nhãn tiếng Việt:**
+  - Lưu đầy đủ `aiConfidenceScore`, `tier`, `scoringProfileLabel`, `scoreBreakdown`, `qualityCheck`, `forensicCheck`, `sceneVision`, `webVerification`, `documentMarks`, `qrVerification` vào `ocrResult.extractedFieldsJson` trong `evidence-processing.worker.ts`.
+  - Bổ sung `label` và `detail` tùy chọn vào `ScoreBreakdownItem` trong [schemas.py](../apps/ai-service/src/schemas.py) để Pydantic không cắt mất nhãn tiếng Việt chi tiết của từng hạng mục điểm.
+  - Bổ sung cơ chế tự backfill trong [evidence.service.ts](../apps/backend/src/evidence/evidence.service.ts) (`findOne`) từ `latestRun.output` cho các hồ sơ đã lưu trước bản vá worker, kết hợp bảng ánh xạ tiếng Việt dự phòng theo `component` trên [EvidenceDetail.tsx](../apps/web/src/pages/student/EvidenceDetail.tsx).
+  - **Kiểm chứng:** `apps/backend` `tsc --noEmit` (**0 lỗi**), `apps/web` `tsc --noEmit` (**0 lỗi**), `evidence-processing-worker.test.cjs` (**29/30 PASS**, 1 case `DRAFT` lệch kỳ vọng do `AI_ALLOW_DRAFT_PROCESSING=true` trên môi trường local), `test_m2_contract_quality.py` (**PASS**), AI Service `:8000` healthy.
+
+## 2026-12-26 — Kích hoạt Model 2 (+ Multimodal Fusion) cho mọi ảnh tải lên, cảnh báo ảnh rác & đồng bộ nhãn XLM-RoBERTa trên Web
+
+- **Phạm vi:** [pipeline_orchestrator.py](../apps/ai-service/src/pipeline_orchestrator.py), [BatchEvidenceUploadModal.tsx](../apps/web/src/components/student/BatchEvidenceUploadModal.tsx), [EvidenceDetail.tsx](../apps/web/src/pages/student/EvidenceDetail.tsx). Không thay đổi API contract phá vỡ tương thích hay business rules.
+- **Thay đổi thực tế:**
+  - `pipeline_orchestrator.py`: Chạy `FaceAndVisionService.analyze_scene_vision(...)` (Model 2 `EfficientNet-B0` + Multimodal OCR Fusion) cho **mọi ảnh tải lên** (thay vì chỉ nhánh `ANH_SU_KIEN`), luôn trả `sceneVision` (gồm `sceneClass`, `sceneConfidence`, `fusionApplied`). Bổ sung gợi ý tiêu chí dự phòng từ 4 lớp sự kiện khi ảnh chụp hiện trường ít/không có chữ OCR, và tự gắn cờ ĐỎ + cảnh báo rõ khi phát hiện ảnh rác (`KHONG_PHAI_MINH_CHUNG`, `conf >= 0,72`, OCR `< 40` ký tự).
+  - `BatchEvidenceUploadModal.tsx` & `EvidenceDetail.tsx`: Hiển thị cảnh báo đỏ khi Model 2 phát hiện ảnh rác, tự động đổi dropdown sang `Ảnh chụp tại sự kiện` / `Giấy chứng nhận hiến máu` / `Giấy chứng nhận` theo `sceneClass` + OCR, hiển thị phần trăm `sceneConfidence` của Model 2 và cập nhật nhãn hiển thị từ `PhoBERT` sang `XLM-RoBERTa` khớp model thật đang chạy.
+
+## 2026-12-26 — Nâng cấp OCR phục hồi ảnh mờ/chữ mờ & 360° 2 tầng trong `ai-service` + Đóng gói trọn bộ Kaggle Train v2 (100% Internet OFF)
+
+- **Phạm vi:** [vietnamese_ocr_engine.py](../apps/ai-service/src/vietnamese_ocr_engine.py), [face_verifier.py](../apps/ai-service/src/face_verifier.py), [build_kaggle_model2_v2_offline.py](../research/kaggle-model2-v2/build_kaggle_model2_v2_offline.py), [build_kaggle_ocr_v2_offline.py](../research/kaggle-ocr-v2/build_kaggle_ocr_v2_offline.py). Không thay đổi API contract hay business rules.
+- **Nâng cấp trực tiếp `apps/ai-service` (đã bật Web `:3000`, Backend `:3001`, AI `:8000`):**
+  - `vietnamese_ocr_engine.py`: (1) Đo độ mờ `Laplacian` & tự động kích hoạt `CLAHE + Unsharp Mask` khi ảnh bị mờ/rung tay; (2) Khôi phục các dòng chữ yếu (`< 78%`) hoặc nhỏ (`height < 26px`) bằng `Upscale 2× Lanczos + khử dấu đỏ + CLAHE + Unsharp Mask`; (3) Xoay 360° 2 tầng an toàn (tiền xoay góc chéo `45/135/225/315°`, góc `90/270°` khi `conf >= 0,78`, góc `180°` chỉ khi `conf >= 0,90` để chống lật ngược nhầm); (4) Hậu xử lý chính tả tiếng Việt học thuật (`ĐÀ NẴNG`, `GIẤY CHỨNG NHẬN`, `HIẾN MÁU`, `TÌNH NGUYỆN`, `NGHIÊN CỨU KHOA HỌC`).
+  - `face_verifier.py`: Đọc động `inputSize` từ `event_scene_classifier.meta.json` (`224/300/384`) để tương thích ngay với trọng số Model 2 v2 độ phân giải cao.
+  - **Kiểm chứng:** `py_compile` (0 lỗi), `unittest` (`test_vietnamese_ocr_engine`, `test_ocr_extractor`, `test_m2_contract_quality`) → **31/31 PASS**; toàn bộ 3 server local chạy khỏe (`Web 200`, `Backend 3001`, `AI Service healthy`).
+- **Đóng gói 2 bộ Kaggle Train v2 (100% Internet OFF, tích hợp thêm 9 ảnh thật 12MP từ `docs (1).zip`):**
+  - **Model 2 v2 (`300px/384px`):** [edupoint_model2_v2_kaggle_dataset.zip](../research/kaggle-model2-v2/edupoint_model2_v2_kaggle_dataset.zip) (**430,89 MB**, `671` train / `99` test thật) + [EduPoint_Model2_v2_384px_Kaggle.ipynb](../research/kaggle-model2-v2/EduPoint_Model2_v2_384px_Kaggle.ipynb) (so sánh `EfficientNet-B0@224` vs `EfficientNet-B3@300` vs `ConvNeXt-Small@384` + TTA-3 + Soft-Voting Ensemble, 100% AST-validated).
+  - **OCR v2 (`vgg_transformer` + Blur/Faint Aug + 360°):** [edupoint_ocr_v2_kaggle_dataset.zip](../research/kaggle-ocr-v2/edupoint_ocr_v2_kaggle_dataset.zip) (**411,97 MB**, `6.225` ảnh dòng chữ [`+186` dòng thật mới] + `2.656` ảnh 360°) + [EduPoint_OCR_v2_Transformer_Blur_360_Kaggle.ipynb](../research/kaggle-ocr-v2/EduPoint_OCR_v2_Transformer_Blur_360_Kaggle.ipynb) (fine-tune cả `vgg_transformer` và `vgg_seq2seq` với Motion-Blur/Defocus-Blur/Low-Res/Red-Stamp Augmentation + Stress-Test 5 kịch bản + 3 model 360° gồm `EfficientNet-B0`, 100% AST-validated).
+
+## 2026-12-26 — Tích hợp Model 1 `XLM-RoBERTa Base v4.0.0` (ONNX INT8), vá lỗi ánh xạ nhãn `id2label` & lọc ảnh mới từ `docs (1).zip`
+
+- **Phạm vi:** [predictor.py](../apps/ai-service/src/predictor.py), `apps/ai-service/model/rubric_xlmr_quantized/` (`model_quantized.onnx` 267 MB + tokenizer + config + meta), và thư mục lọc ảnh mới [unseen_from_docs_zip](../research/unseen_from_docs_zip). Không thay đổi API contract hay business rules.
+- **Tích hợp Model 1 `XLM-RoBERTa Base v4.0.0` (ONNX INT8):**
+  - Cài đặt bộ trọng số từ `edupoint_xlmr_int8_and_charts.zip` (`Test Acc 91,67%` trên 96 mẫu / `92,31%` trên 52 mẫu gốc, `Macro-F1 0,9224`, `Temperature Scaling T=1,1065`) vào `apps/ai-service/model/rubric_xlmr_quantized/`.
+  - **Vá lỗi quan trọng trong [predictor.py](../apps/ai-service/src/predictor.py):** Đọc đúng ánh xạ `id2label` từ `config.json` của HuggingFace ONNX (thứ tự alphabet `MUC_10, MUC_12, ..., MUC_4, MUC_5, MUC_8, MUC_9`) thay vì fallback sang `ORDERED_LABELS` cố định gây lệch chỉ số lớp khi suy luận XLM-R.
+  - **Kiểm chứng:** `predictor.py` tự động nạp backend `onnx` (`xlm-roberta-base v4.0.0`), suy luận thực tế trên CPU `34–67 ms/mẫu` (khớp chuẩn `MUC_12`, `MUC_5`, `MUC_14`); toàn bộ các case dự đoán trong `test_ml_and_flows.py` (`test_predicts_core_dut_rubric_criteria_with_valid_top3_probabilities`, `test_evaluate_criterion_attaches_ml_prediction_and_preserves_safety_gates`, `EventPhotoRankAndPipelineTests`) đều **PASS** (chỉ còn 1 check key cũ `trainSampleCount` ở metadata joblib).
+- **Lọc ảnh mới từ `docs (1).zip` (`119` ảnh tổng):**
+  - Khử trùng lặp bằng SHA-256 + dHash (Hamming ≤ 4) với toàn bộ `1.257` ảnh hiện có: **105 ảnh đã tồn tại**, **5 ảnh là bảng thumbnail preview (`sheet-1..5.png`, bỏ qua)**, thu được **9 ảnh minh chứng thật hoàn toàn mới** (`1` `GIAY_HIEN_MAU` + `8` `GIAY_KHEN_GCN`, độ phân giải cao `2048×1536` đến `4080×3060`) lưu riêng tại [unseen_from_docs_zip](../research/unseen_from_docs_zip).
+
+## 2026-12-26 — Tích hợp 3 trọng số Kaggle mới (Model 2, VietOCR Fine-tuned, Tự xoay 360°) & Multimodal Late Fusion (Hướng A)
+
+- **Phạm vi:** [face_verifier.py](../apps/ai-service/src/face_verifier.py), [vietnamese_ocr_engine.py](../apps/ai-service/src/vietnamese_ocr_engine.py), [schemas.py](../apps/ai-service/src/schemas.py), [eval_multimodal_fusion.py](../research/kaggle-model2/eval_multimodal_fusion.py), và 3 trọng số mới trong `apps/ai-service/model/`. Không thay đổi API contract phá vỡ tương thích hay business rules (`SceneVisionResult` chỉ bổ sung trường tùy chọn `sceneClass`, `sceneConfidence`, `fusionApplied`).
+- **Tích hợp trọng số huấn luyện từ Kaggle GPU (`edupoint_model2_kaggle_results.zip` & `edupoint_ocr_kaggle_results.zip`):**
+  - `event_scene_classifier.pt` + `.meta.json`: `EfficientNet-B0` (`16,14 MB`, đứng #1 trong 4 kiến trúc CNN trên 99 ảnh thật: Test Acc `85,86%`, Macro-F1 `0,7835`, Weighted-F1 `0,8557`).
+  - `vietocr_vgg_seq2seq.pth`: VietOCR Fine-tuned (`85,42 MB`, giảm CER trên 152 dòng thật từ `36,78%` → `29,34%`, WER từ `147,58%` → `126,21%`, nhanh gấp 4,3× Tesseract; bản Full-Aug cải thiện `-14,17%` CER ở stress-test nghiêng 4,5°).
+  - `orientation_360_best.pt` + `.meta.json`: `MobileNetV3-Small` 8 góc 360° (`6,29 MB`, Test Acc `78,93%`, Macro-F1 `0,7894`), gắn làm bước tiền xoay góc lớn (`conf >= 0,72`) trong [vietnamese_ocr_engine.py](../apps/ai-service/src/vietnamese_ocr_engine.py).
+- **Hướng A — Multimodal Late Fusion (`Model 2 EfficientNet-B0 + OCR Backdrop/Document`):**
+  - Chuẩn hóa tiền xử lý ảnh Model 2 theo `Resize(256) + CenterCrop(224)` và ghép xác suất mềm 7 lớp của Model 2 với tín hiệu từ khóa OCR đọc từ giấy tờ / băng rôn / màn chiếu.
+  - **Kết quả thực nghiệm đối chứng trên nguyên 99 ảnh sinh viên thật (`0%` leakage):**
+    - `Vision-Only (EfficientNet-B0)`: **84,85%** (`84/99`), Macro-F1 **0,7684**, Weighted-F1 **0,8450**.
+    - `Multimodal Late Fusion (EfficientNet-B0 + OCR)`: **87,88%** (`87/99`, **+3,03%**), Macro-F1 **0,8124** (**+0,0440**), Weighted-F1 **0,8755** (**+0,0305**); **0 ca suy thoái** (`3/3` ca đổi nhãn đều sửa sai thành đúng).
+    - **3 lớp lõi đạt `1,0000` tuyệt đối (63/63 ảnh):** `GIAY_HIEN_MAU` (`5/5`), `GIAY_KHEN_GCN` (`42/42`), `KHONG_PHAI_MINH_CHUNG` (`16/16`); `SU_KIEN_HOI_TRUONG` đạt Recall `100%` (`6/6`).
+  - Xuất biểu đồ 300 DPI [multimodal_vs_vision_comparison.png](../research/kaggle-model2/multimodal_vs_vision_comparison.png) và bảng đối chứng [multimodal_vs_vision_benchmark.csv](../research/kaggle-model2/multimodal_vs_vision_benchmark.csv).
+- **Kiểm chứng:** `python -m py_compile` toàn bộ `apps/ai-service/src/*.py` (**0 lỗi**); `unittest` (`test_ocr_extractor.py`, `test_m2_contract_quality.py`, `test_vietnamese_ocr_engine.py`) → **31/31 PASS**.
+
+## 2026-12-25 — Nâng cấp cả 2 bộ Kaggle (OCR + 360° và Model 2) sang chế độ chạy 100% Internet OFF
+
+- **Phạm vi:** [prepare_offline_weights.py](../research/offline_cache/prepare_offline_weights.py), [build_kaggle_ocr_offline_bundle.py](../research/kaggle-ocr/build_kaggle_ocr_offline_bundle.py), [build_kaggle_model2_bundle.py](../research/kaggle-model2/build_kaggle_model2_bundle.py), [EduPoint_OCR_Kaggle_Benchmark_And_Training.ipynb](../research/kaggle-ocr/EduPoint_OCR_Kaggle_Benchmark_And_Training.ipynb), [EduPoint_Model2_Kaggle_Benchmark_And_Training.ipynb](../research/kaggle-model2/EduPoint_Model2_Kaggle_Benchmark_And_Training.ipynb). Không thay đổi code ứng dụng, API contract hay business rules.
+- **Thay đổi thực tế:**
+  - Tải và nhúng sẵn toàn bộ **6 file pretrained weights** (`mobilenet_v3_small.pth`, `resnet18.pth`, `convnext_tiny.pth`, `efficientnet_b0.pth`, `vgg_seq2seq.pth`, `vgg_transformer.pth` kèm `*_config.json`) và gói pure-Python (`vietocr`, `einops` đã vá bỏ phụ thuộc bắt buộc `gdown`, `imgaug`, `lmdb`) trực tiếp vào 2 Dataset ZIP để chạy trên Kaggle GPU với **Internet = Off** (0 lệnh `pip install`, 0 lần gọi mạng).
+  - **Bộ Kaggle 1 — OCR + Tự xoay 360° (100% Offline):** [edupoint_ocr_kaggle_dataset.zip](../research/kaggle-ocr/edupoint_ocr_kaggle_dataset.zip) (**388,78 MB**) + [EduPoint_OCR_Kaggle_Benchmark_And_Training.ipynb](../research/kaggle-ocr/EduPoint_OCR_Kaggle_Benchmark_And_Training.ipynb) (**21 cells**, AST-validated): so sánh `CRNN-CTC (ResNet18+BiLSTM)` vs `VietOCR vgg_seq2seq (Zero-shot)` vs `VietOCR vgg_transformer (Zero-shot)` vs `VietOCR Fine-tuned (No-Aug Ablation)` vs `VietOCR Fine-tuned (Full EduPoint Aug)` (+ `Tesseract` tùy chọn), Stress-Test 4 kịch bản, Top-15 Error Analysis, và so sánh 2 model xoay 360° (`MobileNetV3-Small` vs `ResNet18`).
+  - **Bộ Kaggle 2 — Model 2 Phân loại 7 lớp Ảnh (100% Offline):** [edupoint_model2_kaggle_dataset.zip](../research/kaggle-model2/edupoint_model2_kaggle_dataset.zip) (**357,33 MB**) + [EduPoint_Model2_Kaggle_Benchmark_And_Training.ipynb](../research/kaggle-model2/EduPoint_Model2_Kaggle_Benchmark_And_Training.ipynb) (**17 cells**, AST-validated): kiểm định dHash 0% leakage, so sánh 4 kiến trúc CNN (`MobileNetV3-Small`, `ResNet18`, `ConvNeXt-Tiny`, `EfficientNet-B0`), Robustness Stress-Test 4 điều kiện, Confusion Matrix 7×7, Error Analysis và xuất TorchScript `event_scene_classifier.pt`.
+- **Kiểm chứng:** Cả 2 notebook đạt 100% Python AST validation; bài test chặn toàn bộ mạng (`socket.create_connection` / `getaddrinfo` / `connect` blocked) kiểm chứng load weights & forward/backward cho cả 4 kiến trúc Model 2 và `VietOCR` (`vgg_seq2seq`, `vgg_transformer`).
+
+## 2026-12-25 — Hoàn tất 265 ảnh bổ sung cân bằng 7 lớp & Đóng gói trọn bộ Kaggle cho cả OCR (360°) và Model 2
+
+- **Phạm vi:** [collect_track_b_batch2.py](../research/synthetic_augmentation_batch1/collect_track_b_batch2.py), [repack_kaggle_ocr_with_track_a.py](../research/kaggle-ocr/repack_kaggle_ocr_with_track_a.py), [build_kaggle_model2_bundle.py](../research/kaggle-model2/build_kaggle_model2_bundle.py), [retrain_model2_balanced.py](../research/unified-training/retrain_model2_balanced.py). Không thay đổi code ứng dụng, API contract hay business rules.
+- **Tập dữ liệu bổ sung Đợt 1 + Đợt 2 (265/265 ảnh mới, chỉ đưa vào `train`, 0% trùng dHash với `val`/`test`):**
+  - `GIAY_HIEN_MAU` (+50), `GIAY_KHEN_GCN` dạng khó (+40), `SU_KIEN_HOI_TRUONG` (+50), `SU_KIEN_VAN_NGHE_THE_THAO` (+40), `SU_KIEN_CLB_NGAY_HOI` (+35), `SU_KIEN_TINH_NGUYEN` (+35), `KHONG_PHAI_MINH_CHUNG` (+15).
+- **Bộ Kaggle 1 — OCR + Tự xoay 360° (`research/kaggle-ocr/`):**
+  - [edupoint_ocr_kaggle_dataset.zip](../research/kaggle-ocr/edupoint_ocr_kaggle_dataset.zip) (**123,03 MB**): `6.039` ảnh cắt dòng (`train` 4.552 với 1.641 nhãn chuẩn tiếng Việt, `val` 739 thật, `test` 748 thật) + `2.584` ảnh toàn trang xoay 8 góc 360° (`train` 2.024, `val` 280 thật, `test` 280 thật), `0%` rò rỉ `doc_id`.
+  - [EduPoint_OCR_Kaggle_Benchmark_And_Training.ipynb](../research/kaggle-ocr/EduPoint_OCR_Kaggle_Benchmark_And_Training.ipynb) (**21 cells**, AST-validated): so sánh 6 mô hình OCR + Stress-Test 4 kịch bản + huấn luyện model xoay 360° `MobileNetV3-Small` + xuất trọng số & biểu đồ 300 DPI.
+- **Bộ Kaggle 2 — Model 2 Phân loại 7 lớp Ảnh (`research/kaggle-model2/`):**
+  - [edupoint_model2_kaggle_dataset.zip](../research/kaggle-model2/edupoint_model2_kaggle_dataset.zip) (**186,74 MB**): `662` ảnh `train` cân bằng 7 lớp (`397` thật + `265` bổ sung) + `99` ảnh `test` 100% ảnh sinh viên thật (`0%` rò rỉ dHash).
+  - [EduPoint_Model2_Kaggle_Benchmark_And_Training.ipynb](../research/kaggle-model2/EduPoint_Model2_Kaggle_Benchmark_And_Training.ipynb) (**17 cells**, AST-validated): kiểm định 0% rò rỉ dHash, so sánh 4 kiến trúc (`MobileNetV3-Small`, `ResNet18`, `ConvNeXt-Tiny`, `EfficientNet-B0` 2-Stage Anti-Overfit), Robustness Stress-Test 4 điều kiện, Confusion Matrix 7×7, Error Analysis và xuất `event_scene_classifier.pt` + `.meta.json` + 5 biểu đồ 300 DPI.
+
 ## 2026-12-25 — Gộp lại giao diện Đối chiếu nguồn, Forensics, Bảng cộng điểm tin cậy & Tách Giấy chứng nhận lên nhánh `feat/edupoint-polish-20261225`
 
 - **Phạm vi:** [EvidenceDetail.tsx](../apps/web/src/pages/student/EvidenceDetail.tsx), [EvidenceList.tsx](../apps/web/src/pages/student/EvidenceList.tsx), [BatchEvidenceUploadModal.tsx](../apps/web/src/components/student/BatchEvidenceUploadModal.tsx), [Stepper.tsx](../apps/web/src/components/ui/Stepper.tsx), [evidenceTypes.ts](../apps/web/src/lib/evidenceTypes.ts), [criterionAiScoring.ts](../apps/web/src/lib/criterionAiScoring.ts). Không thay đổi API contract hay business rules.

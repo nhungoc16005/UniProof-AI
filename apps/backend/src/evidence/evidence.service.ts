@@ -268,9 +268,41 @@ export class EvidenceService {
     const aiMode = getAiMode();
     const assistActive = isAiAssistActive(aiMode);
     const effectiveMode = assistActive ? 'ASSIST' : aiMode;
+    // Bổ sung dữ liệu điểm tin cậy & chất lượng ảnh từ latestRun.output cho các bản ghi OCR lưu trước bản vá worker
+    let enrichedOcrResults = signed.ocrResults;
+    if (assistActive && latestRun?.output && typeof latestRun.output === 'object' && Array.isArray(signed.ocrResults) && signed.ocrResults.length > 0) {
+      const runOut = latestRun.output as Record<string, any>;
+      const firstOcr = signed.ocrResults[0];
+      const existingFields = (firstOcr.extractedFieldsJson && typeof firstOcr.extractedFieldsJson === 'object'
+        ? firstOcr.extractedFieldsJson
+        : {}) as Record<string, any>;
+      const needsBackfill = !existingFields.qualityCheck || !Array.isArray(existingFields.scoreBreakdown) || typeof existingFields.aiConfidenceScore !== 'number';
+      if (needsBackfill) {
+        const checkerList: Array<Record<string, any>> = Array.isArray(runOut.checkerResults) ? runOut.checkerResults : [];
+        const qualityChecker = checkerList.find((c) => c?.checker === 'quality');
+        const inferredQualityCheck = existingFields.qualityCheck ?? (qualityChecker ? {
+          passed: qualityChecker.status === 'PASS',
+          blurScore: qualityChecker.evidence?.blurScore ?? null,
+          qualityScore: qualityChecker.evidence?.qualityScore ?? null,
+          errorDetails: qualityChecker.status === 'PASS' ? null : (qualityChecker.message_vi ?? null),
+        } : null);
+        enrichedOcrResults = [
+          {
+            ...firstOcr,
+            extractedFieldsJson: {
+              ...existingFields,
+              ...(typeof existingFields.aiConfidenceScore !== 'number' && typeof runOut.score === 'number' ? { aiConfidenceScore: runOut.score } : {}),
+              ...(!Array.isArray(existingFields.scoreBreakdown) && Array.isArray(runOut.scoreBreakdown) ? { scoreBreakdown: runOut.scoreBreakdown } : {}),
+              ...(!existingFields.qualityCheck && inferredQualityCheck ? { qualityCheck: inferredQualityCheck } : {}),
+            },
+          },
+          ...signed.ocrResults.slice(1),
+        ];
+      }
+    }
     const baseResult = !assistActive
       ? { ...signed, supplementDeadline, permissions, aiMode: effectiveMode, aiSuggestions: [], ocrResults: [], aiProcessingJobs: [], aiAnalysisStatus: 'NOT_STARTED' }
-      : { ...signed, supplementDeadline, permissions, aiMode: effectiveMode, aiSuggestions: aiIsCurrent ? signed.aiSuggestions : [], aiAnalysisStatus: latestRun && !aiIsCurrent && latestRun.status === 'COMPLETED' ? 'STALE' : latestRun?.status ?? 'NOT_STARTED' };
+      : { ...signed, ocrResults: enrichedOcrResults, supplementDeadline, permissions, aiMode: effectiveMode, aiSuggestions: aiIsCurrent ? signed.aiSuggestions : [], aiAnalysisStatus: latestRun && !aiIsCurrent && latestRun.status === 'COMPLETED' ? 'STALE' : latestRun?.status ?? 'NOT_STARTED' };
     return studentView ? this.sanitizeEvidenceForStudent(baseResult) : baseResult;
   }
 

@@ -16,6 +16,7 @@ from bs4 import BeautifulSoup
 
 from .config import settings
 from .schemas import WebVerificationResult
+from .unorouter_client import UnoRouterClient
 
 # Thứ tự ưu tiên khi nhiều kết quả cùng đạt ngưỡng:
 # official (trường ĐH, tổ chức uy tín) > news (báo chí) > social (MXH) > public (khác)
@@ -79,6 +80,33 @@ _INSTITUTION_PROFILES: dict[str, dict[str, tuple[str, ...]]] = {
 _CONFLICTING_CITIES_FOR_DANANG = (
     "ha noi", "tp hcm", "tphcm", "ho chi minh", "can tho", "hai phong", "thai nguyen",
     "bach khoa ha noi", "cao dang quoc te ha noi", "quoc gia ha noi", "thuong mai ha noi",
+)
+
+# Từ đệm & cụm văn mẫu khen thưởng chung chung — KHÔNG đủ đặc thù để coi là tên một sự kiện công khai riêng biệt
+_GENERIC_STOPWORDS: frozenset[str] = frozenset({
+    "chuong", "trinh", "hoat", "dong", "da", "tham", "gia", "va", "voi", "cua",
+    "cho", "tai", "trong", "cac", "nhung", "nam", "hoc", "truong", "dai", "ban",
+    "chap", "hanh", "doan", "hoi", "sinh", "vien", "thanh", "tich", "xuat", "sac",
+    "tot", "cong", "tac", "can", "bo", "lop", "phong", "trao", "nien", "hoan",
+    "nhiem", "vu", "lien", "chi", "chu", "khen", "thuong", "giay", "chung", "nhan",
+    "tich", "cuc", "dong", "gop", "duoc", "tang", "cap", "ve", "quyet", "dinh",
+    "so", "kinh", "te", "bach", "khoa", "da", "nang", "dhdn", "udn", "due", "dut",
+    "ute", "ued", "ufl", "vku", "smp", "hieu", "truong", "khoa", "bo", "giao", "duc",
+    "dao", "tao", "tieu", "bieu", "xac", "du", "thi", "vong",
+})
+
+# Dấu hiệu bài báo viết riêng về cá nhân/giải thưởng cụ thể khác (tránh ghép nhầm bài tuyên dương giảng viên/cán bộ khác)
+_PERSONAL_AWARD_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(r"\b(?:ths|ts|pgs|gs)\.?\s+[A-ZÀ-Ỹ][a-zà-ỹ]+(?:\s+[A-ZÀ-Ỹ][a-zà-ỹ]+){1,3}", re.UNICODE),
+    re.compile(r"\b(?:giai\s+thuong\s+26/3|nha\s+giao\s+tieu\s+bieu|can\s+bo\s+doan\s+tieu\s+bieu)\b", re.IGNORECASE),
+)
+
+_GENERIC_PORTAL_TITLES: tuple[str, ...] = (
+    "tin tuc chi tiet", "thong bao chi tiet", "trang chu", "chi tiet tin", "tin tuc su kien",
+)
+
+_SKIP_PAGE_FETCH_DOMAINS: tuple[str, ...] = (
+    "facebook.com", "fb.com", "instagram.com", "tiktok.com", "youtube.com", "youtu.be", "linkedin.com", "x.com", "twitter.com",
 )
 
 
@@ -206,6 +234,148 @@ class WebSearchVerifierService:
             if 1 <= delta <= 15:
                 years.add(str(datetime.now().year - delta))
         return years
+
+    @staticmethod
+    def _distinctive_tokens(text: str) -> list[str]:
+        """Lọc các từ đặc thù thật sự định danh sự kiện (loại bỏ từ đệm hành chính & văn mẫu khen thưởng)."""
+        norm = WebSearchVerifierService._normalize(text)
+        tokens: list[str] = []
+        for w in norm.split():
+            if len(w) <= 1 or w.isdigit():
+                continue
+            if w in _GENERIC_STOPWORDS:
+                continue
+            tokens.append(w)
+        return tokens
+
+    @staticmethod
+    def _is_generic_commendation(activity_name: str) -> bool:
+        """Nhận diện câu văn mẫu khen thưởng chung chung không có tên sự kiện/cuộc thi/chiến dịch đặc thù."""
+        distinctive = WebSearchVerifierService._distinctive_tokens(activity_name)
+        # Nếu có tên viết tắt/tên riêng tiếng Anh viết hoa rõ (vd HRM, AI, STEM, ICPC, NEO-UP) thì vẫn tra cứu được
+        acronyms = re.findall(r"\b[A-Z]{3,}\b", activity_name or "")
+        acronyms = [a for a in acronyms if a.lower() not in _GENERIC_STOPWORDS]
+        if acronyms:
+            return False
+        return len(set(distinctive)) < 2
+
+    @staticmethod
+    def _is_personal_award_mismatch(activity_name: str, title: str, snippet: str) -> bool:
+        """Chặn bài báo tuyên dương 1 cá nhân/giải thưởng cụ thể (vd 'ThS. Văn Công Vũ - Giải thưởng 26/3') khi minh chứng không nhắc tới."""
+        combined_raw = f"{title} {snippet}"
+        combined_norm = WebSearchVerifierService._normalize(combined_raw)
+        act_norm = WebSearchVerifierService._normalize(activity_name)
+        for pat in _PERSONAL_AWARD_PATTERNS:
+            for m in pat.finditer(combined_raw):
+                matched_phrase = WebSearchVerifierService._normalize(m.group(0)).strip()
+                if matched_phrase and matched_phrase not in act_norm:
+                    return True
+        if "giai thuong 26 3" in combined_norm and "26 3" not in act_norm and "26/3" not in (activity_name or ""):
+            return True
+        return False
+
+    @staticmethod
+    async def _fetch_page_years(article_url: str) -> set[str]:
+        """Tải nhanh phần đầu trang báo/cổng trường để đọc ngày đăng thực tế (vd 28/03/2024 trên due.udn.vn) khi snippet bị ẩn ngày."""
+        host = (urlparse(article_url).hostname or "").lower().rstrip(".")
+        if not host or any(WebSearchVerifierService._matches(host, d) for d in _SKIP_PAGE_FETCH_DOMAINS):
+            return set()
+        try:
+            headers = {
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+                "Accept-Language": "vi-VN,vi;q=0.9",
+            }
+            async with httpx.AsyncClient(timeout=4.5, follow_redirects=True) as client:
+                resp = await client.get(article_url, headers=headers)
+                if resp.status_code != 200:
+                    return set()
+                html = resp.text[:65000]
+                soup = BeautifulSoup(html, "html.parser")
+                years: set[str] = set()
+                # 1. Meta tags chuẩn ngày xuất bản
+                for meta in soup.find_all("meta"):
+                    prop = str(meta.get("property") or meta.get("name") or "").lower()
+                    if any(k in prop for k in ("published", "pubdate", "date", "modified")):
+                        content = str(meta.get("content") or "")
+                        years.update(re.findall(r"\b(20\d{2})\b", content))
+                if years:
+                    return years
+                # 2. Phần văn bản đầu trang (nơi cổng trường ĐH hiển thị ngày đăng dạng dd/mm/yyyy)
+                for tag in soup(["script", "style", "nav", "footer"]):
+                    tag.decompose()
+                top_text = soup.get_text(" ", strip=True)[:2500]
+                for dm in re.finditer(r"\b(?:0?[1-9]|[12]\d|3[01])[/\-](?:0?[1-9]|1[0-2])[/\-](20\d{2})\b", top_text):
+                    years.add(dm.group(1))
+                return years
+        except Exception:
+            return set()
+
+    @staticmethod
+    async def _finalize_matched_candidate(
+        *,
+        query_used: str,
+        tier: str,
+        match_score: float,
+        title: str,
+        article_url: str,
+        snippet: str,
+        expected_years: set[str],
+    ) -> WebVerificationResult:
+        """Kiểm chứng năm thống nhất cho mọi tầng (Serper/Bing/DDG): tải ngày đăng thực tế nếu snippet thiếu năm, không bao giờ tự cộng điểm mù."""
+        found_years = set(WebSearchVerifierService._extract_candidate_years(f"{title} {snippet} {article_url}"))
+        if expected_years and not (found_years & expected_years):
+            page_years = await WebSearchVerifierService._fetch_page_years(article_url)
+            if page_years:
+                found_years.update(page_years)
+
+        sorted_years = sorted(found_years)
+        if expected_years and found_years and not (found_years & expected_years):
+            exp_str = "/".join(sorted(expected_years))
+            return WebVerificationResult(
+                searched=True,
+                queryUsed=query_used,
+                articleTitle=title,
+                articleUrl=article_url,
+                snippet=snippet[:500],
+                matchScore=round(match_score, 2),
+                confidenceBoost=0,
+                yearMismatch=True,
+                yearUnverified=False,
+                matchedYears=sorted_years,
+                warning=(
+                    f"Phát hiện lệch năm: Minh chứng ghi năm {exp_str} nhưng bài viết đối chứng đăng năm {'/'.join(sorted_years)}."
+                ),
+            )
+
+        year_unverified = bool(expected_years) and not bool(found_years & expected_years)
+        boost = 0
+        if not year_unverified and match_score >= WebSearchVerifierService.BOOST_THRESHOLD:
+            boost = (
+                WebSearchVerifierService.OFFICIAL_BOOST
+                if tier == "official"
+                else WebSearchVerifierService.NEWS_BOOST
+                if tier == "news"
+                else WebSearchVerifierService.OTHER_BOOST
+            )
+        warn_msg = (
+            f"Tìm thấy bài viết có liên quan nhưng chưa xác nhận được năm {'/'.join(sorted(expected_years))}. "
+            "Vui lòng bấm vào link nguồn bên dưới để đối chiếu ngày đăng thực tế (kiểm tra nghi vấn sửa năm)."
+            if year_unverified
+            else None
+        )
+        return WebVerificationResult(
+            searched=True,
+            queryUsed=query_used,
+            articleTitle=title,
+            articleUrl=article_url,
+            snippet=snippet[:500],
+            matchScore=round(match_score, 2),
+            confidenceBoost=boost,
+            yearMismatch=False,
+            yearUnverified=year_unverified,
+            matchedYears=sorted_years or None,
+            warning=warn_msg,
+        )
 
     @staticmethod
     def _is_year_compatible(expected_years: set[str], title: str, snippet: str, url: str) -> bool:
@@ -363,7 +533,7 @@ class WebSearchVerifierService:
             return None
 
         cache_key = WebSearchVerifierService._normalize(
-            f"serper2|{clean_activity}|{organizer or ''}|{'-'.join(sorted(expected_years))}"
+            f"serper4|{clean_activity}|{organizer or ''}|{'-'.join(sorted(expected_years))}"
         )
         cached = WebSearchVerifierService._cache_get(cache_key)
         if cached is not None:
@@ -385,6 +555,8 @@ class WebSearchVerifierService:
                 if tier is None:
                     continue
                 if not WebSearchVerifierService._is_institution_compatible(inst_context, title, snippet, article_url):
+                    continue
+                if WebSearchVerifierService._is_personal_award_mismatch(clean_activity, title, snippet):
                     continue
                 if check_years and not WebSearchVerifierService._is_year_compatible(check_years, title, snippet, article_url):
                     continue
@@ -420,43 +592,64 @@ class WebSearchVerifierService:
 
                 if candidates:
                     candidates.sort(key=lambda item: (_TIER_RANK.get(item[0], 9), -item[1]))
-                    tier, match_score, title, article_url, snippet = candidates[0]
-                    found_years = sorted(
-                        WebSearchVerifierService._extract_candidate_years(f"{title} {snippet} {article_url}")
+                    top_pool = candidates[:5]
+                    judge = await UnoRouterClient.judge_web_candidates(
+                        activity_name=clean_activity,
+                        organizer=organizer,
+                        expected_years=expected_years,
+                        candidates=[
+                            {"title": c[2], "url": c[3], "snippet": c[4]}
+                            for c in top_pool
+                        ],
                     )
-                    # Nếu minh chứng có năm cụ thể (vd 2026) nhưng bài Google trả về hoàn toàn không nêu năm đó
-                    # (Google thường tự nới bỏ năm khi không có bài năm 2026), KHÔNG tự cộng điểm mà gắn cờ cần kiểm tra ngày đăng
-                    year_unverified = bool(expected_years) and not bool(set(found_years) & expected_years)
-                    boost = 0
-                    if not year_unverified and match_score >= WebSearchVerifierService.BOOST_THRESHOLD:
-                        boost = (
-                            WebSearchVerifierService.OFFICIAL_BOOST
-                            if tier == "official"
-                            else WebSearchVerifierService.NEWS_BOOST
-                            if tier == "news"
-                            else WebSearchVerifierService.OTHER_BOOST
+                    if judge is not None:
+                        picked_idx = judge.get("matchedIndex")
+                        if picked_idx is None:
+                            # LLM Judge khẳng định không bài nào trong top Google khớp thật -> loại bỏ false-positive
+                            candidates = []
+                        else:
+                            tier, match_score, title, article_url, snippet = top_pool[picked_idx]
+                            judge_tag = f"[Google/Serper + UnoRouter/{judge.get('modelUsed', 'llm')}] {query_used}"
+                            if judge.get("yearMismatch"):
+                                res_jm = WebVerificationResult(
+                                    searched=True,
+                                    queryUsed=judge_tag,
+                                    articleTitle=title,
+                                    articleUrl=article_url,
+                                    snippet=snippet[:500],
+                                    matchScore=round(max(match_score, float(judge.get("confidence") or 0.0)), 2),
+                                    confidenceBoost=0,
+                                    yearMismatch=True,
+                                    yearUnverified=False,
+                                    warning=judge.get("reasonVi") or "Phát hiện nghi vấn lệch năm giữa minh chứng và nguồn web.",
+                                )
+                                WebSearchVerifierService._cache_set(cache_key, res_jm)
+                                return res_jm
+                            blended_score = round(max(match_score, float(judge.get("confidence") or 0.0)), 2)
+                            result = await WebSearchVerifierService._finalize_matched_candidate(
+                                query_used=judge_tag,
+                                tier=tier,
+                                match_score=blended_score,
+                                title=title,
+                                article_url=article_url,
+                                snippet=snippet,
+                                expected_years=expected_years,
+                            )
+                            WebSearchVerifierService._cache_set(cache_key, result)
+                            return result
+                    if candidates:
+                        tier, match_score, title, article_url, snippet = candidates[0]
+                        result = await WebSearchVerifierService._finalize_matched_candidate(
+                            query_used=f"[Google/Serper] {query_used}",
+                            tier=tier,
+                            match_score=match_score,
+                            title=title,
+                            article_url=article_url,
+                            snippet=snippet,
+                            expected_years=expected_years,
                         )
-                    warn_msg = (
-                        f"Tìm thấy bài viết khớp tên sự kiện nhưng nội dung tìm kiếm chưa xác nhận năm {'/'.join(sorted(expected_years))}. "
-                        "Vui lòng bấm vào link nguồn bên dưới để đối chiếu ngày đăng thực tế (kiểm tra nghi vấn sửa năm)."
-                        if year_unverified
-                        else None
-                    )
-                    result = WebVerificationResult(
-                        searched=True,
-                        queryUsed=f"[Google/Serper] {query_used}",
-                        articleTitle=title,
-                        articleUrl=article_url,
-                        snippet=snippet[:500],
-                        matchScore=round(match_score, 2),
-                        confidenceBoost=boost,
-                        yearMismatch=False,
-                        yearUnverified=year_unverified,
-                        matchedYears=found_years or None,
-                        warning=warn_msg,
-                    )
-                    WebSearchVerifierService._cache_set(cache_key, result)
-                    return result
+                        WebSearchVerifierService._cache_set(cache_key, result)
+                        return result
 
                 # Pha 2: Không tìm thấy ở năm ghi trên minh chứng -> truy vết KHÔNG gắn năm để lật tẩy sửa năm
                 if expected_years:
@@ -560,6 +753,8 @@ class WebSearchVerifierService:
                 continue
             if not WebSearchVerifierService._is_institution_compatible(inst_text, title, snippet, article_url):
                 continue
+            if WebSearchVerifierService._is_personal_award_mismatch(activity_name, title, snippet):
+                continue
             if expected_years and not WebSearchVerifierService._is_year_compatible(expected_years, title, snippet, article_url):
                 continue
             decoded_url = urllib.parse.unquote(article_url).replace("-", " ").replace("_", " ")
@@ -578,7 +773,7 @@ class WebSearchVerifierService:
     ) -> Optional[WebVerificationResult]:
         """Tầng 3: Bing Search Việt Nam 2 pha (không cần API key, có ngày đăng trong snippet giúp bắt lệch năm)."""
         cache_key = WebSearchVerifierService._normalize(
-            f"bing2|{clean_activity}|{organizer or ''}|{'-'.join(sorted(expected_years))}"
+            f"bing3|{clean_activity}|{organizer or ''}|{'-'.join(sorted(expected_years))}"
         )
         cached = WebSearchVerifierService._cache_get(cache_key)
         if cached is not None:
@@ -616,23 +811,14 @@ class WebSearchVerifierService:
                 if candidates:
                     candidates.sort(key=lambda item: (_TIER_RANK.get(item[0], 9), -item[1]))
                     tier, match_score, title, article_url, snippet = candidates[0]
-                    boost = 0
-                    if match_score >= WebSearchVerifierService.BOOST_THRESHOLD:
-                        boost = (
-                            WebSearchVerifierService.OFFICIAL_BOOST
-                            if tier == "official"
-                            else WebSearchVerifierService.NEWS_BOOST
-                            if tier == "news"
-                            else WebSearchVerifierService.OTHER_BOOST
-                        )
-                    res_ok = WebVerificationResult(
-                        searched=True,
-                        queryUsed=query_used,
-                        articleTitle=title,
-                        articleUrl=article_url,
-                        snippet=snippet[:500],
-                        matchScore=round(match_score, 2),
-                        confidenceBoost=boost,
+                    res_ok = await WebSearchVerifierService._finalize_matched_candidate(
+                        query_used=f"[Bing] {query_used}",
+                        tier=tier,
+                        match_score=match_score,
+                        title=title,
+                        article_url=article_url,
+                        snippet=snippet,
+                        expected_years=expected_years,
                     )
                     WebSearchVerifierService._cache_set(cache_key, res_ok)
                     return res_ok
@@ -709,10 +895,54 @@ class WebSearchVerifierService:
         activity_name: str,
         year: Optional[str] = None,
         organizer: Optional[str] = None,
+        certificate_number: Optional[str] = None,
     ) -> WebVerificationResult:
         clean_activity = re.sub(r"[\"']", "", activity_name).strip()
         if not clean_activity:
             return WebVerificationResult(errorDetails="Không có tên hoạt động để tra cứu.")
+
+        # Chặn tra cứu các câu văn mẫu khen thưởng chung chung ("Đã có thành tích xuất sắc trong công tác cán bộ lớp, Đoàn, Hội...")
+        # để tránh ghép nhầm bài báo tuyên dương cá nhân/sự kiện không liên quan
+        if WebSearchVerifierService._is_generic_commendation(clean_activity):
+            clean_cert = (certificate_number or "").strip()
+            if clean_cert and len(clean_cert) >= 5 and (settings.SERPER_API_KEY or "").strip():
+                try:
+                    async with httpx.AsyncClient(timeout=8.0, follow_redirects=True) as client:
+                        resp = await client.post(
+                            "https://google.serper.dev/search",
+                            headers={"X-API-KEY": settings.SERPER_API_KEY.strip(), "Content-Type": "application/json"},
+                            json={"q": f'"{clean_cert}"', "gl": "vn", "hl": "vi", "num": 5},
+                        )
+                        if resp.status_code == 200:
+                            cert_norm = WebSearchVerifierService._normalize(clean_cert)
+                            for item in (resp.json().get("organic") or []):
+                                title = str(item.get("title") or "").strip()
+                                link = str(item.get("link") or "").strip()
+                                snip = str(item.get("snippet") or "").strip()
+                                if cert_norm and cert_norm in WebSearchVerifierService._normalize(f"{title} {snip} {link}"):
+                                    tier = WebSearchVerifierService._source_tier(link)
+                                    if tier in ("official", "news"):
+                                        return WebVerificationResult(
+                                            searched=True,
+                                            queryUsed=f'[Google/Serper] "{clean_cert}"',
+                                            articleTitle=title,
+                                            articleUrl=link,
+                                            snippet=snip[:500],
+                                            matchScore=0.92,
+                                            confidenceBoost=WebSearchVerifierService.OFFICIAL_BOOST if tier == "official" else WebSearchVerifierService.NEWS_BOOST,
+                                        )
+                except Exception:
+                    pass
+            return WebVerificationResult(
+                searched=True,
+                queryUsed=clean_activity,
+                confidenceBoost=0,
+                warning=(
+                    "Nội dung giấy khen mang tính khen thưởng nội bộ chung chung (không gắn tên sự kiện công khai đặc thù). "
+                    "Hệ thống bỏ qua tra cứu báo mạng để tránh ghép nhầm bài viết không liên quan; "
+                    "Cán bộ Khoa sẽ đối chiếu theo số Quyết định / sổ khen thưởng nội bộ."
+                ),
+            )
 
         expected_years = WebSearchVerifierService._extract_expected_years(clean_activity, year)
         queries = WebSearchVerifierService._build_queries(clean_activity, year, organizer)
@@ -739,7 +969,7 @@ class WebSearchVerifierService:
             return bing_result
 
         # Tầng 4 (Dự phòng miễn phí không cần key): DuckDuckGo HTML đa truy vấn + cache SQLite 7 ngày
-        ddg_cache_key = WebSearchVerifierService._normalize(f"ddg2|{clean_activity}|{organizer or ''}|{'-'.join(sorted(expected_years))}")
+        ddg_cache_key = WebSearchVerifierService._normalize(f"ddg3|{clean_activity}|{organizer or ''}|{'-'.join(sorted(expected_years))}")
         cached_ddg = WebSearchVerifierService._cache_get(ddg_cache_key)
         if cached_ddg is not None:
             return cached_ddg
@@ -873,22 +1103,14 @@ class WebSearchVerifierService:
         # Ưu tiên nguồn chính thống trước, sau đó tới điểm khớp cao nhất.
         candidates.sort(key=lambda item: (_TIER_RANK.get(item[0], 9), -item[1]))
         tier, match_score, title, article_url, snippet = candidates[0]
-        boost = 0
-        if match_score >= WebSearchVerifierService.BOOST_THRESHOLD:
-            if tier == "official":
-                boost = WebSearchVerifierService.OFFICIAL_BOOST
-            elif tier == "news":
-                boost = WebSearchVerifierService.NEWS_BOOST
-            else:
-                boost = WebSearchVerifierService.OTHER_BOOST
-        ddg_result = WebVerificationResult(
-            searched=True,
-            queryUsed=query_used,
-            articleTitle=title,
-            articleUrl=article_url,
-            snippet=snippet[:500],
-            matchScore=round(match_score, 2),
-            confidenceBoost=boost,
+        ddg_result = await WebSearchVerifierService._finalize_matched_candidate(
+            query_used=f"[DuckDuckGo] {query_used}",
+            tier=tier,
+            match_score=match_score,
+            title=title,
+            article_url=article_url,
+            snippet=snippet,
+            expected_years=expected_years,
         )
         WebSearchVerifierService._cache_set(ddg_cache_key, ddg_result)
         return ddg_result
@@ -970,6 +1192,8 @@ class WebSearchVerifierService:
                 continue
             if not WebSearchVerifierService._is_institution_compatible(inst_text, title, snippet, article_url):
                 continue
+            if WebSearchVerifierService._is_personal_award_mismatch(activity_name, title, snippet):
+                continue
             if expected_years and not WebSearchVerifierService._is_year_compatible(expected_years, title, snippet, article_url):
                 continue
             decoded_url = urllib.parse.unquote(article_url).replace("-", " ").replace("_", " ")
@@ -1033,34 +1257,34 @@ class WebSearchVerifierService:
         if not activity or not result:
             return 0.0
 
-        # Loại từ đệm chung chung để tránh trùng âm tiết ngẫu nhiên (vd "đổi mới"/"thị trường" vs "môi trường")
-        stopwords = {
-            "chuong", "trinh", "hoat", "dong", "da", "tham", "gia", "va", "voi", "cua",
-            "cho", "tai", "trong", "cac", "nhung", "nam", "hoc", "truong", "dai", "ban",
-            "chap", "hanh", "doan", "hoi", "sinh", "vien",
-        }
+        # Loại từ đệm chung chung và văn mẫu khen thưởng để tránh trùng ngẫu nhiên sang bài tuyên dương khác
         act_words = [w for w in activity.split() if len(w) > 1]
         res_words = [w for w in result.split() if len(w) > 1]
         if not act_words or not res_words:
+            return 0.0
+
+        meaningful_act = {w for w in act_words if len(w) > 2 and w not in _GENERIC_STOPWORDS}
+        res_set = set(res_words)
+        # Bắt buộc phải khớp tỷ lệ đáng kể các từ ĐẶC THÙ (tên sự kiện/CLB/cuộc thi), không tính điểm chỉ nhờ trùng từ văn mẫu
+        if meaningful_act:
+            distinctive_overlap = len(meaningful_act & res_set) / len(meaningful_act)
+            if distinctive_overlap < 0.45:
+                return round(distinctive_overlap * 0.5, 4)
+        else:
             return 0.0
 
         # Bigram (cặp 2 từ liền nhau) bảo toàn nghĩa từ ghép tiếng Việt ("moi truong", "vat dung", "than thien"...)
         act_bigrams = {f"{act_words[i]} {act_words[i + 1]}" for i in range(len(act_words) - 1)}
         res_bigrams = {f"{res_words[i]} {res_words[i + 1]}" for i in range(len(res_words) - 1)}
         bigram_overlap = len(act_bigrams & res_bigrams) / len(act_bigrams) if act_bigrams else 0.0
-
-        # Unigram chỉ tính từ mang nghĩa (sau khi bỏ stopwords)
-        meaningful_act = {w for w in act_words if len(w) > 2 and w not in stopwords}
-        if not meaningful_act:
-            meaningful_act = {w for w in act_words if len(w) > 2}
-        res_set = set(res_words)
-        unigram_overlap = len(meaningful_act & res_set) / len(meaningful_act) if meaningful_act else 0.0
+        unigram_overlap = distinctive_overlap
 
         if len(act_words) >= 4:
-            # Tên sự kiện dài: bắt buộc phải khớp cụm từ liền nhau (bigram), tránh trùng từ rời rạc
+            # Tên sự kiện dài: bắt buộc phải khớp cụm từ liền nhau (bigram) lẫn từ đặc thù
             if bigram_overlap < 0.25:
-                return round(bigram_overlap * 0.6 + unigram_overlap * 0.2, 4)
-            return round(max(bigram_overlap, 0.6 * bigram_overlap + 0.4 * unigram_overlap), 4)
+                return round(bigram_overlap * 0.5 + unigram_overlap * 0.25, 4)
+            score = max(bigram_overlap * 0.5 + unigram_overlap * 0.5, min(bigram_overlap, unigram_overlap))
+            return round(score, 4)
 
         sequence = SequenceMatcher(None, activity, result).ratio()
         return round(max(sequence, unigram_overlap, bigram_overlap), 4)

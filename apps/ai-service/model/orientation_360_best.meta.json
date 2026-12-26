@@ -1,0 +1,26 @@
+{
+  "architecture": "mobilenet_v3_small",
+  "inputSize": 224,
+  "classes": [
+    "deg_000",
+    "deg_045",
+    "deg_090",
+    "deg_135",
+    "deg_180",
+    "deg_225",
+    "deg_270",
+    "deg_315"
+  ],
+  "angles": [
+    0,
+    45,
+    90,
+    135,
+    180,
+    225,
+    270,
+    315
+  ],
+  "testAccuracy": 0.7893,
+  "macroF1": 0.7894
+}

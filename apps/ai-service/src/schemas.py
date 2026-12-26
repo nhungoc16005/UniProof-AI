@@ -10,9 +10,11 @@ from enum import Enum
 
 
 class EvidenceType(str, Enum):
+    GIAY_CHUNG_NHAN = "GIAY_CHUNG_NHAN"
     GIAY_KHEN = "GIAY_KHEN"
     GIAY_XAC_NHAN = "GIAY_XAC_NHAN"
     GIAY_HIEN_MAU = "GIAY_HIEN_MAU"
+    DANH_SACH_THAM_GIA = "DANH_SACH_THAM_GIA"
     VE_CHECKIN = "VE_CHECKIN"
     ANH_SU_KIEN = "ANH_SU_KIEN"
     OTHER = "OTHER"
@@ -176,6 +178,9 @@ class ExifMetadataResult(BaseModel):
 class SceneVisionResult(BaseModel):
     detectedBannerText: Optional[str] = None
     sceneContext: Optional[str] = None
+    sceneClass: Optional[str] = None
+    sceneConfidence: Optional[float] = None
+    fusionApplied: Optional[bool] = None
     matchesActivity: Optional[bool] = None
     available: bool = True
 
@@ -213,6 +218,8 @@ class ScoreBreakdownItem(BaseModel):
     score: float
     source: str
     status: Literal["PASS", "REVIEW", "FAIL", "NOT_CHECKED"]
+    label: Optional[str] = None
+    detail: Optional[str] = None
 
 
 # --- Output duy nhất hợp nhất cho cả 2 nguồn ---

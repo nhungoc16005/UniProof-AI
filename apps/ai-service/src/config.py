@@ -39,14 +39,14 @@ class Settings(BaseSettings):
     LLM_CACHE_TTL_SECONDS: int = int(os.getenv("LLM_CACHE_TTL_SECONDS", str(7 * 24 * 3600)))
     LLM_CACHE_PATH: str = os.getenv("LLM_CACHE_PATH", "/tmp/edupoint_llm_event_cache.sqlite3")
 
-    # Luồng 1 contributions; these are points, not probabilities.
-    SCORE_WEIGHT_BASE: float = float(os.getenv("SCORE_WEIGHT_BASE", "35"))
-    SCORE_WEIGHT_QUALITY: float = float(os.getenv("SCORE_WEIGHT_QUALITY", "20"))
+    # Trọng số mặc định (hồ sơ Giấy chứng nhận / Giấy khen; chi tiết tùy biến theo 5 nhóm loại minh chứng)
+    SCORE_WEIGHT_BASE: float = float(os.getenv("SCORE_WEIGHT_BASE", "25"))
+    SCORE_WEIGHT_QUALITY: float = float(os.getenv("SCORE_WEIGHT_QUALITY", "15"))
     SCORE_WEIGHT_OCR: float = float(os.getenv("SCORE_WEIGHT_OCR", "10"))
-    SCORE_WEIGHT_NAME: float = float(os.getenv("SCORE_WEIGHT_NAME", "15"))
-    SCORE_WEIGHT_STUDENT_CODE: float = float(os.getenv("SCORE_WEIGHT_STUDENT_CODE", "15"))
+    SCORE_WEIGHT_NAME: float = float(os.getenv("SCORE_WEIGHT_NAME", "20"))
+    SCORE_WEIGHT_STUDENT_CODE: float = float(os.getenv("SCORE_WEIGHT_STUDENT_CODE", "10"))
     SCORE_WEIGHT_WEB: float = float(os.getenv("SCORE_WEIGHT_WEB", "20"))
-    SCORE_WEIGHT_QR: float = float(os.getenv("SCORE_WEIGHT_QR", "15"))
+    SCORE_WEIGHT_QR: float = float(os.getenv("SCORE_WEIGHT_QR", "10"))
     SCORE_PENALTY_TAMPER: float = float(os.getenv("SCORE_PENALTY_TAMPER", "25"))
 
     # Lớp 6 — nhận diện phôi (template)
@@ -61,6 +61,26 @@ class Settings(BaseSettings):
     GEMINI_SEARCH_MODEL: str = os.getenv("GEMINI_SEARCH_MODEL", "gemini-3.5-flash-lite")
     GEMINI_SEARCH_FALLBACK_MODEL: str = os.getenv("GEMINI_SEARCH_FALLBACK_MODEL", "gemini-3.8-flash")
     GEMINI_SEARCH_ENABLED: bool = os.getenv("GEMINI_SEARCH_ENABLED", "true").lower() == "true"
+
+    # UnoRouter OpenAI-compatible Gateway (:free models)
+    # 1) Web Search Judge (0% PII — chỉ gửi tên sự kiện + danh sách kết quả Google Serper để thẩm định bài nào đúng)
+    # 2) Vision OCR Fallback (kích hoạt khi VietOCR đọc yếu, nghi sai tên/con dấu đè, hoặc khi bật UNOROUTER_VISION_PRIMARY)
+    UNOROUTER_API_KEY: str = os.getenv("UNOROUTER_API_KEY", "")
+    UNOROUTER_BASE_URL: str = os.getenv("UNOROUTER_BASE_URL", "https://api.unorouter.com/v1")
+    UNOROUTER_WEB_JUDGE_ENABLED: bool = os.getenv("UNOROUTER_WEB_JUDGE_ENABLED", "true").lower() == "true"
+    UNOROUTER_VISION_FALLBACK_ENABLED: bool = os.getenv("UNOROUTER_VISION_FALLBACK_ENABLED", "false").lower() == "true"
+    UNOROUTER_VISION_PRIMARY: bool = os.getenv("UNOROUTER_VISION_PRIMARY", "false").lower() == "true"
+    UNOROUTER_VISION_MIN_CONFIDENCE: float = float(os.getenv("UNOROUTER_VISION_MIN_CONFIDENCE", "86.0"))
+    UNOROUTER_TEXT_MODELS: str = os.getenv(
+        "UNOROUTER_TEXT_MODELS",
+        "gpt-4.1-mini:free,gpt-4.1:free,gemini-3.6-flash:free,qwen-sea-lion-v5-27b:free",
+    )
+    UNOROUTER_VISION_MODELS: str = os.getenv(
+        "UNOROUTER_VISION_MODELS",
+        "qwen3.8-27b:free,qwen4-35b-a3b:free,gpt-4.1-mini:free,nemotron-3.5-super-vl:free",
+    )
+    UNOROUTER_TIMEOUT_SECONDS: float = float(os.getenv("UNOROUTER_TIMEOUT_SECONDS", "8.0"))
+
     WEB_VERIFY_CACHE_PATH: str = os.getenv("WEB_VERIFY_CACHE_PATH", "./edupoint_web_verify_cache.sqlite3")
     DUT_DOMAIN: str = "dut.udn.vn"
 

@@ -1,24 +1,31 @@
 import { EvidenceInspectionResult } from '../types';
 
 export const EVIDENCE_TYPE_OPTIONS = [
-  { value: 'GIAY_CHUNG_NHAN', label: 'Giấy chứng nhận' },
+  { value: 'GIAY_CHUNG_NHAN', label: 'Giấy chứng nhận / Giấy xác nhận' },
   { value: 'GIAY_KHEN', label: 'Giấy khen / Bằng khen' },
-  { value: 'GIAY_XAC_NHAN', label: 'Giấy xác nhận có dấu' },
   { value: 'GIAY_HIEN_MAU', label: 'Giấy chứng nhận hiến máu' },
-  { value: 'VE_CHECKIN', label: 'Vé điện tử / Check-in' },
+  { value: 'DANH_SACH_THAM_GIA', label: 'Ảnh chụp danh sách tham gia' },
   { value: 'ANH_SU_KIEN', label: 'Ảnh chụp tại sự kiện' },
-  { value: 'OTHER', label: 'Minh chứng khác' },
 ] as const;
 
 const EVIDENCE_TYPE_LABELS: Record<string, string> = {
-  GIAY_CHUNG_NHAN: 'Giấy chứng nhận',
+  GIAY_CHUNG_NHAN: 'Giấy chứng nhận / Giấy xác nhận',
   GIAY_KHEN: 'Giấy khen / Bằng khen',
-  GIAY_XAC_NHAN: 'Giấy xác nhận có dấu',
+  GIAY_XAC_NHAN: 'Giấy chứng nhận / Giấy xác nhận',
   GIAY_HIEN_MAU: 'Giấy chứng nhận hiến máu',
+  DANH_SACH_THAM_GIA: 'Ảnh chụp danh sách tham gia',
   VE_CHECKIN: 'Vé điện tử / Check-in',
   ANH_SU_KIEN: 'Ảnh chụp tại sự kiện',
   OTHER: 'Minh chứng khác',
 };
+
+const CANONICAL_EVIDENCE_TYPES = new Set<string>(EVIDENCE_TYPE_OPTIONS.map((o) => o.value));
+
+export function normalizeEvidenceTypeForSelect(code?: string | null): string {
+  const key = (code || '').trim().toUpperCase();
+  if (CANONICAL_EVIDENCE_TYPES.has(key)) return key;
+  return 'GIAY_CHUNG_NHAN';
+}
 
 export function formatEvidenceTypeLabel(code?: string | null): string {
   if (!code) return '—';
@@ -34,8 +41,8 @@ const stripDiacritics = (raw: string): string =>
     .toLowerCase();
 
 /**
- * Tự động phân biệt Giấy chứng nhận / Giấy khen / Giấy xác nhận / Hiến máu / Ảnh sự kiện
- * dựa trên văn bản OCR và kết quả phân loại bối cảnh Model 2.
+ * Tự động phân biệt 5 nhóm minh chứng chuẩn khớp với Model 2 & 5 thang điểm AI:
+ * GIAY_CHUNG_NHAN | GIAY_KHEN | GIAY_HIEN_MAU | DANH_SACH_THAM_GIA | ANH_SU_KIEN
  */
 export function detectEvidenceTypeFromInspection(
   inspection?: EvidenceInspectionResult | null,
@@ -54,20 +61,20 @@ export function detectEvidenceTypeFromInspection(
     return 'GIAY_HIEN_MAU';
   }
   if (
+    /\b(danh\s+sach\s+(sinh\s+vien|tham\s+gia|co\s+vu)|kem\s+theo\s+danh\s+sach)\b/.test(norm) &&
+    /\b(stt|mssv|ma\s+sv|lop)\b/.test(norm)
+  ) {
+    return 'DANH_SACH_THAM_GIA';
+  }
+  if (
     /\b(giay\s+khen|bang\s+khen|khen\s+thuong|dat\s+giai|giai\s+(nhat|nhi|ba|khuyen\s+khich)|huy\s+chuong)\b/.test(
       norm,
     )
   ) {
     return 'GIAY_KHEN';
   }
-  if (/\b(giay\s+chung\s+nhan|chung\s+nhan|certificate)\b/.test(norm)) {
+  if (/\b(giay\s+chung\s+nhan|chung\s+nhan|giay\s+xac\s+nhan|xac\s+nhan\s+tham\s+gia|certificate)\b/.test(norm)) {
     return 'GIAY_CHUNG_NHAN';
-  }
-  if (/\b(giay\s+xac\s+nhan|xac\s+nhan\s+tham\s+gia|xac\s+nhan)\b/.test(norm)) {
-    return 'GIAY_XAC_NHAN';
-  }
-  if (/\b(ve\s+dien\s+tu|check[\s-]?in|e-?ticket)\b/.test(norm)) {
-    return 'VE_CHECKIN';
   }
   if (sceneClass.startsWith('SU_KIEN_')) {
     return 'ANH_SU_KIEN';

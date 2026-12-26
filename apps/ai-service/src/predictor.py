@@ -80,6 +80,7 @@ _BACKEND: Optional[str] = None  # "onnx" | "joblib" | None
 _MODEL: Any = None
 _ONNX_SESSION: Any = None
 _ONNX_TOKENIZER: Any = None
+_ONNX_LABELS: list[str] = []
 _META: dict[str, Any] = {}
 _LOAD_ATTEMPTED = False
 
@@ -118,7 +119,7 @@ def _softmax(logits: np.ndarray) -> np.ndarray:
 
 
 def _ensure_loaded() -> tuple[Optional[str], dict[str, Any]]:
-    global _BACKEND, _MODEL, _ONNX_SESSION, _ONNX_TOKENIZER, _META, _LOAD_ATTEMPTED
+    global _BACKEND, _MODEL, _ONNX_SESSION, _ONNX_TOKENIZER, _ONNX_LABELS, _META, _LOAD_ATTEMPTED
     if _LOAD_ATTEMPTED:
         return _BACKEND, _META
     with _LOCK:
@@ -146,6 +147,18 @@ def _ensure_loaded() -> tuple[Optional[str], dict[str, Any]]:
                 onnx_meta = onnx_dir / "rubric_classifier_meta.json"
                 if onnx_meta.exists():
                     _META = json.loads(onnx_meta.read_text(encoding="utf-8"))
+                # Đọc chính xác ánh xạ id2label từ config.json của HuggingFace ONNX (tránh lệch thứ tự alphabet vs số)
+                _ONNX_LABELS = []
+                cfg_path = onnx_dir / "config.json"
+                if cfg_path.exists():
+                    cfg_data = json.loads(cfg_path.read_text(encoding="utf-8"))
+                    id2label = cfg_data.get("id2label")
+                    if isinstance(id2label, dict) and id2label:
+                        _ONNX_LABELS = [str(id2label[str(i)]) for i in sorted(int(k) for k in id2label.keys())]
+                if not _ONNX_LABELS:
+                    _ONNX_LABELS = list(
+                        _META.get("testMetrics", {}).get("confusion_matrix", {}).get("labels") or ORDERED_LABELS
+                    )
                 _BACKEND = "onnx"
                 logger.info("Loaded Rubric Transformer ONNX INT8 from %s", onnx_dir)
                 return _BACKEND, _META
@@ -229,7 +242,7 @@ def _predict_onnx(combined: str, meta: dict[str, Any]) -> tuple[list[str], list[
     temperature = float(meta.get("temperature") or 1.0)
     temperature = max(0.2, min(5.0, temperature))
     probs = _softmax(logits / temperature)[0]
-    labels = meta.get("testMetrics", {}).get("confusion_matrix", {}).get("labels") or ORDERED_LABELS
+    labels = _ONNX_LABELS or meta.get("testMetrics", {}).get("confusion_matrix", {}).get("labels") or ORDERED_LABELS
     return [str(lbl) for lbl in labels], [float(p) for p in probs]
 
 

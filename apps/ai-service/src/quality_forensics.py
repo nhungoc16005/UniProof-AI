@@ -76,11 +76,15 @@ class QualityAndForensicsService:
                 pts = np.argwhere(edges > 0)
                 if len(pts) > 50:
                     rect = cv2.minAreaRect(pts)
-                    angle = rect[-1]
-                    if angle < -45:
-                        angle = -(90 + angle)
+                    raw_angle = float(rect[-1])
+                    # OpenCV >= 4.5 trả góc trong (0, 90] (góc 90° là ảnh hoàn toàn thẳng, KHÔNG phải nghiêng 90°!).
+                    # Quy chuẩn về góc lệch thực tế trong [-45, +45] so với trục ngang/dọc gần nhất.
+                    if raw_angle > 45.0:
+                        angle = raw_angle - 90.0
+                    elif raw_angle < -45.0:
+                        angle = -(90.0 + raw_angle)
                     else:
-                        angle = -angle
+                        angle = -raw_angle
                     skew_angle = round(float(angle), 2)
             except Exception:
                 skew_angle = 0.0

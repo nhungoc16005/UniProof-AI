@@ -158,11 +158,87 @@ export const EvidenceDetail: React.FC = () => {
   );
   const aiConfidenceScore: number | null =
     typeof extraFields.aiConfidenceScore === 'number' ? Math.round(extraFields.aiConfidenceScore) : null;
-  const confidenceItems: Array<{ label: string; delta: number; detail: string; status: 'plus' | 'minus' | 'zero' }> = [
-    { label: 'Điểm nền tiếp nhận hồ sơ', delta: 35, detail: 'Mặc định khi tệp hợp lệ', status: 'plus' },
+  const scoringProfileLabel: string | null =
+    typeof extraFields.scoringProfileLabel === 'string' && extraFields.scoringProfileLabel.trim()
+      ? extraFields.scoringProfileLabel.trim()
+      : null;
+  const breakdownLabelMap: Record<string, string> = {
+    base: 'Điểm nền tiếp nhận hồ sơ',
+    base_and_routing: 'Điểm nền tiếp nhận hồ sơ',
+    quality: 'Chất lượng ảnh (độ nét / phân giải)',
+    ocr: 'Trích xuất văn bản OCR tiếng Việt',
+    blood_ocr: 'Nhận diện Giấy hiến máu & thể tích máu',
+    name_match: 'Khớp họ tên sinh viên (≥ 85%)',
+    identity: 'Đối chiếu danh tính (Họ tên / MSSV)',
+    student_code: 'Khớp MSSV trên danh sách (bắt buộc)',
+    student_code_bonus: 'Khớp MSSV (cộng thêm nếu có)',
+    document_marks: 'Con dấu đỏ / Chữ ký xác nhận',
+    public_source: 'Đối chiếu nguồn web công khai',
+    cccd_or_source: 'Khớp CCCD / Nguồn đợt hiến máu',
+    qr: 'Mã QR / Mã vé xác minh',
+    qr_bonus: 'Mã QR xác minh (cộng thêm nếu có)',
+    scene_vision: 'Nhận diện bối cảnh sự kiện (Model 2)',
+    face_detection: 'Phát hiện người tham gia tại sự kiện',
+    event_context_ocr: 'Chữ băng rôn / phông nền sự kiện',
+    tamper_penalty: 'Phân tích chỉnh sửa ảnh (Forensics)',
+    policy_cap: 'Giới hạn trần theo quy tắc xác minh',
+    participation_cap: 'Chờ xác nhận danh sách tham gia (trần 92đ)',
+  };
+  const resolveBreakdownDetail = (comp: string, row: any, pts: number): string => {
+    if (typeof row?.detail === 'string' && row.detail.trim()) return row.detail.trim();
+    switch (comp) {
+      case 'base':
+      case 'base_and_routing':
+        return 'Mặc định khi tệp hợp lệ';
+      case 'quality':
+        return pts > 0
+          ? `Ảnh rõ nét${qualityCheck?.blurScore != null ? ` (độ nét ${Math.round(qualityCheck.blurScore)})` : ''}`
+          : 'Ảnh mờ hoặc chưa đạt ngưỡng chất lượng';
+      case 'ocr':
+      case 'blood_ocr':
+        return pts > 0 ? 'Đọc được nội dung chữ từ minh chứng' : 'Chưa đọc được nội dung chữ';
+      case 'name_match':
+        return nameMatchRatio != null ? `Tỷ lệ khớp họ tên ${nameMatchRatio}%` : pts > 0 ? 'Khớp họ tên sinh viên' : 'Chưa khớp họ tên ≥ 85%';
+      case 'identity':
+        return nameMatchRatio != null ? `Tỷ lệ khớp họ tên ${nameMatchRatio}%` : pts > 0 ? 'Khớp thông tin sinh viên' : 'Chưa đối chiếu được danh tính';
+      case 'student_code':
+      case 'student_code_bonus':
+        return ocr?.studentCodeExtracted ? `Khớp MSSV ${ocr.studentCodeExtracted}` : 'Không có MSSV trên giấy (không bị trừ điểm)';
+      case 'document_marks':
+        return pts > 0 ? 'Phát hiện chữ ký hoặc con dấu xác nhận' : 'Chưa thấy rõ dấu đỏ / chữ ký';
+      case 'public_source':
+        return matchedSourceUrl
+          ? `${(sourceTier && sourceTierLabel[sourceTier]?.label) || 'Nguồn công khai'}`
+          : 'Chưa tìm thấy nguồn web chính thống khớp';
+      case 'qr':
+      case 'qr_bonus':
+        return pts > 0 ? 'Mã QR hợp lệ & khớp hoạt động' : 'Không có mã QR trên giấy (không bị trừ điểm)';
+      case 'tamper_penalty':
+        return pts < 0 ? 'Phát hiện dấu hiệu bất thường / chỉnh sửa' : 'Chưa phát hiện dấu hiệu chỉnh sửa';
+      case 'policy_cap':
+        return 'Giới hạn trần VÀNG MẠNH vì chưa có nguồn web chính thống/QR xác minh';
+      default:
+        return String(row?.source || '');
+    }
+  };
+  const serverBreakdown: Array<{ label: string; delta: number; detail: string; status: 'plus' | 'minus' | 'zero' }> =
+    Array.isArray(extraFields.scoreBreakdown) && extraFields.scoreBreakdown.length > 0
+      ? extraFields.scoreBreakdown.map((row: any) => {
+          const pts = Math.round(Number(row?.score ?? 0));
+          const comp = String(row?.component || '');
+          return {
+            label: String(row?.label || breakdownLabelMap[comp] || comp || 'Hạng mục'),
+            delta: pts,
+            detail: resolveBreakdownDetail(comp, row, pts),
+            status: pts > 0 ? 'plus' : pts < 0 ? 'minus' : 'zero',
+          };
+        })
+      : [];
+  const fallbackConfidenceItems: Array<{ label: string; delta: number; detail: string; status: 'plus' | 'minus' | 'zero' }> = [
+    { label: 'Điểm nền tiếp nhận hồ sơ', delta: 25, detail: 'Mặc định khi tệp hợp lệ', status: 'plus' },
     {
       label: 'Chất lượng ảnh (độ nét / phân giải)',
-      delta: qualityCheck?.passed ? 20 : 0,
+      delta: qualityCheck?.passed ? 15 : 0,
       detail: qualityCheck?.passed
         ? `Ảnh rõ nét${qualityCheck.blurScore != null ? ` (${Math.round(qualityCheck.blurScore)})` : ''}`
         : 'Chưa đạt hoặc chưa kiểm tra',
@@ -176,14 +252,14 @@ export const EvidenceDetail: React.FC = () => {
     },
     {
       label: 'Khớp họ tên sinh viên (≥ 85%)',
-      delta: nameMatchRatio != null && nameMatchRatio >= 85 ? 15 : 0,
+      delta: nameMatchRatio != null && nameMatchRatio >= 85 ? 20 : 0,
       detail: nameMatchRatio != null ? `Tỷ lệ khớp ${nameMatchRatio}%` : 'Chưa đối chiếu được tên',
       status: nameMatchRatio != null && nameMatchRatio >= 85 ? 'plus' : 'zero',
     },
     {
-      label: 'Khớp mã số sinh viên (MSSV)',
-      delta: ocr?.studentCodeExtracted ? 15 : 0,
-      detail: ocr?.studentCodeExtracted ? `Đọc thấy MSSV ${ocr.studentCodeExtracted}` : 'Không có MSSV trên giấy hoặc chưa đọc được',
+      label: 'Khớp MSSV (cộng thêm nếu có)',
+      delta: ocr?.studentCodeExtracted ? 10 : 0,
+      detail: ocr?.studentCodeExtracted ? `Đọc thấy MSSV ${ocr.studentCodeExtracted}` : 'Không có MSSV trên giấy (không bị trừ điểm)',
       status: ocr?.studentCodeExtracted ? 'plus' : 'zero',
     },
     {
@@ -201,6 +277,7 @@ export const EvidenceDetail: React.FC = () => {
       status: forensicCheck?.isTampered ? 'minus' : 'zero',
     },
   ];
+  const confidenceItems = serverBreakdown.length > 0 ? serverBreakdown : fallbackConfidenceItems;
   const rawConfidenceSum = confidenceItems.reduce((sum, it) => sum + it.delta, 0);
   const evidenceTerm = terms.find((t) => t.id === evidence.termId) || null;
   const docDateForTerm = ocr?.dateExtracted || evidence.participationDate || null;
@@ -394,9 +471,16 @@ export const EvidenceDetail: React.FC = () => {
             {showConfidenceBreakdown && (
               <div className="absolute right-0 top-full mt-2 z-40 w-[340px] sm:w-[390px] rounded-xl border border-slate-200 bg-white p-4 shadow-xl space-y-2.5">
                 <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                  <span className="text-xs font-bold text-slate-900 uppercase tracking-wide">
-                    Bảng cộng điểm tin cậy AI
-                  </span>
+                  <div>
+                    <span className="text-xs font-bold text-slate-900 uppercase tracking-wide block">
+                      Bảng cộng điểm tin cậy AI
+                    </span>
+                    {scoringProfileLabel && (
+                      <span className="text-[10px] font-semibold text-sky-700">
+                        Thang điểm: {scoringProfileLabel}
+                      </span>
+                    )}
+                  </div>
                   <button
                     type="button"
                     onClick={() => setShowConfidenceBreakdown(false)}
@@ -554,7 +638,9 @@ export const EvidenceDetail: React.FC = () => {
                 {sceneVision?.sceneClass && (
                   <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-medium ${sceneVision.sceneClass === 'KHONG_PHAI_MINH_CHUNG' ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-sky-50 text-sky-800 border-sky-200'}`}>
                     Bối cảnh (Model 2): {sceneClassLabels[sceneVision.sceneClass] || sceneVision.sceneClass}
-                    {typeof sceneVision.confidence === 'number' ? ` (${Math.round(sceneVision.confidence * 100)}%)` : ''}
+                    {typeof (sceneVision.sceneConfidence ?? sceneVision.confidence) === 'number'
+                      ? ` (${Math.round((sceneVision.sceneConfidence ?? sceneVision.confidence) * 100)}%)`
+                      : ''}
                   </span>
                 )}
               </div>
@@ -839,7 +925,7 @@ export const EvidenceDetail: React.FC = () => {
               {Array.isArray(ocr.extractedFieldsJson?.topCandidates) && ocr.extractedFieldsJson.topCandidates.length > 0 && (
                 <div className="pt-2 border-t border-slate-100 space-y-2">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">
-                    Phần trăm dự đoán tiêu chí (PhoBERT)
+                    Phần trăm dự đoán tiêu chí (XLM-RoBERTa)
                   </span>
                   <div className="space-y-1.5">
                     {ocr.extractedFieldsJson.topCandidates.slice(0, 3).map((cand: any, idx: number) => {

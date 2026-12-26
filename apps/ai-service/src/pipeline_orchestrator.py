@@ -183,6 +183,7 @@ class UnifiedPipelineOrchestrator:
                 search_activity,
                 year,
                 clean_org,
+                certificate_number=ocr.certificateNumber if ocr else None,
             )
         elif skip_public_search:
             web = WebVerificationResult(
@@ -192,10 +193,52 @@ class UnifiedPipelineOrchestrator:
         else:
             web = WebVerificationResult(searched=False)
 
+        scene_vision = FaceAndVisionService.analyze_scene_vision(
+            ocr.rawText if ocr else "",
+            activity_name,
+            bool(ocr and ocr.available),
+            image_bytes=image_bytes,
+        )
+
         rubric_pred = predict_rubric_criterion(
             ocr.rawText if ocr and ocr.available else "",
             activity_name or (ocr.activityNameExtracted if ocr else "") or "",
         )
+        # Khi ảnh chụp sự kiện ít/không có chữ OCR, dùng Model 2 (7 lớp) gợi ý tiêu chí Rubric dự phòng
+        _scene_to_rubric = {
+            "SU_KIEN_TINH_NGUYEN": ("MUC_12", "12", "Mục 12 (Phục vụ cộng đồng / Tình nguyện / Hiến máu)"),
+            "SU_KIEN_VAN_NGHE_THE_THAO": ("MUC_9", "9", "Mục 9 (Văn hóa / Văn nghệ / Thể thao)"),
+            "SU_KIEN_HOI_TRUONG": ("MUC_8", "8", "Mục 8 (Giáo dục chính trị / Kỹ năng mềm / Nội quy)"),
+            "SU_KIEN_CLB_NGAY_HOI": ("MUC_4", "4", "Mục 4 (CLB học thuật / NCKH / Khởi nghiệp)"),
+            "GIAY_HIEN_MAU": ("MUC_12", "12", "Mục 12 (Phục vụ cộng đồng / Tình nguyện / Hiến máu)"),
+        }
+        ocr_text_len = len((ocr.rawText or "").strip()) if ocr else 0
+        if (
+            scene_vision.sceneClass in _scene_to_rubric
+            and (scene_vision.sceneConfidence or 0.0) >= 0.55
+            and (rubric_pred is None or (ocr_text_len < 30 and float(rubric_pred.get("confidence") or 0.0) < 0.50))
+        ):
+            lbl, code, lname = _scene_to_rubric[scene_vision.sceneClass]
+            s_conf = round(float(scene_vision.sceneConfidence or 0.65), 4)
+            rubric_pred = {
+                "predictedLabel": lbl,
+                "predictedCriterionCode": code,
+                "predictedLabelName": lname,
+                "confidence": s_conf,
+                "topCandidates": [
+                    {
+                        "label": lbl,
+                        "criterionCode": code,
+                        "labelName": lname,
+                        "probability": s_conf,
+                    }
+                ],
+                "modelName": "efficientnet_b0_multimodal_scene",
+                "modelVersion": "2.0.0",
+                "inferenceBackend": "torchscript",
+                "lowDiacriticOcr": False,
+            }
+
         common = {
             "success": True,
             "evidenceId": req.evidenceId,
@@ -203,6 +246,7 @@ class UnifiedPipelineOrchestrator:
             "qualityCheck": quality,
             "forensicCheck": forensics,
             "webVerification": web,
+            "sceneVision": scene_vision,
             "filesProcessed": files_processed,
             "isDuplicate": is_duplicate,
             "duplicateMatchType": duplicate_match_type,
@@ -220,34 +264,102 @@ class UnifiedPipelineOrchestrator:
                 )
             )
             exif = FaceAndVisionService.extract_exif(image_bytes, req.participationDate)
-            scene = FaceAndVisionService.analyze_scene_vision(
-                ocr.rawText,
-                activity_name,
-                ocr.available,
-                image_bytes=image_bytes,
+            scene = scene_vision
+            is_event_junk = (
+                scene.sceneClass == "KHONG_PHAI_MINH_CHUNG"
+                and (scene.sceneConfidence or 0.0) >= 0.72
             )
-            score = 35.0
-            if quality.passed:
-                score += 20
-            if scene.matchesActivity:
-                score += 15
-            if exif.matchesDeclaredDate:
-                score += 10
-            if web.confidenceBoost:
-                score += 10
-            if forensics.isTampered:
-                score -= 20
-            # D2/D3/D7 (P1-M5-03): Ảnh sự kiện luôn HITL (trần 89, không bao giờ GREEN).
-            # Khi tắt xử lý mặt: Hạng B (YELLOW_STRONG) chỉ khi đủ banner + bài viết đối chứng + EXIF khớp ngày;
-            # thiếu 1 tín hiệu trở lên -> Hạng C (YELLOW_WEAK).
-            score = max(0.0, min(89.0, score))
+            event_scene_ok = bool(scene.sceneClass and scene.sceneClass.startswith("SU_KIEN_"))
+            event_rows: list[dict] = [
+                {
+                    "component": "base",
+                    "label": "Điểm nền tiếp nhận ảnh sự kiện",
+                    "weight": 20.0,
+                    "score": 0.0 if (is_duplicate or is_event_junk) else 20.0,
+                    "detail": "Tệp ảnh sự kiện hợp lệ",
+                    "source": "pipeline policy",
+                    "status": "FAIL" if (is_duplicate or is_event_junk) else "PASS",
+                },
+                {
+                    "component": "quality",
+                    "label": "Chất lượng ảnh (độ nét / ánh sáng)",
+                    "weight": 15.0,
+                    "score": 15.0 if quality.passed and not (is_duplicate or is_event_junk) else 0.0,
+                    "detail": f"Đạt ({quality.qualityScore}/100 · nét {round(quality.blurScore)})" if quality.passed else "Chưa đạt chuẩn chất lượng",
+                    "source": "qualityCheck",
+                    "status": "PASS" if quality.passed else "FAIL",
+                },
+                {
+                    "component": "scene_model2",
+                    "label": "Bối cảnh ảnh sự kiện (Model 2)",
+                    "weight": 20.0,
+                    "score": 20.0 if event_scene_ok and not (is_duplicate or is_event_junk) else 0.0,
+                    "detail": (
+                        f"Nhận diện {scene.sceneClass} ({round((scene.sceneConfidence or 0) * 100)}%)"
+                        if event_scene_ok
+                        else ("Ảnh không thuộc bối cảnh sự kiện (ảnh rác)" if is_event_junk else "Chưa rõ bối cảnh sự kiện")
+                    ),
+                    "source": "sceneVision",
+                    "status": "PASS" if event_scene_ok else ("FAIL" if is_event_junk else "REVIEW"),
+                },
+                {
+                    "component": "banner_ocr",
+                    "label": "Chữ băng rôn / màn chiếu khớp hoạt động",
+                    "weight": 15.0,
+                    "score": 15.0 if scene.matchesActivity and not (is_duplicate or is_event_junk) else 0.0,
+                    "detail": "OCR đọc được tên hoạt động trên phông nền" if scene.matchesActivity else "Chưa đọc khớp chữ trên băng rôn/màn chiếu",
+                    "source": "ocrExtraction",
+                    "status": "PASS" if scene.matchesActivity else "REVIEW",
+                },
+                {
+                    "component": "exif_date",
+                    "label": "Thời gian chụp EXIF khớp ngày tham gia (±2 ngày)",
+                    "weight": 15.0,
+                    "score": 15.0 if exif.matchesDeclaredDate and not (is_duplicate or is_event_junk) else 0.0,
+                    "detail": f"EXIF: {exif.captureDate}" if exif.matchesDeclaredDate else "Thiếu EXIF hoặc không khớp ngày tham gia",
+                    "source": "exifData",
+                    "status": "PASS" if exif.matchesDeclaredDate else "REVIEW",
+                },
+                {
+                    "component": "public_source",
+                    "label": "Đối chiếu nguồn sự kiện công khai",
+                    "weight": 15.0,
+                    "score": min(15.0, float(web.confidenceBoost or 0.0)) if not (is_duplicate or is_event_junk) else 0.0,
+                    "detail": web.articleTitle or "Chưa tìm thấy bài viết công khai khớp sự kiện",
+                    "source": "webVerification",
+                    "status": "PASS" if (web.confidenceBoost or 0) >= 10 else "REVIEW",
+                },
+                {
+                    "component": "tamper_penalty",
+                    "label": "Phân tích chỉnh sửa ảnh (Forensics)",
+                    "weight": 25.0,
+                    "score": -25.0 if forensics.isTampered else 0.0,
+                    "detail": "Phát hiện dấu hiệu chỉnh sửa (-25đ)" if forensics.isTampered else "Chưa phát hiện chỉnh sửa",
+                    "source": "forensicCheck",
+                    "status": "FAIL" if forensics.isTampered else "PASS",
+                },
+            ]
+            raw_event_score = sum(r["score"] for r in event_rows)
+            # D2/D3/D7 (P1-M5-03): Ảnh sự kiện luôn HITL (trần 85, không bao giờ GREEN).
+            score = 0.0 if (is_duplicate or is_event_junk) else max(0.0, min(85.0, raw_event_score))
+            if raw_event_score > 85.0 and not (is_duplicate or is_event_junk):
+                event_rows.append({
+                    "component": "hitl_cap",
+                    "label": "Khóa trần HITL ảnh sự kiện (tối đa 85đ)",
+                    "weight": 0.0,
+                    "score": round(85.0 - raw_event_score, 1),
+                    "detail": "Ảnh chụp sự kiện không nhận diện khuôn mặt nên luôn chuyển Cán bộ Khoa xác nhận",
+                    "source": "pipeline policy",
+                    "status": "REVIEW",
+                })
             has_all_event_signals = bool(
-                scene.matchesActivity
+                (scene.matchesActivity or event_scene_ok)
                 and exif.matchesDeclaredDate
                 and (web.articleUrl or web.confidenceBoost)
                 and not forensics.isTampered
+                and not is_event_junk
             )
-            if is_duplicate:
+            if is_duplicate or is_event_junk or score < 60:
                 tier = TierClassification.RED
             elif has_all_event_signals and score >= 75:
                 tier = TierClassification.YELLOW_STRONG
@@ -258,16 +370,19 @@ class UnifiedPipelineOrchestrator:
                 pipelineMode="EVENT_PHOTO_PIPELINE",
                 ocrExtraction=ocr,
                 faceVerification=face,
-                sceneVision=scene,
                 exifData=exif,
                 aiConfidenceScore=round(score, 1),
                 tier=tier,
                 classification=cls._classification(tier),
                 recommendation=(
-                    "Ảnh đã qua phân tích chất lượng, OCR bối cảnh, EXIF và tra cứu nguồn công khai. "
-                    "AI không xử lý khuôn mặt theo cấu hình (D3); mọi ảnh sự kiện luôn chuyển cán bộ xác minh (HITL)."
+                    f"Model 2 phát hiện ảnh không thuộc bối cảnh sự kiện ({scene.sceneClass} · {round((scene.sceneConfidence or 0) * 100)}%). Vui lòng tải lại ảnh minh chứng hợp lệ."
+                    if is_event_junk
+                    else "Ảnh đã qua phân tích chất lượng, Model 2 bối cảnh sự kiện, OCR băng rôn, EXIF và tra cứu nguồn công khai. "
+                    "AI không xử lý khuôn mặt theo cấu hình (D3); mọi ảnh sự kiện luôn chuyển cán bộ xác minh (HITL, trần 85đ)."
                 ),
                 breakdown={
+                    "scoringProfile": "EVENT_PHOTO",
+                    "scoringProfileLabel": "Ảnh chụp tại sự kiện (Trần HITL 85đ)",
                     "qualityPassed": quality.passed,
                     "facesDetected": face.facesDetected,
                     "sceneMatched": scene.matchesActivity,
@@ -276,25 +391,9 @@ class UnifiedPipelineOrchestrator:
                     "tampered": forensics.isTampered,
                     "eventRankRule": "HANG_B_ALL_SIGNALS" if has_all_event_signals else "HANG_C_PARTIAL_SIGNALS",
                 },
+                scoreBreakdown=event_rows,
             )
 
-        score = 0.0 if identity_mismatch or term_mismatch or is_duplicate or synthetic_graphic else settings.SCORE_WEIGHT_BASE
-        if not identity_mismatch and not term_mismatch and not is_duplicate and not synthetic_graphic:
-            if quality.passed:
-                score += settings.SCORE_WEIGHT_QUALITY
-            if ocr.available and ocr.rawText:
-                score += settings.SCORE_WEIGHT_OCR
-            if ocr.nameMatchRatio >= 85 and not recognition_ambiguous:
-                score += settings.SCORE_WEIGHT_NAME
-            if ocr.codeMatched and not recognition_ambiguous:
-                score += settings.SCORE_WEIGHT_STUDENT_CODE
-            if web.confidenceBoost:
-                score += min(web.confidenceBoost, settings.SCORE_WEIGHT_WEB)
-            if qr and qr.matchesDeclared:
-                score += min(qr.confidenceBoost, settings.SCORE_WEIGHT_QR)
-            if forensics.isTampered:
-                score -= settings.SCORE_PENALTY_TAMPER
-        score = max(0.0, min(100.0, score))
         document_marks = QualityAndForensicsService.inspect_document_marks(image_bytes)
         template_match = TemplateMatcher.match(image_bytes, req.evidenceType)
         document_checks = cls._document_checks(
@@ -320,13 +419,36 @@ class UnifiedPipelineOrchestrator:
             for check in document_checks
             if check.key in authenticity_check_keys and check.status != "PASS"
         ]
-        score, authenticity_review_required = cls._cap_unresolved_score(score, document_checks)
-        tier = (
-            TierClassification.RED
-            if identity_mismatch or term_mismatch or is_duplicate or synthetic_graphic
-            else cls._tier(score)
+        is_non_evidence_junk = (
+            scene_vision.sceneClass == "KHONG_PHAI_MINH_CHUNG"
+            and (scene_vision.sceneConfidence or 0.0) >= 0.72
+            and ocr_text_len < 40
         )
-        if synthetic_graphic:
+        fatal_red = identity_mismatch or term_mismatch or is_duplicate or synthetic_graphic or is_non_evidence_junk
+
+        scoring_profile, profile_label, score, profile_breakdown, profile_tier, authenticity_review_required = (
+            cls._compute_document_profile_score(
+                req=req,
+                quality=quality,
+                ocr=ocr,
+                web=web,
+                qr=qr,
+                forensics=forensics,
+                document_marks=document_marks,
+                scene_vision=scene_vision,
+                recognition_ambiguous=recognition_ambiguous,
+                fatal_red=fatal_red,
+                is_non_evidence_junk=is_non_evidence_junk,
+            )
+        )
+        tier = TierClassification.RED if fatal_red else profile_tier
+        if is_non_evidence_junk:
+            recommendation = (
+                f"Model 2 (EfficientNet-B0) phát hiện ảnh không thuộc minh chứng hoặc sự kiện "
+                f"(KHONG_PHAI_MINH_CHUNG · {round((scene_vision.sceneConfidence or 0) * 100)}%). "
+                "Vui lòng kiểm tra và tải lại ảnh minh chứng hợp lệ."
+            )
+        elif synthetic_graphic:
             recommendation = (
                 f"{synthetic_reason} Hệ thống phân loại ĐỎ (0 điểm) do tài liệu là ảnh đồ họa tự dựng, "
                 "cần cán bộ kiểm tra bản gốc."
@@ -384,6 +506,8 @@ class UnifiedPipelineOrchestrator:
             classification=cls._classification(tier),
             recommendation=recommendation,
             breakdown={
+                "scoringProfile": scoring_profile,
+                "scoringProfileLabel": profile_label,
                 "qualityPassed": quality.passed,
                 "qualityScore": quality.qualityScore,
                 "ocrAvailable": ocr.available,
@@ -422,10 +546,7 @@ class UnifiedPipelineOrchestrator:
                     else {}
                 ),
             },
-                scoreBreakdown=cls._score_breakdown(
-                    score, document_checks, quality=quality, ocr=ocr, web=web,
-                    qr=qr, forensics=forensics, unresolved=authenticity_review_required,
-                ),
+            scoreBreakdown=profile_breakdown,
         )
 
     @staticmethod
@@ -848,6 +969,181 @@ class UnifiedPipelineOrchestrator:
         except Exception as error:
             raise ValueError(f"Định dạng minh chứng không phải ảnh/PDF hợp lệ: {error}") from error
         return file_bytes
+
+    @staticmethod
+    def _resolve_document_profile(
+        evidence_type: str,
+        ocr: OcrExtractionResult,
+        scene_vision,
+    ) -> tuple[str, str]:
+        et = str(evidence_type or "").upper()
+        norm_text = FaceAndVisionService._normalize_vi_text(ocr.rawText if ocr else "")
+        if et == EvidenceType.GIAY_HIEN_MAU.value or (scene_vision and scene_vision.sceneClass == "GIAY_HIEN_MAU"):
+            return "BLOOD_DONATION", "Giấy chứng nhận hiến máu (XANH ≥ 85đ)"
+        if et == EvidenceType.DANH_SACH_THAM_GIA.value or (
+            re.search(r"\b(danh\s+sach\s+(sinh\s+vien|tham\s+gia|co\s+vu)|kem\s+theo\s+danh\s+sach)\b", norm_text)
+            and re.search(r"\b(stt|mssv|ma\s+sv|lop)\b", norm_text)
+        ):
+            return "PARTICIPATION_LIST", "Ảnh chụp danh sách tham gia (Bắt buộc MSSV · XANH ≥ 85đ)"
+        if et == EvidenceType.VE_CHECKIN.value:
+            return "EVENT_TICKET", "Vé điện tử / Check-in (XANH ≥ 85đ)"
+        return "CERTIFICATE", "Giấy chứng nhận / Giấy khen (XANH ≥ 80đ khi có nguồn)"
+
+    @classmethod
+    def _compute_document_profile_score(
+        cls,
+        *,
+        req: UnifiedInspectionRequest,
+        quality,
+        ocr: OcrExtractionResult,
+        web: WebVerificationResult,
+        qr: QrVerificationResult | None,
+        forensics: ForensicCheckResult,
+        document_marks: DocumentMarkCheckResult,
+        scene_vision,
+        recognition_ambiguous: bool,
+        fatal_red: bool,
+        is_non_evidence_junk: bool,
+    ) -> tuple[str, str, float, list[dict], TierClassification, bool]:
+        profile, label = cls._resolve_document_profile(req.evidenceType, ocr, scene_vision)
+        name_ok = bool(ocr.nameMatchRatio >= 85 and not recognition_ambiguous)
+        code_ok = bool(ocr.codeMatched and not recognition_ambiguous)
+        ocr_ok = bool(ocr.available and (ocr.rawText or "").strip())
+        has_seal = document_marks.sealStatus == "PRESENT"
+        has_sig = document_marks.signatureStatus == "PRESENT"
+        has_mark = has_seal or has_sig
+        qr_ok = bool(qr and qr.matchesDeclared)
+        web_boost = float(web.confidenceBoost or 0.0)
+        tamper_penalty = -settings.SCORE_PENALTY_TAMPER if forensics.isTampered else 0.0
+
+        rows: list[dict] = []
+        cap_score: float | None = None
+        cap_reason: str | None = None
+        green_threshold = 80.0
+
+        if profile == "BLOOD_DONATION":
+            green_threshold = 85.0
+            blood_vol = ocr.bloodDonation.bloodVolumeMl if ocr.bloodDonation else None
+            blood_signal_ok = bool(blood_vol or (scene_vision and scene_vision.sceneClass == "GIAY_HIEN_MAU") or "hien mau" in FaceAndVisionService._normalize_vi_text(ocr.rawText))
+            cccd_or_web = 10.0 if (ocr.citizenIdMatched is True or web_boost >= 10) else 0.0
+            rows = [
+                {"component": "base", "label": "Điểm nền tiếp nhận hồ sơ", "weight": 25.0, "score": 25.0, "detail": "Tệp giấy hiến máu hợp lệ", "source": "pipeline policy", "status": "PASS"},
+                {"component": "quality", "label": "Chất lượng ảnh (độ nét / phân giải)", "weight": 15.0, "score": 15.0 if quality.passed else 0.0, "detail": f"Ảnh rõ nét ({quality.qualityScore}/100 · nét {round(quality.blurScore)})" if quality.passed else "Chưa đạt chất lượng", "source": "qualityCheck", "status": "PASS" if quality.passed else "FAIL"},
+                {"component": "blood_ocr", "label": "Nhận diện Giấy hiến máu & thể tích máu", "weight": 15.0, "score": 15.0 if (ocr_ok and blood_signal_ok) else 0.0, "detail": f"Đọc được thông tin hiến máu{f' ({blood_vol} ml)' if blood_vol else ''}" if (ocr_ok and blood_signal_ok) else "Chưa đọc rõ nội dung hiến máu", "source": "ocrExtraction", "status": "PASS" if (ocr_ok and blood_signal_ok) else "REVIEW"},
+                {"component": "name_match", "label": "Khớp họ tên sinh viên (≥ 85%)", "weight": 20.0, "score": 20.0 if name_ok else 0.0, "detail": f"Tỷ lệ khớp {round(ocr.nameMatchRatio)}%", "source": "OCR + hồ sơ sinh viên", "status": "PASS" if name_ok else "REVIEW"},
+                {"component": "document_marks", "label": "Con dấu đỏ Bệnh viện / Hội Chữ thập đỏ", "weight": 15.0, "score": 15.0 if has_seal else (8.0 if has_sig else 0.0), "detail": "Có dấu đỏ xác nhận" if has_seal else ("Có chữ ký, chưa rõ dấu đỏ" if has_sig else "Chưa phát hiện dấu đỏ/chữ ký"), "source": "documentMarks", "status": "PASS" if has_seal else "REVIEW"},
+                {"component": "cccd_or_source", "label": "Khớp CCCD / Nguồn đợt hiến máu", "weight": 10.0, "score": cccd_or_web, "detail": "Khớp CCCD hoặc có nguồn đợt hiến máu" if cccd_or_web > 0 else "Chưa có CCCD đối chiếu (tùy chọn)", "source": "webVerification", "status": "PASS" if cccd_or_web > 0 else "NOT_CHECKED"},
+                {"component": "tamper_penalty", "label": "Phân tích chỉnh sửa ảnh (Forensics)", "weight": 25.0, "score": tamper_penalty, "detail": "Phát hiện dấu hiệu chỉnh sửa (-25đ)" if forensics.isTampered else "Chưa phát hiện chỉnh sửa", "source": "forensicCheck", "status": "FAIL" if forensics.isTampered else "PASS"},
+            ]
+            if not (name_ok and has_seal):
+                cap_score = 84.0
+                cap_reason = "Thiếu dấu đỏ rõ hoặc chưa khớp tên ≥ 85% -> khóa trần 84đ (VÀNG MẠNH)"
+
+        elif profile == "PARTICIPATION_LIST":
+            green_threshold = 85.0
+            src_or_seal = min(15.0, max(web_boost, 15.0 if has_seal else 0.0))
+            rows = [
+                {"component": "base", "label": "Điểm nền tiếp nhận danh sách", "weight": 20.0, "score": 20.0, "detail": "Tệp danh sách tham gia hợp lệ", "source": "pipeline policy", "status": "PASS"},
+                {"component": "quality", "label": "Chất lượng ảnh (độ nét / phân giải)", "weight": 15.0, "score": 15.0 if quality.passed else 0.0, "detail": f"Ảnh rõ nét ({quality.qualityScore}/100 · nét {round(quality.blurScore)})" if quality.passed else "Chưa đạt chất lượng", "source": "qualityCheck", "status": "PASS" if quality.passed else "FAIL"},
+                {"component": "ocr", "label": "OCR tiêu đề hoạt động / quyết định", "weight": 10.0, "score": 10.0 if ocr_ok else 0.0, "detail": "Đọc được tiêu đề danh sách từ ảnh" if ocr_ok else "Chưa đọc được nội dung", "source": "ocrExtraction", "status": "PASS" if ocr_ok else "FAIL"},
+                {"component": "name_match", "label": "Khớp họ tên sinh viên (≥ 85%)", "weight": 20.0, "score": 20.0 if name_ok else 0.0, "detail": f"Tỷ lệ khớp {round(ocr.nameMatchRatio)}%", "source": "OCR + hồ sơ sinh viên", "status": "PASS" if name_ok else "REVIEW"},
+                {"component": "student_code", "label": "Khớp MSSV trên danh sách (bắt buộc)", "weight": 20.0, "score": 20.0 if code_ok else 0.0, "detail": f"Khớp MSSV {ocr.studentCodeExtracted}" if code_ok else "Chưa đọc khớp MSSV trên danh sách", "source": "OCR + hồ sơ sinh viên", "status": "PASS" if code_ok else "REVIEW"},
+                {"component": "public_source", "label": "Đối chiếu nguồn web / Dấu đỏ quyết định", "weight": 15.0, "score": src_or_seal, "detail": web.articleTitle or ("Có dấu đỏ xác nhận" if has_seal else "Chưa có nguồn web/dấu đỏ"), "source": "webVerification", "status": "PASS" if src_or_seal >= 10 else "REVIEW"},
+                {"component": "tamper_penalty", "label": "Phân tích chỉnh sửa ảnh (Forensics)", "weight": 25.0, "score": tamper_penalty, "detail": "Phát hiện dấu hiệu chỉnh sửa (-25đ)" if forensics.isTampered else "Chưa phát hiện chỉnh sửa", "source": "forensicCheck", "status": "FAIL" if forensics.isTampered else "PASS"},
+            ]
+            if not code_ok:
+                cap_score = 74.0
+                cap_reason = "Ảnh danh sách thiếu MSSV khớp hồ sơ -> khóa trần 74đ (VÀNG YẾU, chờ cán bộ)"
+
+        elif profile == "EVENT_TICKET":
+            green_threshold = 85.0
+            id_ok = name_ok or code_ok
+            rows = [
+                {"component": "base", "label": "Điểm nền tiếp nhận vé điện tử", "weight": 20.0, "score": 20.0, "detail": "Tệp vé / check-in hợp lệ", "source": "pipeline policy", "status": "PASS"},
+                {"component": "quality", "label": "Chất lượng ảnh rõ nét", "weight": 15.0, "score": 15.0 if quality.passed else 0.0, "detail": f"Ảnh rõ nét ({quality.qualityScore}/100)" if quality.passed else "Chưa đạt chất lượng", "source": "qualityCheck", "status": "PASS" if quality.passed else "FAIL"},
+                {"component": "ocr", "label": "OCR tên sự kiện & thời gian", "weight": 15.0, "score": 15.0 if ocr_ok else 0.0, "detail": "Đọc được thông tin sự kiện trên vé" if ocr_ok else "Chưa đọc được chữ", "source": "ocrExtraction", "status": "PASS" if ocr_ok else "FAIL"},
+                {"component": "identity", "label": "Khớp tên / MSSV trên vé", "weight": 20.0, "score": 20.0 if id_ok else 0.0, "detail": f"Khớp tên {round(ocr.nameMatchRatio)}%" + (f" · MSSV {ocr.studentCodeExtracted}" if code_ok else ""), "source": "OCR + hồ sơ sinh viên", "status": "PASS" if id_ok else "REVIEW"},
+                {"component": "qr", "label": "Mã QR / Mã vé xác minh", "weight": 15.0, "score": 15.0 if qr_ok else 0.0, "detail": "QR hợp lệ & khớp hoạt động" if qr_ok else "Không có hoặc chưa xác minh được mã QR", "source": "qrVerification", "status": "PASS" if qr_ok else "REVIEW"},
+                {"component": "public_source", "label": "Đối chiếu nguồn sự kiện công khai", "weight": 15.0, "score": min(15.0, web_boost), "detail": web.articleTitle or "Chưa tìm thấy bài viết sự kiện", "source": "webVerification", "status": "PASS" if web_boost >= 10 else "REVIEW"},
+                {"component": "tamper_penalty", "label": "Phân tích chỉnh sửa ảnh (Forensics)", "weight": 25.0, "score": tamper_penalty, "detail": "Phát hiện dấu hiệu chỉnh sửa (-25đ)" if forensics.isTampered else "Chưa phát hiện chỉnh sửa", "source": "forensicCheck", "status": "FAIL" if forensics.isTampered else "PASS"},
+            ]
+            if not (id_ok and (qr_ok or web_boost >= 10)):
+                cap_score = 79.0
+                cap_reason = "Thiếu mã QR hoặc nguồn web đối chứng -> khóa trần 79đ (VÀNG MẠNH)"
+
+        else:
+            # CERTIFICATE (Giấy chứng nhận / Giấy khen / Giấy xác nhận): MSSV & QR là thưởng tùy chọn (+10/+10), XANH >= 80 khi nguồn OK
+            green_threshold = 80.0
+            web_pts = min(20.0, web_boost)
+            rows = [
+                {"component": "base", "label": "Điểm nền tiếp nhận hồ sơ", "weight": 25.0, "score": 25.0, "detail": "Mặc định khi tệp hợp lệ", "source": "pipeline policy", "status": "PASS"},
+                {"component": "quality", "label": "Chất lượng ảnh (độ nét / phân giải)", "weight": 15.0, "score": 15.0 if quality.passed else 0.0, "detail": f"Ảnh rõ nét ({quality.qualityScore}/100 · nét {round(quality.blurScore)})" if quality.passed else "Chưa đạt chất lượng", "source": "qualityCheck", "status": "PASS" if quality.passed else "FAIL"},
+                {"component": "ocr", "label": "Trích xuất văn bản OCR tiếng Việt", "weight": 10.0, "score": 10.0 if ocr_ok else 0.0, "detail": "Đọc được nội dung chữ từ giấy" if ocr_ok else "Chưa đọc được chữ", "source": "ocrExtraction", "status": "PASS" if ocr_ok else "FAIL"},
+                {"component": "name_match", "label": "Khớp họ tên sinh viên (≥ 85%)", "weight": 20.0, "score": 20.0 if name_ok else 0.0, "detail": f"Tỷ lệ khớp {round(ocr.nameMatchRatio)}%", "source": "OCR + hồ sơ sinh viên", "status": "PASS" if name_ok else "REVIEW"},
+                {"component": "document_marks", "label": "Con dấu đỏ / Chữ ký xác nhận", "weight": 10.0, "score": 10.0 if has_mark else 0.0, "detail": ("Có dấu đỏ & chữ ký" if (has_seal and has_sig) else ("Có dấu đỏ" if has_seal else ("Có chữ ký" if has_sig else "Chưa thấy rõ dấu đỏ/chữ ký"))), "source": "documentMarks", "status": "PASS" if has_mark else "REVIEW"},
+                {"component": "public_source", "label": "Đối chiếu nguồn web công khai", "weight": 20.0, "score": web_pts, "detail": (f"{web.articleTitle} (+{int(web_pts)}đ)" if web_pts > 0 and web.articleTitle else (f"Khớp nguồn công khai (+{int(web_pts)}đ)" if web_pts > 0 else "Chưa tìm thấy nguồn web khớp")), "source": "webVerification", "status": "PASS" if web_pts >= 15 else ("REVIEW" if web_pts > 0 else "NOT_CHECKED")},
+                {"component": "student_code_bonus", "label": "Khớp MSSV (cộng thêm nếu có)", "weight": 10.0, "score": 10.0 if code_ok else 0.0, "detail": f"Khớp MSSV {ocr.studentCodeExtracted}" if code_ok else "Không có MSSV trên giấy (không bị trừ điểm)", "source": "OCR + hồ sơ sinh viên", "status": "PASS" if code_ok else "NOT_CHECKED"},
+                {"component": "qr_bonus", "label": "Mã QR xác minh (cộng thêm nếu có)", "weight": 10.0, "score": 10.0 if qr_ok else 0.0, "detail": "QR hợp lệ & khớp hoạt động" if qr_ok else "Không có mã QR trên giấy (không bị trừ điểm)", "source": "qrVerification", "status": "PASS" if qr_ok else "NOT_CHECKED"},
+                {"component": "tamper_penalty", "label": "Phân tích chỉnh sửa ảnh (Forensics)", "weight": 25.0, "score": tamper_penalty, "detail": "Phát hiện dấu hiệu chỉnh sửa (-25đ)" if forensics.isTampered else "Chưa phát hiện chỉnh sửa", "source": "forensicCheck", "status": "FAIL" if forensics.isTampered else "PASS"},
+            ]
+            has_source_ok = bool(web_pts >= 15.0 or qr_ok)
+            if not (name_ok and has_source_ok):
+                cap_score = 79.0
+                cap_reason = (
+                    "Chưa có nguồn web chính thống/báo chí hoặc QR xác minh -> khóa trần 79đ (VÀNG MẠNH, chờ cán bộ)"
+                    if name_ok
+                    else "Chưa khớp tên sinh viên ≥ 85% -> khóa trần 79đ (chờ cán bộ)"
+                )
+
+        if fatal_red:
+            for r in rows:
+                r["score"] = 0.0
+            final_score = 20.0 if is_non_evidence_junk else 0.0
+            return profile, label, final_score, rows, TierClassification.RED, True
+
+        raw_total = sum(r["score"] for r in rows)
+        final_score = max(0.0, min(100.0, raw_total))
+        review_required = False
+        # Nếu chưa có QR xác thực trực tiếp trên cổng trường (Câu hỏi 2: "Sinh viên có tham gia" vẫn chờ danh sách/cán bộ),
+        # không bao giờ hiển thị 100/100 tuyệt đối -> khóa trần 92đ (vẫn XANH hợp lệ, chừa 8đ cho bước xác nhận tham gia thực tế)
+        if cap_score is None and not qr_ok and final_score > 92.0:
+            rows.append({
+                "component": "participation_cap",
+                "label": "Chờ xác nhận danh sách tham gia (trần 92đ)",
+                "weight": 0.0,
+                "score": round(92.0 - final_score, 1),
+                "detail": "Chưa có mã QR xác thực gốc / danh sách điểm danh từ Trường — không cấp 100/100 tuyệt đối",
+                "source": "pipeline policy",
+                "status": "REVIEW",
+            })
+            final_score = 92.0
+        elif cap_score is not None and final_score > cap_score:
+            rows.append({
+                "component": "policy_cap",
+                "label": f"Giới hạn trần theo quy tắc ({int(cap_score)}đ)",
+                "weight": 0.0,
+                "score": round(cap_score - final_score, 1),
+                "detail": cap_reason or "Cần cán bộ xác minh trước khi xếp XANH",
+                "source": "pipeline policy",
+                "status": "REVIEW",
+            })
+            final_score = cap_score
+            review_required = True
+
+        # Mức ĐỎ luôn < 60 theo yêu cầu nghiệp vụ!
+        if final_score < 60.0:
+            tier = TierClassification.RED
+            review_required = True
+        elif final_score >= green_threshold and not review_required:
+            tier = TierClassification.GREEN
+        elif final_score >= (70.0 if profile == "CERTIFICATE" else 75.0):
+            tier = TierClassification.YELLOW_STRONG
+            review_required = True
+        else:
+            tier = TierClassification.YELLOW_WEAK
+            review_required = True
+
+        return profile, label, round(final_score, 1), rows, tier, review_required
 
     @staticmethod
     def _score_breakdown(score: float, checks: list[DocumentCheckItem], *, quality, ocr, web, qr, forensics, unresolved: bool) -> list[dict]:

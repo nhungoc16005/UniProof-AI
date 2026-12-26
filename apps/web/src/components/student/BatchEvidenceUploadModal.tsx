@@ -7,7 +7,10 @@ import {
   Eye,
   FileText,
   Loader2,
+  RotateCcw,
+  RotateCw,
   ScanText,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
   UploadCloud,
@@ -17,8 +20,10 @@ import {
 import { apiClient } from '../../lib/apiClient';
 import { getCriterionEvidencePolicy } from '../../lib/criterionEvidencePolicy';
 import { EVIDENCE_TYPE_OPTIONS, detectEvidenceTypeFromInspection } from '../../lib/evidenceTypes';
+import { normalizeAngle, rotateImageDataUrl } from '../../lib/imageRotate';
 import { Criterion, EvidenceInspectionResult } from '../../types';
 import { toast } from '../ui/Toast';
+import { ImageRotateModal } from './ImageRotateModal';
 
 interface BatchEvidenceUploadModalProps {
   open: boolean;
@@ -32,8 +37,10 @@ interface BatchEvidenceUploadModalProps {
 interface BatchItem {
   localId: string;
   file: File;
+  originalFileData: string;
   fileData: string;
   previewUrl: string;
+  rotationDeg: number;
   evidenceType: string;
   declaredActivityName: string;
   participationDate: string;
@@ -91,6 +98,8 @@ export const BatchEvidenceUploadModal: React.FC<BatchEvidenceUploadModalProps> =
   const [analyzeProgress, setAnalyzeProgress] = useState({ current: 0, total: 0 });
   const [previewImage, setPreviewImage] = useState<{ url: string; name: string; title: string } | null>(null);
   const [detailItemId, setDetailItemId] = useState<string | null>(null);
+  const [rotateItemId, setRotateItemId] = useState<string | null>(null);
+  const [rotatingId, setRotatingId] = useState<string | null>(null);
 
   const selectableCriteria = useMemo(() => {
     const filtered = criteria.filter((c) => getCriterionEvidencePolicy(c).required);
@@ -104,6 +113,10 @@ export const BatchEvidenceUploadModal: React.FC<BatchEvidenceUploadModalProps> =
   const detailItem = useMemo(
     () => (detailItemId ? items.find((it) => it.localId === detailItemId) || null : null),
     [detailItemId, items],
+  );
+  const rotateItem = useMemo(
+    () => (rotateItemId ? items.find((it) => it.localId === rotateItemId) || null : null),
+    [rotateItemId, items],
   );
 
   if (!open) return null;
@@ -128,8 +141,10 @@ export const BatchEvidenceUploadModal: React.FC<BatchEvidenceUploadModalProps> =
         nextItems.push({
           localId: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
           file,
+          originalFileData: fileData,
           fileData,
           previewUrl: isImage ? fileData : '',
+          rotationDeg: 0,
           evidenceType: 'GIAY_CHUNG_NHAN',
           declaredActivityName: '',
           participationDate: '',
@@ -160,8 +175,49 @@ export const BatchEvidenceUploadModal: React.FC<BatchEvidenceUploadModalProps> =
     setItems((prev) => prev.filter((it) => it.localId !== localId));
   };
 
-  const runAiBatchAnalysis = async () => {
-    const targets = items.filter((it) => it.aiStatus === 'IDLE' || it.aiStatus === 'FAILED');
+  const applyRotationToItem = (item: BatchItem, nextAngle: number, rotatedDataUrl: string) => {
+    const hadAi = item.aiStatus === 'DONE' || item.aiStatus === 'FAILED';
+    updateItem(item.localId, {
+      rotationDeg: nextAngle,
+      fileData: rotatedDataUrl,
+      previewUrl: rotatedDataUrl,
+      ...(hadAi
+        ? {
+            aiStatus: 'IDLE',
+            aiConfidence: null,
+            aiNameMatchRatio: null,
+            aiNote: '',
+            inspection: null,
+          }
+        : {}),
+    });
+    if (hadAi) {
+      toast.info('Đã xoay ảnh. Bấm "Phân tích tự động bằng AI" hoặc "Đọc lại AI" để OCR đọc theo chiều mới.');
+    }
+  };
+
+  const handleQuickRotate = async (item: BatchItem, deltaDeg: number) => {
+    if (!item.previewUrl || analyzingAll || savingAll || rotatingId) return;
+    const nextAngle = normalizeAngle(item.rotationDeg + deltaDeg);
+    setRotatingId(item.localId);
+    try {
+      const rotated = await rotateImageDataUrl(item.originalFileData, nextAngle, item.file.type || 'image/jpeg');
+      applyRotationToItem(item, nextAngle, rotated);
+    } catch {
+      toast.error('Không thể xoay ảnh này.');
+    } finally {
+      setRotatingId(null);
+    }
+  };
+
+  const runAiSingleAnalysis = async (localId: string) => {
+    const target = items.find((it) => it.localId === localId);
+    if (!target || analyzingAll || savingAll) return;
+    await runAiBatchAnalysis([target]);
+  };
+
+  const runAiBatchAnalysis = async (explicitTargets?: BatchItem[]) => {
+    const targets = explicitTargets ?? items.filter((it) => it.aiStatus === 'IDLE' || it.aiStatus === 'FAILED');
     if (!targets.length) {
       toast.info('Tất cả tệp hiện tại đã được phân tích.');
       return;
@@ -209,8 +265,30 @@ export const BatchEvidenceUploadModal: React.FC<BatchEvidenceUploadModalProps> =
           : 'NONE';
 
         const detectedType = detectEvidenceTypeFromInspection(res);
+        const sv = (res.sceneVision as any) || null;
+        const svClass = String(sv?.sceneClass || '');
+        const svConf = typeof sv?.sceneConfidence === 'number' ? sv.sceneConfidence : 0;
+        const isJunkPhoto = svClass === 'KHONG_PHAI_MINH_CHUNG' && svConf >= 0.72;
+        const sceneLabels: Record<string, string> = {
+          GIAY_HIEN_MAU: 'Giấy hiến máu',
+          GIAY_KHEN_GCN: 'Giấy khen / GCN',
+          SU_KIEN_HOI_TRUONG: 'Sự kiện hội trường',
+          SU_KIEN_TINH_NGUYEN: 'Sự kiện tình nguyện',
+          SU_KIEN_VAN_NGHE_THE_THAO: 'Văn nghệ / Thể thao',
+          SU_KIEN_CLB_NGAY_HOI: 'CLB / Ngày hội',
+          KHONG_PHAI_MINH_CHUNG: 'Không phải minh chứng',
+        };
+        const scenePrefix = svClass
+          ? `Model 2: ${sceneLabels[svClass] || svClass} (${Math.round(svConf * 100)}%)`
+          : '';
+        const computedAiNote = isJunkPhoto
+          ? `⚠️ ${scenePrefix} — Ảnh không phải minh chứng hợp lệ, vui lòng xóa hoặc thay tệp khác.`
+          : pred?.predictedLabelName
+          ? `${scenePrefix ? `${scenePrefix} · ` : ''}AI đề xuất: ${pred.predictedLabelName}`
+          : res.recommendation || 'Đã đọc xong tệp.';
+
         updateItem(target.localId, {
-          aiStatus: 'DONE',
+          aiStatus: isJunkPhoto ? 'FAILED' : 'DONE',
           evidenceType: detectedType || target.evidenceType,
           declaredActivityName: ocr?.activityNameExtracted?.trim() || target.declaredActivityName,
           participationDate: extractedDate || target.participationDate,
@@ -218,9 +296,7 @@ export const BatchEvidenceUploadModal: React.FC<BatchEvidenceUploadModalProps> =
           criterionId: matchedCriterion?.id || target.criterionId,
           aiConfidence: pred?.confidence != null ? Math.round(pred.confidence * 100) : null,
           aiNameMatchRatio: ocr?.available ? Math.round(ocr.nameMatchRatio ?? 0) : null,
-          aiNote: pred?.predictedLabelName
-            ? `AI đề xuất: ${pred.predictedLabelName}`
-            : res.recommendation || 'Đã đọc xong tệp.',
+          aiNote: computedAiNote,
           inspection: res,
         });
         successCount++;
@@ -365,7 +441,7 @@ export const BatchEvidenceUploadModal: React.FC<BatchEvidenceUploadModalProps> =
               Bấm để chọn nhiều ảnh / PDF minh chứng (tối đa {MAX_FILES} tệp, mỗi tệp ≤ 8 MB)
             </span>
             <span className="text-xs text-slate-500 mt-1">
-              Hỗ trợ giấy khen, giấy xác nhận, giấy hiến máu, vé check-in và ảnh chụp tham gia sự kiện
+              Hỗ trợ giấy chứng nhận / xác nhận, giấy khen, giấy hiến máu, danh sách tham gia và ảnh chụp tại sự kiện
             </span>
             <input
               type="file"
@@ -426,7 +502,7 @@ export const BatchEvidenceUploadModal: React.FC<BatchEvidenceUploadModalProps> =
                         {item.aiStatus === 'ANALYZING' && (
                           <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[11px] font-medium text-[#1D6FC2]">
                             <Loader2 className="h-3 w-3 animate-spin" />
-                            Đang đọc ảnh → OCR → PhoBERT...
+                            Đang đọc ảnh → OCR → XLM-RoBERTa...
                           </span>
                         )}
                         {item.aiStatus === 'DONE' && (
@@ -448,6 +524,17 @@ export const BatchEvidenceUploadModal: React.FC<BatchEvidenceUploadModalProps> =
                       </div>
 
                       <div className="flex items-center gap-1.5 shrink-0">
+                        {item.previewUrl && item.aiStatus === 'IDLE' && item.rotationDeg !== 0 && (
+                          <button
+                            type="button"
+                            disabled={analyzingAll || savingAll}
+                            onClick={() => void runAiSingleAnalysis(item.localId)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100 disabled:opacity-40 transition"
+                          >
+                            <Sparkles className="h-3.5 w-3.5" />
+                            Đọc lại AI
+                          </button>
+                        )}
                         {item.aiStatus === 'DONE' && item.inspection && (
                           <button
                             type="button"
@@ -472,30 +559,67 @@ export const BatchEvidenceUploadModal: React.FC<BatchEvidenceUploadModalProps> =
 
                     {/* Card Body */}
                     <div className="flex flex-col sm:flex-row items-start gap-3.5 p-3.5">
-                      {/* Thumbnail */}
-                      <div className="shrink-0">
+                      {/* Thumbnail + Xoay / Chỉnh nghiêng nhanh */}
+                      <div className="shrink-0 flex flex-col items-center gap-1.5 w-[96px]">
                         {item.previewUrl ? (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setPreviewImage({
-                                url: item.previewUrl,
-                                name: item.file.name,
-                                title: item.declaredActivityName || item.file.name,
-                              })
-                            }
-                            title="Bấm để phóng to ảnh"
-                            className="group relative h-[88px] w-[88px] overflow-hidden rounded-lg border border-slate-200 bg-slate-100 cursor-zoom-in focus:outline-none focus:ring-2 focus:ring-[#1D6FC2]"
-                          >
-                            <img
-                              src={item.previewUrl}
-                              alt={item.file.name}
-                              className="h-full w-full object-cover transition-transform duration-150 group-hover:scale-105"
-                            />
-                            <span className="absolute inset-0 flex items-center justify-center bg-slate-950/35 opacity-0 transition-opacity group-hover:opacity-100">
-                              <ZoomIn className="h-5 w-5 text-white drop-shadow" />
-                            </span>
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPreviewImage({
+                                  url: item.previewUrl,
+                                  name: item.file.name,
+                                  title: item.declaredActivityName || item.file.name,
+                                })
+                              }
+                              title="Bấm để phóng to ảnh"
+                              className="group relative h-[88px] w-[88px] overflow-hidden rounded-lg border border-slate-200 bg-slate-100 cursor-zoom-in focus:outline-none focus:ring-2 focus:ring-[#1D6FC2]"
+                            >
+                              <img
+                                src={item.previewUrl}
+                                alt={item.file.name}
+                                className="h-full w-full object-cover transition-transform duration-150 group-hover:scale-105"
+                              />
+                              {item.rotationDeg !== 0 && (
+                                <span className="absolute top-1 left-1 rounded bg-slate-900/75 px-1 py-0.5 text-[9px] font-bold text-white leading-none">
+                                  {item.rotationDeg > 0 ? `+${item.rotationDeg}°` : `${item.rotationDeg}°`}
+                                </span>
+                              )}
+                              <span className="absolute inset-0 flex items-center justify-center bg-slate-950/35 opacity-0 transition-opacity group-hover:opacity-100">
+                                <ZoomIn className="h-5 w-5 text-white drop-shadow" />
+                              </span>
+                            </button>
+                            <div className="flex items-center justify-center gap-1 w-full">
+                              <button
+                                type="button"
+                                disabled={analyzingAll || savingAll || rotatingId === item.localId}
+                                onClick={() => void handleQuickRotate(item, -90)}
+                                title="Xoay trái 90°"
+                                className="flex-1 inline-flex items-center justify-center rounded-md border border-slate-200 bg-slate-50 py-1 text-slate-600 hover:bg-blue-50 hover:text-[#1D6FC2] hover:border-blue-200 disabled:opacity-40 transition"
+                              >
+                                <RotateCcw className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={analyzingAll || savingAll || rotatingId === item.localId}
+                                onClick={() => void handleQuickRotate(item, 90)}
+                                title="Xoay phải 90°"
+                                className="flex-1 inline-flex items-center justify-center rounded-md border border-slate-200 bg-slate-50 py-1 text-slate-600 hover:bg-blue-50 hover:text-[#1D6FC2] hover:border-blue-200 disabled:opacity-40 transition"
+                              >
+                                <RotateCw className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={analyzingAll || savingAll || rotatingId === item.localId}
+                              onClick={() => setRotateItemId(item.localId)}
+                              title="Chỉnh góc nghiêng chi tiết (-45° đến +45°) có lưới căn thẳng"
+                              className="w-full inline-flex items-center justify-center gap-1 rounded-md border border-blue-200 bg-blue-50/70 px-1.5 py-1 text-[10px] font-semibold text-[#1D6FC2] hover:bg-blue-100 disabled:opacity-40 transition"
+                            >
+                              <SlidersHorizontal className="h-3 w-3" />
+                              Chỉnh góc
+                            </button>
+                          </>
                         ) : (
                           <div className="h-[88px] w-[88px] rounded-lg border border-slate-200 bg-slate-100 flex flex-col items-center justify-center text-slate-500 p-1">
                             <FileText className="h-6 w-6 mb-1" />
@@ -811,7 +935,7 @@ export const BatchEvidenceUploadModal: React.FC<BatchEvidenceUploadModalProps> =
                       </span>
                     </div>
                     <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-2 text-emerald-800">
-                      <span className="font-bold block">3. PhoBERT phân loại</span>
+                      <span className="font-bold block">3. XLM-RoBERTa phân loại</span>
                       <span>
                         {detailItem.aiConfidence != null ? `Tin cậy ${detailItem.aiConfidence}%` : 'Đã phân loại'}
                       </span>
@@ -819,12 +943,12 @@ export const BatchEvidenceUploadModal: React.FC<BatchEvidenceUploadModalProps> =
                   </div>
                 </div>
 
-                {/* 2. Top-3 PhoBERT dự đoán */}
+                {/* 2. Top-3 XLM-RoBERTa dự đoán */}
                 <div className="rounded-xl border border-slate-200 bg-white p-3.5">
                   <div className="flex items-center justify-between mb-2.5">
                     <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
                       <BarChart3 className="h-3.5 w-3.5 text-[#1D6FC2]" />
-                      Phần trăm dự đoán tiêu chí (PhoBERT)
+                      Phần trăm dự đoán tiêu chí (XLM-RoBERTa)
                     </p>
                   </div>
                   {(() => {
@@ -977,6 +1101,18 @@ export const BatchEvidenceUploadModal: React.FC<BatchEvidenceUploadModalProps> =
             </div>
           </div>
         </div>
+      )}
+      {/* Modal xoay & chỉnh nghiêng ảnh chi tiết */}
+      {rotateItem && rotateItem.previewUrl && (
+        <ImageRotateModal
+          open={Boolean(rotateItem)}
+          fileName={rotateItem.file.name}
+          originalDataUrl={rotateItem.originalFileData}
+          mimeType={rotateItem.file.type || 'image/jpeg'}
+          initialAngle={rotateItem.rotationDeg}
+          onClose={() => setRotateItemId(null)}
+          onApply={({ angle, rotatedDataUrl }) => applyRotationToItem(rotateItem, angle, rotatedDataUrl)}
+        />
       )}
     </div>
   );
