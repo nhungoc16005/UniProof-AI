@@ -73,7 +73,57 @@ CRITERION_HUMAN_NAMES: dict[str, str] = {
     "MUC_15": "Mục 15 (Cán bộ lớp / Đoàn / Hội xuất sắc được khen thưởng)",
     "MUC_16": "Mục 16 (Cán bộ đoàn thể được khen thưởng cấp Trường trở lên)",
     "KHONG_HOP_LE": "Không thuộc tiêu chí tính điểm ngoại khóa",
+    "HOC_VU_TU_DONG": "Minh chứng liên quan đến học vụ tự động, không thể tự phân loại",
 }
+
+_EXTRACURRICULAR_OVERRIDE_RE = re.compile(
+    r"(?:"
+    r"nghien\s+cuu\s+khoa\s+hoc|\bnckh\b|olympic|cuoc\s+thi\s+hoc\s+thuat|dat\s+giai|"
+    r"cau\s+lac\s+bo|\bclb\b|khoi\s+nghiep|doi\s+moi\s+sang\s+tao|"
+    r"tinh\s+nguyen|hien\s+mau|van\s+nghe|the\s+thao|giai\s+chay|hoi\s+thao|"
+    r"tuyen\s+truyen|sinh\s+hoat\s+cong\s+dan|ky\s+nang\s+mem|mua\s+he\s+xanh|tiep\s+suc\s+mua\s+thi|"
+    r"ban\s+to\s+chuc|cong\s+tac\s+vien|can\s+bo\s+(?:lop|doan|hoi)|bi\s+thu|lop\s+truong|"
+    r"ban\s+chap\s+hanh|cong\s+tac\s+doan|cong\s+tac\s+hoi|phong\s+trao\s+(?:thanh\s+nien|sinh\s+vien)|"
+    r"sinh\s+vien\s+5\s+tot"
+    r")",
+    re.IGNORECASE,
+)
+
+_AUTO_ACADEMIC_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (
+        re.compile(
+            r"(?:thanh\s+tich\s+(?:hoc\s+tap|xuat\s+sac\s+trong\s+hoc\s+tap)|"
+            r"ket\s+qua\s+hoc\s+tap|xep\s+loai\s+hoc\s+luc|hoc\s+luc\s+loai|"
+            r"hoc\s+bong\s+khuyen\s+khich\s+hoc\s+tap|khen\s+thuong\s+hoc\s+tap|"
+            r"sinh\s+vien\s+(?:gioi|xuat\s+sac)\s+nam\s+hoc|"
+            r"bang\s+diem|diem\s+trung\s+binh\s+(?:chung|hoc\s+ky|tich\s+luy)|\bgpa\b)",
+            re.IGNORECASE,
+        ),
+        "Giấy khen/bảng điểm kết quả học tập thuộc tiêu chí học vụ tự động (Mục 3).",
+    ),
+    (
+        re.compile(
+            r"(?:di\s+hoc\s+day\s+du|diem\s+danh\s+chuyen\s+can|xac\s+nhan\s+chuyen\s+can|"
+            r"khong\s+vi\s+pham\s+(?:quy\s+che|ky\s+luat|noi\s+quy))",
+            re.IGNORECASE,
+        ),
+        "Nội dung chuyên cần/kỷ luật thuộc tiêu chí học vụ tự động (Mục 1/7).",
+    ),
+)
+
+
+def detect_auto_academic_evidence(ocr_text: str, activity_name: str = "") -> Optional[str]:
+    """Phát hiện minh chứng thuộc nhóm học vụ tự động (học tập, bảng điểm, chuyên cần, kỷ luật) không do Model 1 phân loại."""
+    raw = f"{activity_name or ''}\n{ocr_text or ''}".strip()
+    if not raw:
+        return None
+    normalized = _normalize_vi_text(raw)
+    if _EXTRACURRICULAR_OVERRIDE_RE.search(normalized):
+        return None
+    for pat, reason in _AUTO_ACADEMIC_PATTERNS:
+        if pat.search(normalized):
+            return reason
+    return None
 
 _LOCK = threading.Lock()
 _BACKEND: Optional[str] = None  # "onnx" | "joblib" | None
@@ -248,13 +298,37 @@ def _predict_onnx(combined: str, meta: dict[str, Any]) -> tuple[list[str], list[
 
 def predict_rubric_criterion(ocr_text: str, activity_name: str = "") -> Optional[dict[str, Any]]:
     """Dự đoán tiêu chí Rubric DUT phù hợp nhất từ nội dung OCR + tên hoạt động."""
-    backend, meta = _ensure_loaded()
-    if backend is None:
-        return None
     raw_combined = f"{activity_name or ''}\n{ocr_text or ''}".strip()
     if not raw_combined:
         return None
     low_diacritic = _diacritic_ratio(raw_combined) < 0.03
+
+    auto_academic_reason = detect_auto_academic_evidence(ocr_text, activity_name)
+    if auto_academic_reason is not None:
+        return {
+            "predictedLabel": "HOC_VU_TU_DONG",
+            "predictedCriterionCode": None,
+            "predictedLabelName": CRITERION_HUMAN_NAMES["HOC_VU_TU_DONG"],
+            "isAutoAcademic": True,
+            "autoAcademicReason": auto_academic_reason,
+            "confidence": 0.95,
+            "topCandidates": [
+                {
+                    "label": "HOC_VU_TU_DONG",
+                    "criterionCode": None,
+                    "labelName": CRITERION_HUMAN_NAMES["HOC_VU_TU_DONG"],
+                    "probability": 0.95,
+                }
+            ],
+            "modelName": "auto_academic_guard",
+            "modelVersion": "1.0.0",
+            "inferenceBackend": "rule_guard",
+            "lowDiacriticOcr": low_diacritic,
+        }
+
+    backend, meta = _ensure_loaded()
+    if backend is None:
+        return None
     try:
         if backend == "onnx":
             onnx_input = _format_for_onnx(ocr_text, activity_name)

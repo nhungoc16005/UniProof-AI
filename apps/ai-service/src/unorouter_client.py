@@ -15,6 +15,7 @@ Hai chức năng được kiểm soát chặt theo nguyên tắc an toàn & dự
 from __future__ import annotations
 
 import base64
+import hashlib
 import io
 import json
 import logging
@@ -32,6 +33,7 @@ logger = logging.getLogger(__name__)
 # Mạch ngắt nhanh (circuit breaker) ngắn hạn khi kênh :free bị 429 để tránh làm chậm pipeline
 _RATE_LIMITED_UNTIL: float = 0.0
 _VISION_MODEL_COOLDOWN_UNTIL: dict[str, float] = {}
+_ACTIVITY_REFINE_CACHE: dict[str, dict[str, Any]] = {}
 
 _VISION_REFUSAL_RE = re.compile(
     r"(?:chưa\s+thấy\s+(?:hình\s+)?ảnh|không\s+thấy\s+(?:hình\s+)?ảnh|không\s+nhận\s+được\s+(?:hình\s+)?ảnh|"
@@ -337,4 +339,184 @@ class UnoRouterClient:
                     return text, model
         except Exception as err:
             logger.debug("UnoRouter Vision OCR lỗi, giữ VietOCR Offline: %s", err)
+        return None
+
+    @staticmethod
+    async def refine_activity_label(
+        *,
+        sanitized_ocr_text: str,
+        evidence_type: str = "",
+        local_candidate: Optional[str] = None,
+    ) -> Optional[dict[str, Any]]:
+        """
+        Dùng LLM API (UnoRouter :free, 0% PII — văn bản đã qua tường lửa PII 3 lớp) để chuẩn hóa
+        tên hoạt động / sự kiện chính xác từ nội dung OCR (tránh bám nhầm khẩu hiệu/tiêu ngữ như
+        'HIẾN MÁU CỨU NGƯỜI MỘT NGHĨA CỬ CAO ĐẸP').
+        Trả về dict: {activityName: str, modelUsed: str} hoặc None nếu lỗi/429/tắt cờ.
+        """
+        global _RATE_LIMITED_UNTIL
+        has_gemini = bool((settings.GEMINI_API_KEY or "").strip())
+        has_unorouter = UnoRouterClient.is_configured()
+        if not settings.UNOROUTER_ACTIVITY_REFINE_ENABLED or (not has_gemini and not has_unorouter):
+            return None
+        cleaned_ocr = re.sub(r"\s+", " ", str(sanitized_ocr_text or "")).strip()
+        if len(cleaned_ocr) < 15:
+            return None
+
+        cache_key = hashlib.sha256(f"{evidence_type}|{cleaned_ocr[:900]}".encode("utf-8")).hexdigest()
+        if cache_key in _ACTIVITY_REFINE_CACHE:
+            return _ACTIVITY_REFINE_CACHE[cache_key]
+
+        prompt = (
+            "Bạn là trợ lý chuẩn hóa tên hoạt động/sự kiện và phân loại tiêu chí Điểm rèn luyện (Rubric) cho sinh viên Việt Nam.\n"
+            "Dựa trên văn bản OCR (đã ẩn thông tin cá nhân) dưới đây, hãy trả về:\n"
+            "1) `activityName`: Tên hoạt động / sự kiện ngắn gọn, chính xác (<= 110 ký tự).\n"
+            "2) `rubricLabel`: ĐÚNG 1 mã nhãn phù hợp nhất trong 12 mã sau:\n"
+            "   - MUC_4: Tham gia CLB học thuật, nhóm nghiên cứu, khởi nghiệp đổi mới sáng tạo\n"
+            "   - MUC_5: Tham gia / đạt giải nghiên cứu khoa học (NCKH), Olympic môn học, cuộc thi học thuật\n"
+            "   - MUC_8: Giáo dục chính trị tư tưởng, kỹ năng mềm, hội thảo, talkshow, sinh hoạt công dân, hướng dẫn nội quy\n"
+            "   - MUC_9: Văn hóa, văn nghệ, thể thao, hội thao, giải chạy, marathon\n"
+            "   - MUC_10: Tuyên truyền pháp luật, phòng chống tội phạm, tệ nạn xã hội, an toàn giao thông\n"
+            "   - MUC_12: Phục vụ cộng đồng, công ích, tình nguyện, hiến máu tình nguyện, Mùa hè xanh, Tiếp sức mùa thi\n"
+            "   - MUC_13: Ban tổ chức (BTC), cộng tác viên (CTV), hỗ trợ tổ chức sự kiện của lớp/Khoa/Trường\n"
+            "   - MUC_14: Hoàn thành tốt nhiệm vụ cán bộ lớp, Đoàn, Hội, CLB\n"
+            "   - MUC_15: Cán bộ lớp/Đoàn/Hội hoàn thành xuất sắc nhiệm vụ và được khen thưởng (cấp Khoa/CLB/Liên chi)\n"
+            "   - MUC_16: Cán bộ đoàn thể được khen thưởng cấp Trường / Đại học / Thành phố trở lên\n"
+            "   - HOC_VU_TU_DONG: Giấy khen thành tích học tập loại Giỏi/Xuất sắc, học bổng khuyến khích học tập, bảng điểm/GPA, chuyên cần, không vi phạm quy chế\n"
+            "   - KHONG_HOP_LE: Không phải minh chứng điểm rèn luyện hợp lệ\n\n"
+            f"- Loại minh chứng dự kiến: {evidence_type or 'chưa rõ'}\n"
+            f"- Gợi ý tên cục bộ hiện tại (có thể sai): {local_candidate or '(trống)'}\n"
+            f"- Nội dung OCR đã ẩn PII:\n{cleaned_ocr[:1200]}\n\n"
+            "QUY TẮC BẮT BUỘC:\n"
+            "- TUYỆT ĐỐI KHÔNG lấy khẩu hiệu, tiêu ngữ, quốc hiệu làm `activityName` (VD: 'Hiến máu cứu người một nghĩa cử cao đẹp', 'Độc lập - Tự do - Hạnh phúc', 'Cộng hòa XHCN Việt Nam').\n"
+            "- Nếu là Giấy chứng nhận hiến máu tình nguyện -> `activityName`: 'Hiến máu tình nguyện' (kèm ngắn gọn cơ sở tiếp nhận nếu rõ), `rubricLabel`: 'MUC_12'.\n"
+            "- Tự sửa lỗi dấu gạch nối OCR rõ ràng (VD: '2023?2024' -> '2023-2024'). KHÔNG đưa họ tên sinh viên, MSSV, CCCD vào `activityName`.\n"
+            'Chỉ trả về 1 JSON thuần (không giải thích ngoài JSON): '
+            '{"activityName": "...", "rubricLabel": "MUC_12", "confidence": 0.95}'
+        )
+
+        valid_rubric_labels = {
+            "MUC_4", "MUC_5", "MUC_8", "MUC_9", "MUC_10",
+            "MUC_12", "MUC_13", "MUC_14", "MUC_15", "MUC_16",
+            "HOC_VU_TU_DONG", "KHONG_HOP_LE",
+        }
+
+        def _accept_activity_name(raw_content: str, model_tag: str) -> Optional[dict[str, Any]]:
+            parsed = _extract_json_object(raw_content)
+            if not parsed:
+                return None
+            act_name = re.sub(r"\s+", " ", str(parsed.get("activityName") or "")).strip(" \"'“”")
+            rubric_label = str(parsed.get("rubricLabel") or "").strip().upper()
+            if rubric_label not in valid_rubric_labels:
+                rubric_label = ""
+            try:
+                conf_val = float(parsed.get("confidence", 0.9))
+                conf_val = max(0.5, min(0.99, conf_val))
+            except (TypeError, ValueError):
+                conf_val = 0.9
+            valid_name = (
+                4 <= len(act_name) <= 140
+                and not re.search(
+                    r"ngh[ĩi]a\s+c[ửu]\s+cao\s+[đd][ẹe]p|c[ộo]ng\s+h[òo]a\s+x[ãa]\s+h[ộo]i",
+                    act_name,
+                    re.IGNORECASE,
+                )
+            )
+            if valid_name or rubric_label:
+                result = {
+                    "activityName": act_name if valid_name else None,
+                    "rubricLabel": rubric_label or None,
+                    "confidence": round(conf_val, 4),
+                    "modelUsed": model_tag,
+                }
+                if len(_ACTIVITY_REFINE_CACHE) > 256:
+                    _ACTIVITY_REFINE_CACHE.clear()
+                _ACTIVITY_REFINE_CACHE[cache_key] = result
+                return result
+            return None
+
+        # Ưu tiên 1: Gemini API (nhanh, hạn mức cao hơn UnoRouter :free 1 req/phút)
+        if has_gemini:
+            gemini_key = settings.GEMINI_API_KEY.strip()
+            gemini_models = list(
+                dict.fromkeys(
+                    [
+                        settings.GEMINI_SEARCH_MODEL,
+                        "gemini-2.5-flash",
+                        "gemini-2.0-flash",
+                    ]
+                )
+            )
+            try:
+                async with httpx.AsyncClient(timeout=6.0, follow_redirects=True) as client:
+                    for gm in gemini_models:
+                        if not gm:
+                            continue
+                        g_url = f"https://generativelanguage.googleapis.com/v1beta/models/{gm}:generateContent?key={gemini_key}"
+                        try:
+                            resp = await client.post(
+                                g_url,
+                                json={
+                                    "contents": [{"parts": [{"text": prompt}]}],
+                                    "generationConfig": {"temperature": 0.0, "maxOutputTokens": 140},
+                                },
+                            )
+                        except httpx.HTTPError:
+                            continue
+                        if resp.status_code != 200:
+                            continue
+                        gdata = resp.json()
+                        parts = (((gdata.get("candidates") or [{}])[0].get("content") or {}).get("parts")) or []
+                        content = "".join(str(p.get("text") or "") for p in parts).strip()
+                        accepted = _accept_activity_name(content, f"gemini:{gm}")
+                        if accepted:
+                            return accepted
+            except Exception as exc:
+                logger.debug("Gemini Activity Refine lỗi, thử fallback UnoRouter: %s", exc)
+
+        # Ưu tiên 2: UnoRouter OpenAI-compatible (:free models)
+        if not has_unorouter or time.time() < _RATE_LIMITED_UNTIL:
+            return None
+
+        models = _parse_models(settings.UNOROUTER_TEXT_MODELS)[:3]
+        if not models:
+            return None
+
+        endpoint = f"{settings.UNOROUTER_BASE_URL.rstrip('/')}/chat/completions"
+        headers = {
+            "Authorization": f"Bearer {settings.UNOROUTER_API_KEY.strip()}",
+            "Content-Type": "application/json",
+            "User-Agent": "EduPoint-AI/1.0",
+        }
+
+        try:
+            async with httpx.AsyncClient(timeout=min(settings.UNOROUTER_TIMEOUT_SECONDS, 7.0), follow_redirects=True) as client:
+                for model in models:
+                    try:
+                        resp = await client.post(
+                            endpoint,
+                            headers=headers,
+                            json={
+                                "model": model,
+                                "messages": [{"role": "user", "content": prompt}],
+                                "temperature": 0.0,
+                                "max_tokens": 140,
+                            },
+                        )
+                    except httpx.HTTPError:
+                        continue
+                    if resp.status_code == 429:
+                        _RATE_LIMITED_UNTIL = time.time() + 18.0
+                        logger.info("UnoRouter Activity Refine gặp 429 trên %s -> giữ nguyên tên từ NER/Regex.", model)
+                        return None
+                    if resp.status_code != 200:
+                        continue
+                    data = resp.json()
+                    msg = (data.get("choices") or [{}])[0].get("message") or {}
+                    content = (msg.get("content") or "").strip()
+                    accepted = _accept_activity_name(content, model)
+                    if accepted:
+                        return accepted
+        except Exception as exc:
+            logger.debug("UnoRouter Activity Refine lỗi: %s", exc)
         return None

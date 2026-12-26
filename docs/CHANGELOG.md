@@ -1,5 +1,55 @@
 # Nhật ký công việc
 
+## 2026-12-26 — Chuẩn hóa Tên hoạt động / sự kiện & thẩm định phân loại tiêu chí Rubric sau OCR qua AI API (0% PII)
+
+- **Phạm vi:** [unorouter_client.py](../apps/ai-service/src/unorouter_client.py), [pipeline_orchestrator.py](../apps/ai-service/src/pipeline_orchestrator.py), [ocr_extractor.py](../apps/ai-service/src/ocr_extractor.py), [config.py](../apps/ai-service/src/config.py). Không thay đổi schema DB hay API contract.
+- **Thay đổi:**
+  - Nâng cấp `UnoRouterClient.refine_activity_label(...)` (bật qua cờ `UNOROUTER_ACTIVITY_REFINE_ENABLED=true`, ưu tiên Gemini API rồi fallback UnoRouter `:free`, cache SHA-256 trong RAM, circuit breaker 429, fallback êm ái về NER/Model 1 khi mất mạng): sau bước OCR, văn bản đi qua tường lửa PII 3 lớp `sanitize_event_text_for_llm` (0% họ tên/MSSV/CCCD/ngày sinh gửi ra ngoài) rồi gọi AI API đồng thời:
+    1. Chuẩn hóa đúng **Tên hoạt động / sự kiện** (loại bỏ khẩu hiệu/tiêu ngữ như `"HIẾN MÁU CỨU NGƯỜI MỘT NGHĨA CỬ CAO ĐẸP"`, tự sửa lỗi dấu gạch nối OCR `2023?2024` → `2023-2024`).
+    2. Kiểm tra & gắn nhãn đúng **Tiêu chí Rubric** trong 12 mã (`MUC_4`, `MUC_5`, `MUC_8`, `MUC_9`, `MUC_10`, `MUC_12`, `MUC_13`, `MUC_14`, `MUC_15`, `MUC_16`, `HOC_VU_TU_DONG`, `KHONG_HOP_LE`) và cập nhật `rubricPrediction` (`inferenceBackend: "llm_api_verified"`).
+  - Bổ sung chốt chặn cục bộ trong `ocr_extractor.py` để kể cả khi offline, giấy hiến máu không bị lấy nhầm khẩu hiệu mà chuẩn hóa về `"Hiến máu tình nguyện"`.
+- **Kiểm chứng:** Test trực tiếp `refine_activity_label` qua Gemini (`gemini-3.5-flash-lite`):
+  - Giấy hiến máu → `activityName: "Hiến máu tình nguyện tại Viện Huyết học - Truyền máu Trung ương"`, `rubricLabel: "MUC_12"` (`0.98`).
+  - Giấy khen học tập loại Giỏi `2023?2024` → `activityName: "Đạt thành tích học tập loại Giỏi năm học 2023-2024"`, `rubricLabel: "HOC_VU_TU_DONG"` (`0.95`).
+  - GCN Cộng tác viên BTC Ngày hội việc làm → `activityName: "Cộng tác viên Ban tổ chức Ngày hội việc làm DUT 2025"`, `rubricLabel: "MUC_13"` (`0.95`).
+
+## 2026-12-26 — Bổ sung bộ dữ liệu train dấu gạch ngang/ngoặc cong cho gói Kaggle OCR v2 & lọc tiêu chí Model 1 + chặn minh chứng học vụ tự động
+
+- **Phạm vi:**
+  - [build_kaggle_ocr_v2_offline.py](../research/kaggle-ocr-v2/build_kaggle_ocr_v2_offline.py), `research/kaggle-ocr-v2/edupoint_ocr_v2_kaggle_dataset.zip`, [EduPoint_OCR_v2_Transformer_Blur_360_Kaggle.ipynb](../research/kaggle-ocr-v2/EduPoint_OCR_v2_Transformer_Blur_360_Kaggle.ipynb).
+  - [predictor.py](../apps/ai-service/src/predictor.py) (`detect_auto_academic_evidence`, nhãn `HOC_VU_TU_DONG`).
+  - [BatchEvidenceUploadModal.tsx](../apps/web/src/components/student/BatchEvidenceUploadModal.tsx).
+  - Không thay đổi schema DB, migration, API contract chính hay business rules (đúng chính sách `criterionEvidencePolicy.ts` sẵn có).
+- **Cập nhật gói train OCR v2 (fix lỗi đọc `-`/`–`/`—` thành `?`):**
+  - Sinh thêm `1.200` ảnh dòng chữ synthetic (`syn_punct_0001`..`syn_punct_1200`) dùng các font giấy khen tiếng Việt (Times New Roman, Georgia, Palatino, Bookman, Arial, Calibri, Cambria, Segoe UI, Tahoma, Verdana — gồm cả Regular/Bold/Italic) chứa en-dash (`–`), em-dash (`—`), minus (`−`), hyphen (`-`) và ngoặc cong (`“...”`) quy chuẩn về nhãn ASCII `-` và `"` trong tập `train` (`val`/`test` giữ 100% ảnh thật, `0%` rò rỉ `doc_id`).
+  - Bổ sung `clean_teacher_punct` trong notebook Kaggle OCR v2 để làm sạch lỗi Teacher `vgg_transformer` ép `–`/`—`/`“”` thành `?` trước khi fine-tune.
+- **Lọc dropdown Rubric theo Model 1 & chặn minh chứng học vụ tự động:**
+  - Sửa dropdown **Tiêu chí Rubric áp dụng** trong `BatchEvidenceUploadModal.tsx` dùng `selectableCriteria` (chỉ giữ 10 mục Model 1: Mục `4, 5, 8, 9, 10, 12, 13, 14, 15, 16`; bỏ 6 mục học vụ tự động / mặc định đạt Mục `1, 2, 3, 6, 7, 11`).
+  - Thêm bộ phát hiện `detect_auto_academic_evidence` trong `predictor.py` (trả `predictedLabel: "HOC_VU_TU_DONG"`, `isAutoAcademic: true`, không chặn nhầm NCKH/Olympic/CLB/tình nguyện/cán bộ Đoàn-Hội) và xử lý văng cảnh báo trên `BatchEvidenceUploadModal.tsx`: hiển thị rõ **"Minh chứng liên quan đến học vụ tự động, không thể tự phân loại"**, xóa chọn tiêu chí và chặn lưu cho tới khi người dùng bỏ tệp đó.
+- **Kiểm chứng:**
+  - `npx tsc --noEmit` (`apps/web`): **PASS** (`0` lỗi).
+  - Unit check 6 kịch bản `predict_rubric_criterion` (học tập loại Giỏi, bảng điểm GPA, không vi phạm quy chế → `HOC_VU_TU_DONG`; NCKH → `MUC_5`, hiến máu → `MUC_12`, cán bộ Đoàn → không bị chặn): **PASS** (`6/6`).
+  - Sinh 1.200 mẫu synthetic `syn_punct_*` & đóng gói `edupoint_ocr_v2_kaggle_dataset.zip` + AST-validate notebook Kaggle OCR v2: **PASS**.
+
+## 2026-12-26 — Cập nhật Model 2 thế hệ v2 (`ConvNeXt-Small @ 384px`, `89,90%` Acc / `84,14%` Macro-F1) vào báo cáo PBL6 (`BaoCao_PBL6_Final_v15.docx`)
+
+- **Phạm vi:** Tải [edupoint_model2_v2_kaggle_results.zip](../research/kaggle-model2-v2/edupoint_model2_v2_kaggle_results.zip) (`404,8 MB`) từ Google Drive về `research/kaggle-model2-v2/results/` và cập nhật trực tiếp phần Model 2 từ bản `BaoCao_PBL6_Final_v14.docx` (`81` trang) sang [BaoCao_PBL6_Final_v15.docx](bao-cao/BaoCao_PBL6_Final_v15.docx), giữ nguyên 100% định dạng, bảng biểu và toàn bộ nội dung không liên quan. Không thay đổi mã nguồn ứng dụng, schema DB, API contract hay business rules.
+- **Số liệu Model 2 v2 đối chiếu từ `event_scene_classifier.meta.json` và `model2_v2_highres_comparison.csv` (`842` ảnh train / `99` ảnh test thật, 0% rò rỉ):**
+  - `ConvNeXt-Small @ 384px` (chọn triển khai, `189,42 MB`, Best Epoch `22`): Clean & TTA-3 Accuracy **`89,90%` (`89/99`)**, Macro-F1 **`84,14%`** (vượt `EfficientNet-B0 @ 224px` `82,83% / 73,08%`, `EfficientNet-B3 @ 300px` `82,83% / 72,31%` và `Ensemble TTA-3` `89,90% / 83,55%`).
+- **Các vị trí cập nhật có chọn lọc trong `BaoCao_PBL6_Final_v15.docx`:**
+  - Lời nói đầu, Mục `1.1.2`, Bảng `1.4`, Bảng `3.1` (Tầng 2), Mục `3.3`, Bảng `4.2`, Mục `4.2.2`, Bảng `4.5`, bổ sung **Bảng 4.5 (tiếp)** so sánh 4 cấu hình Model 2 v2 và chèn 2 biểu đồ 300 DPI (**Hình 4.6a-1** `01_highres_comparison.png`, **Hình 4.6a-2** `02_ensemble_confusion_matrix.png`), đồng bộ Mục `5.1`, `5.2`, Bảng `5.1` và Phụ lục.
+- **Kiểm chứng:** Mở kiểm tra cấu trúc XML bằng `python-docx` (`483` đoạn văn, `46` bảng, `49` hình nhúng, `0` lỗi).
+
+## 2026-12-26 — Cập nhật báo cáo đồ án PBL6 (`BaoCao_PBL6_Final_v12.docx`) theo đúng 4 mô hình AI hiện hành
+
+- **Phạm vi:** [BaoCao_PBL6_Final_v12.docx](bao-cao/BaoCao_PBL6_Final_v12.docx) (tạo từ bản gốc `BaoCao_PBL6_Final_v11.docx`, giữ nguyên bìa, mục lục, định dạng, Chương 1–2, Mục 4.3–4.4, Tài liệu tham khảo và Phụ lục). Không thay đổi mã nguồn ứng dụng, schema DB, API contract hay business rules.
+- **Nội dung cập nhật (đối chiếu trực tiếp với `apps/ai-service/model/` và kết quả thực nghiệm trong `research/`):**
+  - **Lời nói đầu & Mục 1.1.2:** Cập nhật phạm vi AI gồm đủ 4 mô hình đang vận hành (`XLM-RoBERTa Base v4.0.0`, `XLM-RoBERTa-Base NER ONNX INT8`, `EfficientNet-B0 + Multimodal Late Fusion`, `MobileNetV3-Small 360°`).
+  - **Chương 3 (Bảng 3.1, Mục 3.2.2, Bảng 3.2, Mục 3.3):** Cập nhật chuỗi 6 tầng, bổ sung cơ chế xoay ảnh 360° hai tầng, phục hồi mờ/khử dấu đỏ/lọc rác viền hoa văn & tách cột `x_gap`, Vision OCR dự phòng thông minh (`Gemini Vision → UnoRouter Vision → VietOCR Offline`), mô hình NER ngữ cảnh 11 nhãn BIO (`266,42 MB`), quy tắc thang điểm 5 nhóm minh chứng (trần `79đ` cho nguồn mạng xã hội, trần `92đ` khi chưa có QR/điểm danh), và `EfficientNet-B0` (`653` ảnh train / `99` ảnh test) kết hợp Multimodal Late Fusion (`87,88%` Accuracy / `81,24%` Macro-F1).
+  - **Chương 4 (Mục 4.2.2, Bảng 4.5, bổ sung Mục 4.2.3, Bảng 4.5a, Bảng 4.5b và 3 biểu đồ 300 DPI `Hình 4.6a–4.6c`):** Chèn biểu đồ đối chiếu Vision-Only vs Multimodal Late Fusion và đầy đủ bảng so sánh 3 phương pháp NER (`Baseline Regex 39,89%` vs `DistilBERT 93,10%` vs `XLM-RoBERTa-Base NER 95,92%`, 20 mẫu OCR thật `64,25%`, Stress-test nhiễu OCR `99,19%`).
+  - **Chương 5 (Mục 5.1, 5.2, Bảng 5.1):** Đồng bộ kết luận số liệu mới, ghi rõ 2 gói huấn luyện nâng cấp v2 đã đóng gói trên Kaggle (`Model 2 v2` 851 ảnh và `OCR v2`) vào hạn chế và lộ trình Giai đoạn 1.
+- **Kiểm chứng:** Mở và đọc kiểm tra lại bằng `python-docx` (`370` đoạn văn, `46` bảng, `37` hình nhúng, không lỗi cấu trúc XML). Lưu ý: mở file trong Word cần bấm **Update Field** trên Mục lục / Danh mục hình vẽ / Danh mục bảng biểu để Word tự tính lại số trang mới.
+
 ## 2026-12-26 — Lượng tử hóa Model NER sang ONNX INT8 (`266,42 MB`), đóng gói Drive cho nhóm & kiểm thử E2E 5 kịch bản
 
 - **Phạm vi:** `apps/ai-service/model/ner_certificate_quantized/model_quantized.onnx` (đóng gói lên Google Drive, không commit file >100MB vào Git), [run_e2e_5_scenarios.py](../research/kaggle-ner/run_e2e_5_scenarios.py), [edupoint_production_ner_ocr_models.zip](../research/kaggle-ner/edupoint_production_ner_ocr_models.zip).

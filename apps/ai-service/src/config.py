@@ -68,6 +68,7 @@ class Settings(BaseSettings):
     UNOROUTER_API_KEY: str = os.getenv("UNOROUTER_API_KEY", "")
     UNOROUTER_BASE_URL: str = os.getenv("UNOROUTER_BASE_URL", "https://api.unorouter.com/v1")
     UNOROUTER_WEB_JUDGE_ENABLED: bool = os.getenv("UNOROUTER_WEB_JUDGE_ENABLED", "true").lower() == "true"
+    UNOROUTER_ACTIVITY_REFINE_ENABLED: bool = os.getenv("UNOROUTER_ACTIVITY_REFINE_ENABLED", "true").lower() == "true"
     UNOROUTER_VISION_FALLBACK_ENABLED: bool = os.getenv("UNOROUTER_VISION_FALLBACK_ENABLED", "false").lower() == "true"
     UNOROUTER_VISION_PRIMARY: bool = os.getenv("UNOROUTER_VISION_PRIMARY", "false").lower() == "true"
     UNOROUTER_VISION_MIN_CONFIDENCE: float = float(os.getenv("UNOROUTER_VISION_MIN_CONFIDENCE", "86.0"))

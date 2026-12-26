@@ -292,8 +292,16 @@ class OcrExtractorService:
             ocr_activity_name = regex_activity
         else:
             ocr_activity_name = ner_activity or regex_activity
-        if not ocr_activity_name and (evidence_type == EvidenceType.GIAY_HIEN_MAU.value or re.search(r"hi[ếê]n\s+m[áa]u", raw_text, re.IGNORECASE)):
-            ocr_activity_name = "Hiến máu tình nguyện"
+        if (
+            evidence_type == EvidenceType.GIAY_HIEN_MAU.value
+            or re.search(r"hi[ếê]n\s+m[áa]u", raw_text, re.IGNORECASE)
+        ):
+            if not ocr_activity_name or re.search(
+                r"ngh[ĩi]a\s+c[ửu]\s+cao\s+[đd][ẹe]p|hi[ếê]n\s+m[áa]u\s+c[ứu]u\s+ng[ươư][ờo]i",
+                ocr_activity_name,
+                re.IGNORECASE,
+            ):
+                ocr_activity_name = "Hiến máu tình nguyện"
         if ocr_activity_name and "70.3" in raw_text:
             ocr_activity_name = re.sub(r"\b70[.,]?33?\b", "70.3", ocr_activity_name)
         activity_name_ratio = 0.0

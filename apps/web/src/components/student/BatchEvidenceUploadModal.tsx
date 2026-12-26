@@ -49,6 +49,8 @@ interface BatchItem {
   activityId?: string;
   dateSource: 'OCR' | 'EXIF' | 'MANUAL' | 'NONE';
   aiStatus: 'IDLE' | 'ANALYZING' | 'DONE' | 'FAILED';
+  isAutoAcademicRejected?: boolean;
+  isJunkRejected?: boolean;
   aiConfidence: number | null;
   aiNote: string;
   aiNameMatchRatio: number | null;
@@ -269,6 +271,8 @@ export const BatchEvidenceUploadModal: React.FC<BatchEvidenceUploadModalProps> =
         const svClass = String(sv?.sceneClass || '');
         const svConf = typeof sv?.sceneConfidence === 'number' ? sv.sceneConfidence : 0;
         const isJunkPhoto = svClass === 'KHONG_PHAI_MINH_CHUNG' && svConf >= 0.72;
+        const isAutoAcademic =
+          pred?.predictedLabel === 'HOC_VU_TU_DONG' || Boolean((pred as any)?.isAutoAcademic);
         const sceneLabels: Record<string, string> = {
           GIAY_HIEN_MAU: 'Giấy hiến máu',
           GIAY_KHEN_GCN: 'Giấy khen / GCN',
@@ -281,25 +285,35 @@ export const BatchEvidenceUploadModal: React.FC<BatchEvidenceUploadModalProps> =
         const scenePrefix = svClass
           ? `Model 2: ${sceneLabels[svClass] || svClass} (${Math.round(svConf * 100)}%)`
           : '';
-        const computedAiNote = isJunkPhoto
+        const computedAiNote = isAutoAcademic
+          ? 'Minh chứng liên quan đến học vụ tự động, không thể tự phân loại.'
+          : isJunkPhoto
           ? `⚠️ ${scenePrefix} — Ảnh không phải minh chứng hợp lệ, vui lòng xóa hoặc thay tệp khác.`
           : pred?.predictedLabelName
           ? `${scenePrefix ? `${scenePrefix} · ` : ''}AI đề xuất: ${pred.predictedLabelName}`
           : res.recommendation || 'Đã đọc xong tệp.';
 
+        if (isAutoAcademic) {
+          toast.error(`Tệp "${target.file.name}": Minh chứng liên quan đến học vụ tự động, không thể tự phân loại.`);
+        }
+
         updateItem(target.localId, {
-          aiStatus: isJunkPhoto ? 'FAILED' : 'DONE',
+          aiStatus: isAutoAcademic || isJunkPhoto ? 'FAILED' : 'DONE',
+          isAutoAcademicRejected: isAutoAcademic,
+          isJunkRejected: isJunkPhoto,
           evidenceType: detectedType || target.evidenceType,
           declaredActivityName: ocr?.activityNameExtracted?.trim() || target.declaredActivityName,
           participationDate: extractedDate || target.participationDate,
           dateSource: nextDateSource,
-          criterionId: matchedCriterion?.id || target.criterionId,
-          aiConfidence: pred?.confidence != null ? Math.round(pred.confidence * 100) : null,
+          criterionId: isAutoAcademic || isJunkPhoto ? '' : matchedCriterion?.id || target.criterionId,
+          aiConfidence: isAutoAcademic ? null : pred?.confidence != null ? Math.round(pred.confidence * 100) : null,
           aiNameMatchRatio: ocr?.available ? Math.round(ocr.nameMatchRatio ?? 0) : null,
           aiNote: computedAiNote,
           inspection: res,
         });
-        successCount++;
+        if (!isAutoAcademic && !isJunkPhoto) {
+          successCount++;
+        }
       } catch (err: any) {
         const msg = err?.response?.data?.message || 'AI chưa khả dụng, bạn có thể tự điền thông tin.';
         updateItem(target.localId, {
@@ -317,6 +331,18 @@ export const BatchEvidenceUploadModal: React.FC<BatchEvidenceUploadModalProps> =
 
   const handleSaveAll = async () => {
     if (!items.length) return;
+    const rejectedAutoAcademic = items.find((it) => it.isAutoAcademicRejected);
+    if (rejectedAutoAcademic) {
+      toast.error(
+        `Tệp "${rejectedAutoAcademic.file.name}" là minh chứng liên quan đến học vụ tự động, không thể tự phân loại. Vui lòng xóa tệp này trước khi lưu.`,
+      );
+      return;
+    }
+    const rejectedJunk = items.find((it) => it.isJunkRejected);
+    if (rejectedJunk) {
+      toast.error(`Tệp "${rejectedJunk.file.name}" không phải minh chứng hợp lệ. Vui lòng xóa tệp này trước khi lưu.`);
+      return;
+    }
     const invalid = items.find((it) => !it.criterionId || !it.declaredActivityName.trim());
     if (invalid) {
       toast.error('Mỗi minh chứng cần có Tên hoạt động và Tiêu chí áp dụng.');
@@ -487,7 +513,11 @@ export const BatchEvidenceUploadModal: React.FC<BatchEvidenceUploadModalProps> =
                   <div
                     key={item.localId}
                     className={`overflow-hidden rounded-xl border transition ${
-                      isEventPhoto ? 'border-amber-200 bg-amber-50/30' : 'border-slate-200 bg-white'
+                      item.isAutoAcademicRejected
+                        ? 'border-rose-300 bg-rose-50/40'
+                        : isEventPhoto
+                        ? 'border-amber-200 bg-amber-50/30'
+                        : 'border-slate-200 bg-white'
                     }`}
                   >
                     {/* Card Top Bar */}
@@ -517,8 +547,12 @@ export const BatchEvidenceUploadModal: React.FC<BatchEvidenceUploadModalProps> =
                           </>
                         )}
                         {item.aiStatus === 'FAILED' && (
-                          <span className="inline-flex items-center gap-1 text-[11px] text-amber-700">
-                            <AlertTriangle className="h-3.5 w-3.5" /> {item.aiNote}
+                          <span
+                            className={`inline-flex items-center gap-1 text-[11px] font-semibold ${
+                              item.isAutoAcademicRejected ? 'text-rose-700' : 'text-amber-700'
+                            }`}
+                          >
+                            <AlertTriangle className="h-3.5 w-3.5 shrink-0" /> {item.aiNote}
                           </span>
                         )}
                       </div>
@@ -728,18 +762,46 @@ export const BatchEvidenceUploadModal: React.FC<BatchEvidenceUploadModalProps> =
                           </label>
                           <select
                             value={item.criterionId}
+                            disabled={Boolean(item.isAutoAcademicRejected)}
                             onChange={(e) => updateItem(item.localId, { criterionId: e.target.value, activityId: '' })}
-                            className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-900 focus:border-[#1D6FC2] focus:outline-none"
+                            className={`h-9 w-full rounded-lg border px-2.5 text-xs font-medium focus:outline-none ${
+                              item.isAutoAcademicRejected
+                                ? 'border-rose-300 bg-rose-50 text-rose-700 cursor-not-allowed'
+                                : 'border-slate-200 bg-white text-slate-900 focus:border-[#1D6FC2]'
+                            }`}
                           >
-                            {criteria.map((c) => (
+                            {item.isAutoAcademicRejected && (
+                              <option value="">
+                                — Minh chứng liên quan đến học vụ tự động, không thể tự phân loại —
+                              </option>
+                            )}
+                            {selectableCriteria.map((c) => (
                               <option key={c.id} value={c.id}>
                                 Mục {c.code}. {c.name} (Tối đa {c.maxScore}đ)
                               </option>
                             ))}
                           </select>
                         </div>
+                        {item.isAutoAcademicRejected && (
+                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] text-rose-800">
+                            <div className="flex items-start gap-1.5">
+                              <AlertTriangle className="h-4 w-4 shrink-0 text-rose-600 mt-0.5" />
+                              <span>
+                                <strong>Minh chứng liên quan đến học vụ tự động, không thể tự phân loại.</strong>{' '}
+                                Các tiêu chí học tập, chuyên cần và kỷ luật được nhà trường tự động đồng bộ, không cần nộp minh chứng ngoại khóa.
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => removeItem(item.localId)}
+                              className="shrink-0 rounded-md border border-rose-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 transition"
+                            >
+                              Bỏ tệp này
+                            </button>
+                          </div>
+                        )}
                         {(() => {
-                          const selectedCrit = criteria.find((c) => c.id === item.criterionId);
+                          const selectedCrit = selectableCriteria.find((c) => c.id === item.criterionId);
                           if (!selectedCrit?.confirmedActivities?.length) return null;
                           return (
                             <div className="rounded-lg border border-amber-200 bg-amber-50/80 p-2 text-[11px] text-amber-900 space-y-1">

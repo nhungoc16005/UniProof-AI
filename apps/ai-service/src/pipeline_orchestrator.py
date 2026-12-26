@@ -11,11 +11,13 @@ from PIL import Image
 
 from .config import settings
 from .face_verifier import FaceAndVisionService
+from .llm_assistant import sanitize_event_text_for_llm
 from .ocr_extractor import OcrExtractorService
-from .predictor import predict_rubric_criterion
+from .predictor import CRITERION_HUMAN_NAMES, CRITERION_LABEL_TO_CODE, predict_rubric_criterion
 from .qr_verifier import QrVerifierService
 from .quality_forensics import QualityAndForensicsService
 from .template_matcher import TemplateMatcher
+from .unorouter_client import UnoRouterClient
 from .schemas import (
     EvidenceType,
     FaceVerificationResult,
@@ -107,6 +109,38 @@ class UnifiedPipelineOrchestrator:
                 req.declaredStudent.citizenId,
                 ocr_engine=req.ocrEngine,
             )
+        # Bước chuẩn hóa tên hoạt động / sự kiện & kiểm tra lại phân loại Rubric bằng AI API (0% PII qua tường lửa PII 3 lớp)
+        refined_label: dict | None = None
+        if not is_event_photo and ocr and ocr.available and len((ocr.rawText or "").strip()) >= 15:
+            sanitized_for_label = sanitize_event_text_for_llm(
+                ocr.rawText,
+                "",
+                declared_student_name=req.declaredStudent.fullName or "",
+                declared_student_code=req.declaredStudent.studentCode or "",
+                declared_citizen_id=req.declaredStudent.citizenId or "",
+                ocr_extracted_name=ocr.studentNameExtracted or "",
+                ocr_extracted_code=ocr.studentCodeExtracted or "",
+            )
+            refined_label = await UnoRouterClient.refine_activity_label(
+                sanitized_ocr_text=sanitized_for_label,
+                evidence_type=req.evidenceType,
+                local_candidate=ocr.activityNameExtracted,
+            )
+            if refined_label and refined_label.get("activityName"):
+                ocr.activityNameExtracted = str(refined_label["activityName"])
+                if activity_name:
+                    from difflib import SequenceMatcher as _SeqMatcher
+                    ratio = round(
+                        _SeqMatcher(
+                            None,
+                            OcrExtractorService._normalize(activity_name),
+                            OcrExtractorService._normalize(ocr.activityNameExtracted),
+                        ).ratio()
+                        * 100,
+                        1,
+                    )
+                    ocr.activityNameMatchRatio = ratio
+                    ocr.activityNameMismatch = ratio < 50
         recognition_ambiguous = not is_event_photo and ocr.recognitionAmbiguous
         code_mismatch = not is_event_photo and not recognition_ambiguous and ocr.codeMismatch
         name_mismatch = (
@@ -202,8 +236,41 @@ class UnifiedPipelineOrchestrator:
 
         rubric_pred = predict_rubric_criterion(
             ocr.rawText if ocr and ocr.available else "",
-            activity_name or (ocr.activityNameExtracted if ocr else "") or "",
+            (ocr.activityNameExtracted if ocr else "") or activity_name or "",
         )
+        # Nếu AI API (0% PII) đã thẩm định nhãn tiêu chí Rubric (và không bị local guard chặn học vụ tự động), áp dụng kết quả API
+        if (
+            refined_label
+            and refined_label.get("rubricLabel")
+            and (rubric_pred is None or rubric_pred.get("predictedLabel") != "HOC_VU_TU_DONG")
+        ):
+            api_lbl = str(refined_label["rubricLabel"])
+            api_conf = float(refined_label.get("confidence") or 0.9)
+            api_code = CRITERION_LABEL_TO_CODE.get(api_lbl)
+            api_name = CRITERION_HUMAN_NAMES.get(api_lbl, api_lbl)
+            rubric_pred = {
+                **(rubric_pred or {}),
+                "predictedLabel": api_lbl,
+                "predictedCriterionCode": api_code,
+                "predictedLabelName": api_name,
+                "isAutoAcademic": api_lbl == "HOC_VU_TU_DONG",
+                "confidence": round(api_conf, 4),
+                "topCandidates": [
+                    {
+                        "label": api_lbl,
+                        "criterionCode": api_code,
+                        "labelName": api_name,
+                        "probability": round(api_conf, 4),
+                    },
+                    *[
+                        c
+                        for c in ((rubric_pred or {}).get("topCandidates") or [])
+                        if c.get("label") != api_lbl
+                    ][:2],
+                ],
+                "modelName": f"api_verified:{refined_label.get('modelUsed', 'llm')}",
+                "inferenceBackend": "llm_api_verified",
+            }
         # Khi ảnh chụp sự kiện ít/không có chữ OCR, dùng Model 2 (7 lớp) gợi ý tiêu chí Rubric dự phòng
         _scene_to_rubric = {
             "SU_KIEN_TINH_NGUYEN": ("MUC_12", "12", "Mục 12 (Phục vụ cộng đồng / Tình nguyện / Hiến máu)"),
