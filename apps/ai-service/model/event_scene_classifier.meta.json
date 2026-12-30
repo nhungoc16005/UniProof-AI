@@ -1,0 +1,23 @@
+{
+  "architecture": "convnext_small",
+  "inputSize": 384,
+  "classes": [
+    "GIAY_HIEN_MAU",
+    "GIAY_KHEN_GCN",
+    "KHONG_PHAI_MINH_CHUNG",
+    "SU_KIEN_CLB_NGAY_HOI",
+    "SU_KIEN_HOI_TRUONG",
+    "SU_KIEN_TINH_NGUYEN",
+    "SU_KIEN_VAN_NGHE_THE_THAO"
+  ],
+  "trainedAt": "2026-12-26T09:56:09.620742+00:00",
+  "strategy": "kaggle_v2_highres_2stage_diffLR_mixup_tta3",
+  "bestEpoch": 22,
+  "trainSamples": 842,
+  "testSamples": 99,
+  "testAccuracy": 0.899,
+  "ttaAccuracy": 0.899,
+  "macroF1": 0.8414,
+  "ensembleAccuracy": 0.899,
+  "ensembleMacroF1": 0.8355
+}

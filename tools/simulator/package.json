@@ -1,0 +1,18 @@
+{
+  "name": "edupoint-simulator",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Bộ giả lập & kiểm thử toàn trình EduPoint chạy song song, DB riêng edupoint_sim_db (không đụng dự án gốc).",
+  "scripts": {
+    "db:init": "node cli.mjs db:init",
+    "db:reset": "node cli.mjs db:reset",
+    "db:drop": "node cli.mjs db:drop",
+    "serve": "node cli.mjs serve",
+    "panel": "node cli.mjs panel",
+    "ui": "node cli.mjs ui",
+    "stop": "node cli.mjs stop",
+    "run": "node cli.mjs run",
+    "test": "node --test test/*.test.mjs"
+  }
+}

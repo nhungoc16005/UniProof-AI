@@ -1,0 +1,45 @@
+{
+  "model_version": "unified-tfidf-v2.1",
+  "winner": "tfidf_linear_svc",
+  "trained_at": "2026-12-15T13:00:21.503315+00:00",
+  "total_samples": 288,
+  "train_samples": 184,
+  "val_samples": 52,
+  "test_samples": 52,
+  "classes": [
+    "KHONG_HOP_LE",
+    "MUC_10",
+    "MUC_12",
+    "MUC_13",
+    "MUC_14",
+    "MUC_15",
+    "MUC_16",
+    "MUC_4",
+    "MUC_5",
+    "MUC_8",
+    "MUC_9"
+  ],
+  "testAccuracy": 0.8846,
+  "testMacroF1": 0.8629,
+  "cv_macro_f1": 0.8835,
+  "candidates": {
+    "tfidf_logreg": {
+      "cv_acc_mean": 0.8859,
+      "cv_macro_f1_mean": 0.8909,
+      "test_acc": 0.8654,
+      "test_macro_f1": 0.8484
+    },
+    "tfidf_linear_svc": {
+      "cv_acc_mean": 0.8775,
+      "cv_macro_f1_mean": 0.8835,
+      "test_acc": 0.8846,
+      "test_macro_f1": 0.8629
+    },
+    "tfidf_complement_nb": {
+      "cv_acc_mean": 0.8221,
+      "cv_macro_f1_mean": 0.8109,
+      "test_acc": 0.8077,
+      "test_macro_f1": 0.7669
+    }
+  }
+}

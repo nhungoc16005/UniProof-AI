@@ -1,0 +1,27 @@
+{
+  "modelKey": "xlm_roberta_base_ner_v2",
+  "labels": [
+    "O",
+    "B-PERSON",
+    "I-PERSON",
+    "B-EVENT",
+    "I-EVENT",
+    "B-ORG",
+    "I-ORG",
+    "B-DATE",
+    "I-DATE",
+    "B-ROLE",
+    "I-ROLE"
+  ],
+  "maxLength": 256,
+  "trainedAt": "2026-12-29T20:38:00+00:00",
+  "testMicroF1": 0.9659,
+  "testMacroF1": 0.9659,
+  "real20MicroF1": 0.6915,
+  "stressCleanF1": 0.9939,
+  "stressModerateF1": 0.9949,
+  "stressHeavyF1": 0.9919,
+  "onnxExported": true,
+  "quantization": "INT8_QUInt8",
+  "modelSizeMb": 265.44
+}

@@ -1,0 +1,542 @@
+﻿sample_id,group_id,raw_label,criterion_label,label_source,text
+DOC-0004,REAL-G-DOC-0004,HACKATHON_CAP_THANH_PHO,MUC_5,HUMAN_EXCEL,"Hoạt động: Design Thinking for Human Challenge
+Đơn vị tổ chức: Thành đoàn Đà Nẵng & Viện VN-UK
+Vai trò trong minh chứng: Thí sinh tham gia cuộc thi
+Cấp hoạt động: Cấp thành phố
+Nội dung minh chứng: CERTIFICATE OF PARTICIPATION awarded for participating in the Design Thinking for Human Challenge organized by Thành đoàn Đà Nẵng and VNUK Institute."
+DOC-0005,REAL-G-DOC-0005,MUC_8,MUC_8,CURATED_FROM_UNLABELED,"Hoạt động: VNUK Career Discovery Workshop Series 2025
+Vai trò trong minh chứng: Người tham dự
+Nội dung minh chứng: has successfully participated the VNUK Career Discovery Workshop Series 2025 held from February 22nd 2025 to March 08th 2025"
+DOC-0006,REAL-G-DOC-0004,MUC_5,MUC_5,CURATED_FROM_UNLABELED,"Hoạt động: Design Thinking for Human Challenges Competition 2026
+Vai trò trong minh chứng: PARTICIPANT
+Nội dung minh chứng: For outstanding effort demonstrated as PARTICIPANT in the Design Thinking for Human Challenges Competition 2026 under the VNUK Innovation Challenge 2026 series."
+DOC-0008,REAL-G-DOC-0008,MUC_12,MUC_12,CURATED_FROM_UNLABELED,"Hoạt động: Tết Gắn Kết 12 - Hơi ấm Axanh Gỗ
+Vai trò trong minh chứng: Người tham gia
+Nội dung minh chứng: CHIẾN DỊCH TÌNH NGUYỆN ĐÔNG XUÂN. ĐÃ THAM GIA CHƯƠNG TRÌNH ""TẾT GẮN KẾT 12 - HƠI ẤM AXANH GỖ"""
+DOC-0009,REAL-G-DOC-0008,MUC_12,MUC_12,CURATED_FROM_UNLABELED,"Hoạt động: Tết Gắn Kết 12 - Hơi ấm Axanh Gỗ
+Vai trò trong minh chứng: Gây quỹ
+Nội dung minh chứng: ĐÃ THAM GIA GÂY QUỸ VÀ ĐÓNG GÓP TÍCH CỰC CHO CHƯƠNG TRÌNH TÌNH NGUYỆN TẾT gắn kết 12 Hơi ấm Axanh Gỗ"
+DOC-0012,REAL-G-DOC-0012,MUC_12,MUC_12,CURATED_FROM_UNLABELED,"Hoạt động: Tình nguyện Đông 2024 — Đêm Giáng Sinh Ấm Áp
+Đơn vị tổ chức: Cộng đồng Nữ sinh Bách khoa
+Vai trò trong minh chứng: Gây quỹ
+Nội dung minh chứng: Đã tham gia gây quỹ tích cực trong chương trình Tình nguyện Đông 2024 “Đêm Giáng Sinh Ấm Áp” do Cộng đồng Nữ sinh Bách khoa tổ chức"
+DOC-0013,REAL-G-DOC-0013,MUC_9,MUC_9,CURATED_FROM_UNLABELED,"Hoạt động: Văn nghệ kỷ niệm 50 năm thành lập Trường Đại học Bách khoa, ĐHĐN
+Nội dung minh chứng: Trân trọng ghi nhận sự tham gia nhiệt tình và tinh thần trách nhiệm của bạn, đã đóng góp vào thành công chung của chương trình văn nghệ “Kỷ niệm 50 năm thành lập Trường Đại học Bách khoa, ĐHĐN (1975–2025)”"
+DOC-0015,REAL-G-DOC-0015,MUC_12,MUC_12,CURATED_FROM_UNLABELED,"Hoạt động: Tình nguyện hè 2025 — Chạm Tre - Khắc Tuổi Trẻ
+Đơn vị tổ chức: Đội Tư vấn Sinh viên - ĐHBK
+Vai trò trong minh chứng: Thành viên Ban hậu cần
+Nội dung minh chứng: Đã có thành tích xuất sắc trong công tác tổ chức chương trình Tình nguyện hè 2025 “Chạm Tre - Khắc Tuổi Trẻ” tại thôn Tre, xã Tây Trà Bồng, tỉnh Quảng Ngãi do Đội Tư vấn Sinh viên - ĐHBK tổ chức từ ngày 20/07/2025 đến 27/07/2025."
+DOC-0018,REAL-G-DOC-0018,MUC_13,MUC_13,CURATED_FROM_UNLABELED,"Hoạt động: Vinh danh tân khoa và chào đón tân sinh viên khóa 2025 — BKSTART
+Vai trò trong minh chứng: Hỗ trợ chương trình
+Nội dung minh chứng: ĐÃ TÍCH CỰC THAM GIA HỖ TRỢ CHƯƠNG TRÌNH VINH DANH TÂN KHOA VÀ CHÀO ĐÓN TÂN SINH VIÊN KHÓA 2025 - “BKSTART”"
+DOC-0021,REAL-G-DOC-0021,TINH_NGUYEN_CONG_DONG,MUC_12,HUMAN_EXCEL,"Hoạt động: Góp Chút Yêu Thương
+Vai trò trong minh chứng: Tình nguyện viên
+Nội dung minh chứng: Tình nguyện viên có đóng góp cho dự án cộng đồng và truyền thông chương trình “Góp Chút Yêu Thương” tổ chức ngày 09/05/2026 tại xã Hòa Thuận, tỉnh An Giang"
+DOC-0022,REAL-G-DOC-0022,MUC_13,MUC_13,CURATED_FROM_UNLABELED,"Hoạt động: Workshop Level up yourself - Nâng tầm bản thân
+Đơn vị tổ chức: Đội Tư vấn Sinh viên
+Vai trò trong minh chứng: Thành viên Ban tổ chức
+Nội dung minh chứng: Chức vụ: Thành viên Ban tổ chức. Đã tích cực tham gia hoạt động Workshop “Level up yourself - Nâng tầm bản thân” do Đội Tư vấn Sinh viên tổ chức"
+DOC-0023,REAL-G-DOC-0023,MUC_9,MUC_9,CURATED_FROM_UNLABELED,"Hoạt động: Korean in Da Nang 2026
+Đơn vị tổ chức: Hiệp hội Giao lưu văn hóa nghệ thuật Hàn Quốc thế giới
+Nội dung minh chứng: Đã tham gia Chương trình liên hoan nghệ thuật truyền thống Hàn Quốc “Korean in Da Nang 2026” lần thứ nhất do Hiệp hội Giao lưu văn hóa nghệ thuật Hàn Quốc thế giới (World Korean Culture and Arts Exchange Association) tổ chức."
+DOC-0024,REAL-G-DOC-0024,MUC_12,MUC_12,CURATED_FROM_UNLABELED,"Hoạt động: Kà Đâu Ngày Nắng Về 2026
+Đơn vị tổ chức: LCĐ khoa Môi trường và LCĐ khoa Xây dựng Dân dụng và Công nghiệp
+Vai trò trong minh chứng: Gây quỹ online
+Nội dung minh chứng: Đã tham gia gây quỹ ONLINE chương trình tình nguyện xuân “Kà Đâu Ngày Nắng Về 2026”"
+DOC-0026,REAL-G-DOC-0026,MUC_8,MUC_8,CURATED_FROM_UNLABELED,"Hoạt động: Unitour — AI thực chiến
+Đơn vị tổ chức: Đài Truyền hình Việt Nam và Trường Đại học Bách khoa
+Nội dung minh chứng: ĐÃ THAM GIA CHƯƠNG TRÌNH UNITOUR - CUỘC THI “AI THỰC CHIẾN” DO ĐÀI TRUYỀN HÌNH VIỆT NAM VÀ TRƯỜNG ĐẠI HỌC BÁCH KHOA PHỐI HỢP TỔ CHỨC VÀO NGÀY 08/9/2025"
+DOC-0027,REAL-G-DOC-0027,MUC_12,MUC_12,CURATED_FROM_UNLABELED,"Hoạt động: Trung Thu Nhân Ái
+Đơn vị tổ chức: CLB Môi trường
+Vai trò trong minh chứng: Gây quỹ online
+Nội dung minh chứng: Đã tích cực tham gia gây quỹ online chương trình “Trung Thu Nhân Ái” do CLB Môi Trường tổ chức"
+DOC-0028,REAL-G-DOC-0028,TINH_NGUYEN_CONG_DONG,MUC_12,HUMAN_EXCEL,"Hoạt động: Vui Tết Thiếu Nhi - 9
+Vai trò trong minh chứng: Người tham gia
+Nội dung minh chứng: Đã tham gia chương trình thiện nguyện “VUI TẾT THIẾU NHI - 9” Participated and completed the tasks of ""VUI TẾT THIẾU NHI - 9"""
+DOC-0031,REAL-G-DOC-0023,MUC_9,MUC_9,CURATED_FROM_UNLABELED,"Hoạt động: Korean in Da Nang 2026
+Đơn vị tổ chức: Hiệp hội Giao lưu văn hóa nghệ thuật Hàn Quốc thế giới
+Nội dung minh chứng: Đã tham gia Chương trình liên hoan nghệ thuật truyền thống Hàn Quốc “Korean in Da Nang 2026” lần thứ nhất do Hiệp hội Giao lưu văn hóa nghệ thuật Hàn Quốc thế giới (World Korean Culture and Arts Exchange Association) tổ chức."
+DOC-0032,REAL-G-DOC-0032,MUC_8,MUC_8,CURATED_FROM_UNLABELED,"Hoạt động: Hành vi tài chính — cấp độ Sơ cấp
+Vai trò trong minh chứng: Hoàn thành cấp độ Sơ cấp
+Nội dung minh chứng: Đã hoàn thành cấp độ Sơ cấp - chủ đề Hành vi tài chính"
+DOC-0034,REAL-G-DOC-0034,MUC_8,MUC_8,CURATED_FROM_UNLABELED,"Hoạt động: Yamaha Riding Station
+Đơn vị tổ chức: Đoàn Thanh niên Trường Đại học Bách khoa (phối hợp tổ chức)
+Nội dung minh chứng: ĐÃ TÍCH CỰC THAM GIA CHUỖI CHƯƠNG TRÌNH “YAMAHA RIDING STATION” DO ĐOÀN THANH NIÊN TRƯỜNG ĐẠI HỌC BÁCH KHOA PHỐI HỢP TỔ CHỨC"
+DOC-0036,REAL-G-DOC-0036,MUC_5,MUC_5,CURATED_FROM_UNLABELED,"Hoạt động: Chung kết cuộc thi hùng biện tiếng Nhật 2025
+Vai trò trong minh chứng: Cổ vũ
+Nội dung minh chứng: ĐÃ THAM GIA CỔ VŨ VÒNG CHUNG KẾT CUỘC THI HÙNG BIỆN TIẾNG NHẬT 2025 DO LCĐ KHOA CÔNG NGHỆ THÔNG TIN TỔ CHỨC"
+DOC-0037,REAL-G-DOC-0013,MUC_9,MUC_9,CURATED_FROM_UNLABELED,"Hoạt động: Văn nghệ kỷ niệm 50 năm thành lập Trường Đại học Bách khoa, ĐHĐN
+Nội dung minh chứng: Trân trọng ghi nhận sự tham gia nhiệt tình và tinh thần trách nhiệm của bạn, đã đóng góp vào thành công chung của chương trình văn nghệ “Kỷ niệm 50 năm thành lập Trường Đại học Bách khoa, ĐHĐN (1975–2025)”"
+DOC-0038,REAL-G-DOC-0026,MUC_8,MUC_8,CURATED_FROM_UNLABELED,"Hoạt động: Unitour — AI thực chiến
+Đơn vị tổ chức: Đài Truyền hình Việt Nam và Trường Đại học Bách khoa
+Nội dung minh chứng: ĐÃ THAM GIA CHƯƠNG TRÌNH UNITOUR - CUỘC THI “AI THỰC CHIẾN” DO ĐÀI TRUYỀN HÌNH VIỆT NAM VÀ TRƯỜNG ĐẠI HỌC BÁCH KHOA PHỐI HỢP TỔ CHỨC VÀO NGÀY 08/9/2025"
+DOC-0039,REAL-G-DOC-0039,TINH_NGUYEN_CONG_DONG,MUC_12,HUMAN_EXCEL,"Hoạt động: Mùa hè Xanh 2025
+Vai trò trong minh chứng: Tình nguyện viên online
+Nội dung minh chứng: Tình nguyện viên Online - Đồng hành cùng Chiến dịch sinh viên tình nguyện hè “Mùa hè Xanh 2025” Đoàn Thanh niên Trường Đại học Bách Khoa - ĐHĐN"
+DOC-0040,REAL-G-DOC-0040,MUC_9,MUC_9,CURATED_FROM_UNLABELED,"Hoạt động: The Cover Show — Hội trại Truyền thống 2026
+Đơn vị tổ chức: Liên chi Đoàn Khoa Công nghệ Thông Tin
+Nội dung minh chứng: Trân trọng ghi nhận sự tham gia tích cực của bạn tại cuộc thi The Cover Show trong khuôn khổ Hội trại Truyền thống 2026 do Liên chi Đoàn Khoa Công nghệ Thông Tin tổ chức"
+DOC-0041,REAL-G-DOC-0041,MUC_5,MUC_5,CURATED_FROM_UNLABELED,"Hoạt động: Ảnh hưởng của việc học tập cá nhân hóa đến kết quả học tập của sinh viên trường ĐH KHXH&NV, ĐHQG-HCM trong bối cảnh CĐS
+Vai trò trong minh chứng: Hỗ trợ nghiên cứu khoa học
+Cấp hoạt động: Cấp trường
+Nội dung minh chứng: ĐÃ THAM GIA HỖ TRỢ NGHIÊN CỨU KHOA HỌC CẤP TRƯỜNG ĐỀ TÀI: ẢNH HƯỞNG CỦA VIỆC HỌC TẬP CÁ NHÂN HÓA ĐẾN KẾT QUẢ HỌC TẬP CỦA SINH VIÊN TRƯỜNG ĐẠI HỌC KHOA HỌC XÃ HỘI VÀ NHÂN VĂN, ĐHQG-HCM TRONG BỐI CẢNH CHUYỂN ĐỔI SỐ"
+DOC-0042,REAL-G-DOC-0042,MUC_5,MUC_5,CURATED_FROM_UNLABELED,"Hoạt động: Giải thưởng ""Sinh viên nghiên cứu khoa học"" năm 2019
+Vai trò trong minh chứng: Hướng dẫn sinh viên có đề tài đạt Giải Nhất
+Cấp hoạt động: Cấp Bộ
+Nội dung minh chứng: Đơn vị: Trường Đại học Sư phạm Kỹ thuật thành phố Hồ Chí Minh. Đã hướng dẫn sinh viên có đề tài đạt Giải Nhất, Giải thưởng ""Sinh viên nghiên cứu khoa học"" năm 2019. Ban hành kèm theo Quyết định số 4603/QĐ-BGDĐT"
+DOC-0043,REAL-G-DOC-0043,MUC_5,MUC_5,CURATED_FROM_UNLABELED,"Hoạt động: Giải thưởng ""Sinh viên nghiên cứu khoa học"" năm 2018
+Vai trò trong minh chứng: Đoạt giải Nhì
+Cấp hoạt động: Cấp Bộ
+Nội dung minh chứng: Đơn vị: Trường Đại học Cần Thơ. Đoạt giải: Nhì Giải thưởng ""Sinh viên nghiên cứu khoa học"" năm 2018. Ban hành kèm theo Quyết định số 4897/QĐ-BGDĐT"
+DOC-0044,REAL-G-DOC-0044,MUC_5,MUC_5,CURATED_FROM_UNLABELED,"Hoạt động: Giải thưởng ""Sinh viên nghiên cứu khoa học"" năm 2020
+Vai trò trong minh chứng: Đạt giải Khuyến khích
+Cấp hoạt động: Ngoài cấp khoa/trường — giải thưởng VIFOTEC
+Nội dung minh chứng: Trường Đại học Lạc Hồng. Đạt giải Khuyến khích Giải thưởng ""Sinh viên nghiên cứu khoa học"" năm 2020. Quyết định số: 131/QĐKT"
+DOC-0045,REAL-G-DOC-0041,MUC_5,MUC_5,CURATED_FROM_UNLABELED,"Hoạt động: Đề tài NCKH SV cấp Trường: Nhận thức về trang phục Unisex của sinh viên trường ĐH KHXH&NV, ĐHQG TP.HCM
+Vai trò trong minh chứng: Hỗ trợ Đề tài NCKH SV cấp Trường
+Cấp hoạt động: Cấp trường
+Nội dung minh chứng: Đã tham gia hỗ trợ Đề tài NCKH SV cấp Trường NHẬN THỨC VỀ TRANG PHỤC UNISEX CỦA SINH VIÊN TRƯỜNG ĐH KHXH&NV, ĐHQG TP.HCM. TPHCM, ngày 02 tháng 05 năm 2026"
+DOC-0047,REAL-G-DOC-0041,MUC_5,MUC_5,CURATED_FROM_UNLABELED,"Hoạt động: Đề tài ""Khảo sát và đánh giá kỹ năng xây dựng prompt của sinh viên trong ứng dụng AI tích hợp mô hình ngôn ngữ lớn (LLMS)""
+Vai trò trong minh chứng: Hỗ trợ nhóm nghiên cứu khoa học
+Nội dung minh chứng: Đã tham gia hỗ trợ nhóm nghiên cứu khoa học đề tài ""Khảo sát và đánh giá kỹ năng xây dựng prompt của sinh viên trong ứng dụng AI tích hợp mô hình ngôn ngữ lớn (LLMS)"". Thành phố Hồ Chí Minh, T4/2026"
+DOC-0048,REAL-G-DOC-0039,TINH_NGUYEN_CONG_DONG,MUC_12,HUMAN_EXCEL,"Hoạt động: Chiến dịch sinh viên tình nguyện hè - “Mùa hè Xanh” Đoàn Trường Đại học Bách Khoa - ĐHĐN năm 2024
+Đơn vị tổ chức: Đoàn Thanh niên - Hội Sinh viên Trường Đại học Bách Khoa - ĐHĐN
+Vai trò trong minh chứng: Tình nguyện viên Online
+Nội dung minh chứng: Tình nguyện viên Online - Đồng hành cùng Chiến dịch sinh viên tình nguyện hè - “Mùa hè Xanh” Đoàn Trường Đại học Bách Khoa - ĐHĐN năm 2024. Đà Nẵng, ngày 03 tháng 08 năm 2024"
+DOC-0049,REAL-G-DOC-0049,HIEN_MAU_NHAN_DAO,MUC_12,HUMAN_EXCEL,"Hoạt động: Hiến máu tình nguyện
+Vai trò trong minh chứng: Người hiến máu
+Nội dung minh chứng: Đã hiến máu tình nguyện Tại cơ sở tiếp nhận máu: Bệnh viện Trung Ương Huế. Số lượng: 250 ml. Người bệnh luôn ghi ơn tấm lòng nhân ái của Ông/Bà. Ngày 14 tháng 1 năm 2024"
+DOC-0050,REAL-G-DOC-0050,TINH_NGUYEN_CONG_DONG,MUC_12,HUMAN_EXCEL,"Hoạt động: Tổng vệ sinh môi trường biển sau mưa lớn kéo dài trên địa bàn quận Liên Chiểu
+Vai trò trong minh chứng: Người tham gia
+Nội dung minh chứng: Đã tham gia tổng vệ sinh môi trường biển sau mưa lớn kéo dài trên địa bàn quận Liên Chiểu, khu vực ngã ba Phan Văn Định, Nguyễn Tất Thành. Đà Nẵng, ngày 21 tháng 10 năm 2023"
+DOC-0051,REAL-G-DOC-0051,TINH_NGUYEN_CONG_DONG,MUC_12,HUMAN_EXCEL,"Hoạt động: Trạm dừng yêu thương - Hoạt động tình nguyện của ANTS HOUSE (SCLUB)
+Đơn vị tổ chức: ANTS HOUSE (SCLUB)
+Vai trò trong minh chứng: Người tham gia
+Nội dung minh chứng: Đã tham gia Trạm dừng yêu thương Hoạt động tình nguyện của ANTS HOUSE (SCLUB) Xóm trọ chạy thận - 144/10 Hải Phòng, Đà Nẵng"
+DOC-0053,REAL-G-DOC-0053,TINH_NGUYEN_CONG_DONG,MUC_12,HUMAN_EXCEL,"Hoạt động: Hoạt động ""Monday No Plastic - Thứ Hai không rác thải nhựa""
+Vai trò trong minh chứng: Người tham gia đóng góp
+Nội dung minh chứng: Đã tham gia và có những đóng góp tích cực trong Hoạt động ""Monday No Plastic - Thứ Hai không rác thải nhựa"". Đà Nẵng, ngày 30 tháng 4 năm 2026"
+DOC-0056,REAL-G-DOC-0056,TUYEN_TRUYEN_PHAP_LUAT,MUC_10,HUMAN_EXCEL,"Hoạt động: Ngày hội an toàn giao thông năm 2023
+Vai trò trong minh chứng: Người tham gia
+Nội dung minh chứng: Đã tham gia ""Ngày hội an toàn giao thông"" năm 2023. Đà Nẵng, ngày 02 tháng 12 năm 2023"
+DOC-0059,REAL-G-DOC-0059,MUC_10,MUC_10,CURATED_FROM_UNLABELED,"Hoạt động: Cuộc thi ""Ứng xử văn minh trên không gian mạng""
+Vai trò trong minh chứng: Nhóm sinh viên tham gia cuộc thi
+Nội dung minh chứng: Đã tham gia tích cực cuộc thi ""Ứng xử văn minh trên không gian mạng"". Đà Nẵng, ngày 7 tháng 5 năm 2024"
+DOC-0060,REAL-G-DOC-0060,TINH_NGUYEN_CONG_DONG,MUC_12,HUMAN_EXCEL,"Hoạt động: Chương trình Triển khai mô hình ""Sinh viên với vật dụng thân thiện môi trường""
+Vai trò trong minh chứng: Người tham gia đóng góp
+Nội dung minh chứng: Đã tham gia và có những đóng góp tích cực cho Chương trình Triển khai mô hình ""Sinh viên với vật dụng thân thiện môi trường"". Đà Nẵng, ngày 16 tháng 11 năm 2024"
+DOC-0061,REAL-G-DOC-0061,MUC_12,MUC_12,CURATED_FROM_UNLABELED,"Hoạt động: VnExpress Marathon Da Nang 2025
+Vai trò trong minh chứng: Tình nguyện viên
+Nội dung minh chứng: GIẤY CHỨNG NHẬN TÌNH NGUYỆN VIÊN / VOLUNTEER CERTIFICATE: đã hoàn thành xuất sắc nhiệm vụ tại VnExpress Marathon Da Nang 2025. Da Nang, 20/7/2025"
+DOC-0063,REAL-G-DOC-0063,TINH_NGUYEN_CONG_DONG,MUC_12,HUMAN_EXCEL,"Hoạt động: Chương trình ""TIẾP SỨC MÙA THI 2024""
+Đơn vị tổ chức: Hội Sinh viên Việt Nam TP.HCM / Trung tâm Hỗ trợ Học sinh, Sinh viên TP.HCM
+Vai trò trong minh chứng: Tình nguyện viên
+Nội dung minh chứng: Đã tham gia 02 ngày tình nguyện Chương trình ""TIẾP SỨC MÙA THI 2024"" do Hội Sinh viên Việt Nam TP.HCM - Trung tâm Hỗ trợ học sinh, sinh viên TP.HCM tổ chức"
+DOC-0064,REAL-G-DOC-0063,TINH_NGUYEN_CONG_DONG,MUC_12,HUMAN_EXCEL,"Hoạt động: Chương trình ""Tiếp sức mùa thi năm 2024""
+Đơn vị tổ chức: Đoàn Thanh niên phường Hải Châu II
+Vai trò trong minh chứng: Người tham gia
+Nội dung minh chứng: Tích cực tham gia chương trình ""Tiếp sức mùa thi năm 2024"" do Đoàn Thanh niên phường Hải Châu II tổ chức"
+DOC-0065,REAL-G-DOC-0065,MUC_8,MUC_8,CURATED_FROM_UNLABELED,"Hoạt động: Talkshow ""Sinh viên 5 Tốt - Hành trình hơn cả một danh hiệu""
+Vai trò trong minh chứng: Người tham gia
+Nội dung minh chứng: Đã tham gia Talkshow ""Sinh viên 5 Tốt - Hành trình hơn cả một danh hiệu"". ĐÀ NẴNG, ngày 31 tháng 03 năm 2024"
+DOC-0066,REAL-G-DOC-0066,TUYEN_TRUYEN_PHAP_LUAT,MUC_10,HUMAN_EXCEL,"Hoạt động: Cuộc thi sáng tác tranh ""Tuổi trẻ Đại học Đà Nẵng chung tay phòng, chống các loại tội phạm, tệ nạn xã hội"" năm 2023
+Vai trò trong minh chứng: Thí sinh tham gia sáng tác tranh
+Nội dung minh chứng: Đã tham gia cuộc thi sáng tác tranh ""Tuổi trẻ Đại học Đà Nẵng chung tay phòng, chống các loại tội phạm, tệ nạn xã hội"" năm 2023"
+DOC-0067,REAL-G-DOC-0067,MUC_13,MUC_13,CURATED_FROM_UNLABELED,"Hoạt động: Ngày hội Đa văn hóa DUE 2024
+Vai trò trong minh chứng: Cộng tác viên
+Nội dung minh chứng: CỘNG TÁC VIÊN NGÀY HỘI ĐA VĂN HÓA DUE 2024. Đà Nẵng, ngày 06 tháng 06 năm 2024"
+DOC-0070,REAL-G-DOC-0070,NCKH_CAP_TRUONG,MUC_5,HUMAN_EXCEL,"Hoạt động: Hội thi sinh viên nghiên cứu khoa học, Khoa Quản trị Kinh doanh năm học 2024–2025
+Vai trò trong minh chứng: Nhóm sinh viên đạt giải Ba
+Cấp hoạt động: Cấp khoa
+Nội dung minh chứng: Đã đạt Giải Ba Hội thi sinh viên nghiên cứu khoa học, Khoa Quản trị Kinh doanh năm học 2024-2025. Awarded Third Prize in the Student Scientific Research Contest, Faculty of Business Administration, 2024–2025. Trường Đại học Kinh tế - Đại học Đà Nẵng."
+DOC-0073,REAL-G-DOC-0049,HIEN_MAU_NHAN_DAO,MUC_12,HUMAN_EXCEL,"Hoạt động: Hiến máu tình nguyện
+Vai trò trong minh chứng: Người hiến máu
+Nội dung minh chứng: GIẤY CHỨNG NHẬN HIẾN MÁU TÌNH NGUYỆN BỆNH VIỆN TRUNG ƯƠNG HUẾ. Đã hiến máu tình nguyện. Tại cơ sở tiếp nhận máu: Bệnh viện Trung ương Huế. Số lượng: 350 ml. Ngày 23 tháng 3 năm 2025"
+DOC-0074,REAL-G-DOC-0074,NON_ELIGIBLE_ACTIVITY,KHONG_HOP_LE,HUMAN_EXCEL,"Hoạt động: Inbound Certified
+Đơn vị tổ chức: HubSpot Academy
+Vai trò trong minh chứng: Certificate recipient
+Cấp hoạt động: Khóa học trực tuyến thương mại
+Nội dung minh chứng: HubSpot Academy certification in Inbound Marketing, completed independently as commercial online course."
+DOC-0075,REAL-G-DOC-0075,SINH_HOAT_CONG_DAN,MUC_8,HUMAN_EXCEL,"Hoạt động: Lễ phát động cấp Quốc gia Cuộc vận động ""Tự hào một dải non sông""
+Vai trò trong minh chứng: Người tham gia
+Cấp hoạt động: Cấp quốc gia
+Nội dung minh chứng: ĐOÀN TNCS HỒ CHÍ MINH ĐẠI HỌC ĐÀ NẴNG. Đã tham gia Lễ phát động cấp Quốc gia Cuộc vận động ""Tự hào một dải non sông"" vào ngày 24/12/2023. Đà Nẵng, ngày 25 tháng 12 năm 2023"
+DOC-0076,REAL-G-DOC-0076,MUC_12,MUC_12,CURATED_FROM_UNLABELED,"Hoạt động: 2025 IRONMAN 70.3 Đà Nẵng
+Đơn vị tổ chức: Ban Tổ chức Sự kiện 2025 IRONMAN 70.3 Đà Nẵng
+Vai trò trong minh chứng: Tình nguyện viên
+Nội dung minh chứng: Ban tổ chức sự kiện 2025 IRONMAN 70.3 Đà Nẵng trân trọng ghi nhận và cảm ơn sự đóng góp quý báu. Với vai trò là Tình nguyện viên, bạn đã thể hiện tinh thần trách nhiệm, nhiệt huyết và sự cống hiến trong việc hỗ trợ tổ chức sự kiện thành công."
+DOC-0081,REAL-G-DOC-0061,MUC_12,MUC_12,CURATED_FROM_UNLABELED,"Hoạt động: VnExpress Marathon Da Nang Midnight 2024
+Vai trò trong minh chứng: Tình nguyện viên
+Nội dung minh chứng: VOLUNTEER CERTIFICATE: đã hoàn thành xuất sắc nhiệm vụ tại VnExpress Marathon Da Nang Midnight 2024. Da Nang, 14/07/2024"
+DOC-0082,REAL-G-DOC-0082,MUC_12,MUC_12,CURATED_FROM_UNLABELED,"Hoạt động: Đại lễ cung đón và chiêm bái Xá Lợi Đức Phật - báu vật quốc gia Ấn Độ
+Đơn vị tổ chức: Ban Trị sự Giáo hội Phật giáo Việt Nam TP. Đà Nẵng
+Vai trò trong minh chứng: Tình nguyện viên
+Nội dung minh chứng: TÁN DƯƠNG CÔNG ĐỨC: Đã tích cực phát tâm tham gia Tình Nguyện viên trong Đại lễ cung đón và chiêm bái Xá Lợi Đức Phật do Ban Trị sự GHPGVN TP. Đà Nẵng tổ chức tại chùa Quán Thế Âm. Ngày 30 tháng 6 năm 2025"
+DOC-0084,REAL-G-DOC-0084,KHONG_HOP_LE,KHONG_HOP_LE,CURATED_FROM_UNLABELED,"Hoạt động: Khen thưởng Đạt thành tích học tập loại Giỏi năm học 2024-2025
+Vai trò trong minh chứng: Sinh viên đạt danh hiệu
+Nội dung minh chứng: GIẤY KHEN: Đã đạt thành tích học tập loại Giỏi năm học 2024-2025. Đà Nẵng, ngày 26 tháng 11 năm 2025. QĐ số: 4746/QĐ-ĐHKT"
+DOC-0085,REAL-G-DOC-0085,TINH_NGUYEN_CONG_DONG,MUC_12,HUMAN_EXCEL,"Hoạt động: Dự án ""Cùng Em Tới Trường""
+Vai trò trong minh chứng: Tình nguyện viên
+Nội dung minh chứng: Là tình nguyện viên nhiệt huyết, đã tích cực và lan tỏa yêu thương đến các em nhỏ thông qua dự án ""Cùng Em Tới Trường"". Cần Thơ, Ngày 9 Tháng 7 Năm 2025"
+DOC-0086,REAL-G-DOC-0086,MUC_13,MUC_13,CURATED_FROM_UNLABELED,"Hoạt động: Chương trình NexTrade 2025: ĐẤU TRƯỜNG KINH DOANH
+Vai trò trong minh chứng: Ban tổ chức
+Nội dung minh chứng: Đã tham gia vào công tác tổ chức Chương trình NexTrade 2025 ĐẤU TRƯỜNG KINH DOANH. Đà Nẵng, ngày 25 tháng 04 năm 2025"
+DOC-0087,REAL-G-DOC-0087,MUC_5,MUC_5,CURATED_FROM_UNLABELED,"Hoạt động: Cuộc thi học thuật DYNAMIC DUE: “Digital transformation - Unlocking success”
+Vai trò trong minh chứng: Người tham gia đóng góp
+Nội dung minh chứng: Đã tham gia và có những đóng góp tích cực trong Cuộc thi học thuật DYNAMIC DUE với chủ đề ""Digital transformation - Unlocking success"". Đà Nẵng, ngày 14 tháng 4 năm 2025"
+DOC-0088,REAL-G-DOC-0088,MUC_5,MUC_5,CURATED_FROM_UNLABELED,"Hoạt động: Cuộc thi ""Greenovation - Ý tưởng Đại học Xanh""
+Vai trò trong minh chứng: Thí sinh Vòng Chung kết
+Nội dung minh chứng: Đã tham gia Vòng Chung kết Cuộc thi ""Greenovation - Ý tưởng Đại học Xanh"". Đà Nẵng, ngày 9 tháng 4 năm 2024"
+DOC-0091,REAL-G-DOC-0091,TINH_NGUYEN_CONG_DONG,MUC_12,HUMAN_EXCEL,"Hoạt động: Chiến dịch Đông tình nguyện - Tết yêu thương 2024
+Đơn vị tổ chức: Đoàn TNCS Hồ Chí Minh - Hội Sinh viên
+Vai trò trong minh chứng: Tình nguyện viên trực tiếp tham gia chiến dịch
+Cấp hoạt động: Cấp trường
+Nội dung minh chứng: Chứng nhận tình nguyện viên đã tham gia tích cực chiến dịch Đông tình nguyện - Tết yêu thương 2024 phục vụ đồng bào khó khăn."
+DOC-0092,REAL-G-DOC-0092,VAN_HOA_VAN_NGHE_THE_THAO,MUC_9,HUMAN_EXCEL,"Hoạt động: Giải bóng đá sinh viên IT LEAGUE 2024
+Đơn vị tổ chức: Liên chi Đoàn Khoa Công nghệ Thông tin
+Vai trò trong minh chứng: Vận động viên thi đấu giải bóng đá
+Cấp hoạt động: Cấp khoa
+Nội dung minh chứng: Chứng nhận tham gia thi đấu giải bóng đá sinh viên thường niên IT LEAGUE 2024 do Liên chi Đoàn Khoa CNTT tổ chức."
+DOC-0093,REAL-G-DOC-0093,MUC_9,MUC_9,CURATED_FROM_UNLABELED,"Hoạt động: FACULTY ANNUAL ESPORTS LEAGUE - IT ESPORTS: ARENA OF VALOR 2024
+Vai trò trong minh chứng: Người đóng góp (outstanding contribution)
+Cấp hoạt động: IT Faculty
+Nội dung minh chứng: CERTIFICATE OF PARTICIPATION: FOR OUTSTANDING CONTRIBUTION TO IT FACULTY ANNUAL ESPORTS LEAGUE - IT ESPORTS - ARENA OF VALOR 2024! March 17, 2024"
+DOC-0094,REAL-G-DOC-0094,MUC_9,MUC_9,CURATED_FROM_UNLABELED,"Hoạt động: K23 - Bén lửa sinh ra
+Đơn vị tổ chức: Faculty of Information Technology - DUT
+Vai trò trong minh chứng: Người đóng góp (outstanding contribution)
+Cấp hoạt động: Faculty of Information and Technology
+Nội dung minh chứng: CERTIFICATE OF PARTICIPATION: Has outstanding contribution to ""K23 - Bén lửa sinh ra"" organized by Faculty of Information and Technology. October 29th, 2023"
+DOC-0097,REAL-G-DOC-0097,MUC_8,MUC_8,CURATED_FROM_UNLABELED,"Hoạt động: Chương trình ""Phổ Cập AI"" - Khóa Tập huấn Kỹ Năng AI dành cho Cán bộ Đoàn-Hội
+Vai trò trong minh chứng: Học viên hoàn thành tập huấn kỹ năng AI
+Nội dung minh chứng: TRUNG ƯƠNG ĐOÀN TNCS HỒ CHÍ MINH: CHỨNG NHẬN HOÀN THÀNH Chương trình ""Phổ Cập AI"". Đã hoàn thành Khóa Tập huấn Kỹ Năng AI dành cho Cán bộ Đoàn-Hội. Ngày cấp: 21 thg 6 năm 2025"
+DOC-0101,REAL-G-DOC-0101,VAN_HOA_VAN_NGHE_THE_THAO,MUC_9,HUMAN_EXCEL,"Hoạt động: Hội thao sinh viên DBA CHAMPION 2025
+Đơn vị tổ chức: Liên chi đoàn Khoa Quản trị kinh doanh - Trường Đại học Kinh tế
+Vai trò trong minh chứng: Vận động viên
+Cấp hoạt động: Cấp khoa
+Nội dung minh chứng: Vận động viên đã tham gia hội thao sinh viên DBA CHAMPION 2025. Đà Nẵng, ngày 10 tháng 05 năm 2025. TM. BAN CHẤP HÀNH LCĐ KHOA - BÍ THƯ."
+DOC-0103,REAL-G-DOC-0103,VAN_HOA_VAN_NGHE_THE_THAO,MUC_9,HUMAN_EXCEL,"Hoạt động: Phong trào Sinh viên Khỏe năm 2023
+Đơn vị tổ chức: Đoàn Thanh niên - Hội Sinh viên Trường Đại học Kinh tế
+Vai trò trong minh chứng: Đạt danh hiệu Sinh viên Khỏe (hoàn thành tiêu chuẩn thể lực)
+Cấp hoạt động: Cấp trường
+Nội dung minh chứng: GIẤY CHỨNG NHẬN Đạt danh hiệu ""Sinh viên Khỏe"" cấp Trường năm 2023 do Ban Chấp hành Đoàn Trường và Ban Thư ký Hội Sinh viên Trường ĐH Kinh tế cấp ngày 28/11/2023."
+DOC-0104,REAL-G-DOC-0104,MUC_8,MUC_8,CURATED_FROM_UNLABELED,"Hoạt động: Talkshow Truyền thông về giảm thiểu định kiến giới và thúc đẩy bình đẳng giới
+Đơn vị tổ chức: Trung tâm Nghiên cứu và Tư vấn việc làm / Nhóm Seesaw of Balance
+Vai trò trong minh chứng: Người tham dự
+Nội dung minh chứng: Đã tham dự TALKSHOW: TRUYỀN THÔNG VỀ GIẢM THIỂU ĐỊNH KIẾN GIỚI VÀ THÚC ĐẨY BÌNH ĐẲNG GIỚI đợt 3 do nhóm Seesaw of Balance tổ chức. Ngày 27 tháng 11 năm 2023."
+DOC-0106,REAL-G-DOC-0106,TINH_NGUYEN_CONG_DONG,MUC_12,HUMAN_EXCEL,"Hoạt động: Trung thu thiện nguyện 2023 ""Ánh trăng trao em""
+Đơn vị tổ chức: CLB C-RES - Đoàn Thanh niên Trường ĐHKT
+Vai trò trong minh chứng: Tình nguyện viên tổ chức Trung thu thiện nguyện
+Cấp hoạt động: Cấp trường
+Nội dung minh chứng: GIẤY CHỨNG NHẬN Đã tham gia và có đóng góp tích cực với tư cách Tình nguyện viên trong chương trình Trung thu thiện nguyện 2023 ""Ánh trăng trao em"" do CLB C-RES và Đoàn Thanh niên Trường ĐH Kinh tế tổ chức."
+DOC-0108,REAL-G-DOC-0108,VAN_HOA_VAN_NGHE_THE_THAO,MUC_9,HUMAN_EXCEL,"Hoạt động: Giải chạy xanh - Chương trình Chạy nhanh - Trái Đất thêm xanh
+Đơn vị tổ chức: Ban Chấp hành Đoàn Trường Đại học Kinh tế
+Vai trò trong minh chứng: Người hoàn thành giải chạy
+Cấp hoạt động: Cấp trường
+Nội dung minh chứng: Đã hoàn thành Giải chạy xanh Chương trình Chạy nhanh - Trái Đất thêm xanh. Quyết định số 89/QĐ/ĐTN-VP của Đoàn trường ĐH Kinh tế. Đà Nẵng, ngày 04 tháng 12 năm 2023."
+DOC-0109,REAL-G-DOC-0109,MUC_5,MUC_5,CURATED_FROM_UNLABELED,"Hoạt động: Cuộc thi học thuật DYNAMIC DUE: Digital transformation - Unlocking success
+Đơn vị tổ chức: Đoàn Thanh niên - Hội Sinh viên Trường Đại học Kinh tế
+Vai trò trong minh chứng: Người tham gia cuộc thi
+Cấp hoạt động: Cấp trường
+Nội dung minh chứng: Đã tham gia Cuộc thi học thuật DYNAMIC DUE với chủ đề Digital transformation - Unlocking success. Quyết định số 45-QĐ."
+DOC-0110,REAL-G-DOC-0110,MUC_5,MUC_5,CURATED_FROM_UNLABELED,"Hoạt động: Cuộc Thi Olympic các môn khoa học Mác - Lênin và Tư tưởng Hồ Chí Minh năm 2025
+Đơn vị tổ chức: Đoàn Thanh niên - Hội Sinh viên Trường Đại học Kinh tế
+Vai trò trong minh chứng: Thí sinh tham gia và có thành tích xuất sắc
+Cấp hoạt động: Cấp trường
+Nội dung minh chứng: Đã tham gia và có thành tích xuất sắc Cuộc Thi Olympic các môn khoa học Mác - Lênin và Tư tưởng Hồ Chí Minh năm 2025. Đà Nẵng, ngày 25 tháng 5 năm 2025."
+DOC-0112,REAL-G-DOC-0112,MUC_13,MUC_13,CURATED_FROM_UNLABELED,"Hoạt động: Ngày hội việc làm Bách Khoa - DUT Job Fair 2025 (Đợt 2)
+Đơn vị tổ chức: Trường Đại học Bách khoa
+Vai trò trong minh chứng: Cộng tác viên hỗ trợ công tác truyền thông
+Cấp hoạt động: Cấp trường
+Nội dung minh chứng: DANH SÁCH CỘNG TÁC VIÊN HỖ TRỢ CÔNG TÁC TRUYỀN THÔNG NGÀY HỘI VIỆC LÀM BÁCH KHOA - DUT JOB FAIR 2025 (ĐỢT 2) tổ chức ngày 01/11/2025 tại Trường Đại học Bách khoa (Danh sách có 27 sinh viên). Ký ngày 03/11/2025."
+DOC-0114,REAL-G-DOC-0114,TINH_NGUYEN_CONG_DONG,MUC_12,HUMAN_EXCEL,"Hoạt động: Chương trình Xây dựng bản đồ phòng trọ - BK's Map
+Đơn vị tổ chức: Ban Thư ký Hội Sinh viên Trường Đại học Bách khoa
+Vai trò trong minh chứng: Cá nhân tham gia tích cực (theo danh sách kèm theo)
+Cấp hoạt động: Cấp trường
+Nội dung minh chứng: QUYẾT ĐỊNH Về việc cấp Giấy chứng nhận, xác nhận danh sách cho cá nhân tham gia tích cực chương trình Xây dựng bản đồ phòng trọ - BK's Map của Đội Tư vấn Sinh viên. Số: 110-QĐ/ĐHBK-HSV ký ngày 13/10/2025 cấp GCN cho 15 cá nhân và xác nhận danh sách cho 05 cá nhân."
+DOC-0116,REAL-G-DOC-0116,MUC_13,MUC_13,CURATED_FROM_UNLABELED,"Hoạt động: Chương trình ""Trạm xuân"" của Đội Tư vấn Sinh viên
+Đơn vị tổ chức: Ban Thư ký Hội Sinh viên Trường Đại học Bách khoa
+Vai trò trong minh chứng: Cá nhân tham gia tích cực (theo danh sách kèm theo)
+Cấp hoạt động: Cấp trường
+Nội dung minh chứng: QUYẾT ĐỊNH Về việc xác nhận danh sách cho cá nhân tham gia tích cực Chương trình ""Trạm xuân"" của Đội Tư vấn Sinh viên. Số: 213-QĐ/ĐHBK-HSV ký ngày 05/05/2026 xác nhận cho 64 cá nhân."
+DOC-0117,REAL-G-DOC-0117,VAN_HOA_VAN_NGHE_THE_THAO,MUC_9,HUMAN_EXCEL,"Hoạt động: Chương trình ""CUP TVSV LẦN III"" của Đội Tư vấn Sinh viên
+Đơn vị tổ chức: Ban Thư ký Hội Sinh viên Trường Đại học Bách khoa
+Vai trò trong minh chứng: Cá nhân tham gia tích cực (theo danh sách kèm theo)
+Cấp hoạt động: Cấp trường
+Nội dung minh chứng: QUYẾT ĐỊNH Về việc xác nhận danh sách cho cá nhân tham gia tích cực Chương trình ""CUP TVSV LẦN III"" của Đội Tư vấn Sinh viên. Số: 212-QĐ/ĐHBK-HSV ký ngày 05/05/2026 xác nhận cho 65 cá nhân."
+DOC-0121,REAL-G-DOC-0121,TINH_NGUYEN_CONG_DONG,MUC_12,HUMAN_EXCEL,"Hoạt động: Chương trình Tình nguyện Xuân 2026 “Băng ấm — Xuân an”
+Đơn vị tổ chức: Ban Thư ký Hội Sinh viên Trường Đại học Bách khoa
+Vai trò trong minh chứng: Cá nhân tham gia tích cực (theo danh sách kèm theo)
+Cấp hoạt động: Cấp trường
+Nội dung minh chứng: QUYẾT ĐỊNH Về việc xác nhận danh sách cho cá nhân tham gia tích cực Chương trình Tình nguyện Xuân 2026 “Băng ấm — Xuân an” của Đội Tư vấn Sinh viên. Số: 209-QĐ/ĐHBK-HSV ký ngày 05/05/2026 xác nhận cho 41 cá nhân."
+DUT-CORPUS-0003,CORPUS-G-0003,MUC_4,MUC_4,DUT_REGULATION_CORPUS,"Hoạt động: Nhóm nghiên cứu Robotics & IoT Lab
+Đơn vị: Khoa Điện tử Viễn thông
+Nội dung: Xác nhận sinh viên tham gia sinh hoạt định kỳ tại Nhóm nghiên cứu Robotics và IoT do Khoa quản lý."
+DUT-CORPUS-0004,CORPUS-G-0004,MUC_4,MUC_4,DUT_REGULATION_CORPUS,"Hoạt động: Google Developer Student Clubs DUT (GDSC-DUT)
+Vai trò: Core Member / Thành viên CLB học thuật
+Nội dung: Certificate of Membership confirming active participation in academic club Google Developer Student Clubs at Da Nang University of Science and Technology."
+DUT-CORPUS-0005,CORPUS-G-0005,MUC_4,MUC_4,DUT_REGULATION_CORPUS,"Hoạt động: CLB Tiếng Anh học thuật BK English Club (BKEC)
+Đơn vị: Hội Sinh viên Trường ĐH Bách khoa
+Nội dung: Giấy xác nhận thành viên tham gia sinh hoạt học thuật thường xuyên tại CLB Tiếng Anh BKEC."
+DUT-CORPUS-0006,CORPUS-G-0006,MUC_4,MUC_4,DUT_REGULATION_CORPUS,"Hoạt động: CLB Học thuật Cơ khí Động lực BK-Auto
+Đơn vị: Khoa Cơ khí Giao thông
+Nội dung: Xác nhận sinh viên là thành viên CLB học thuật BK-Auto có quyết định thành lập của Khoa."
+DUT-CORPUS-0007,CORPUS-G-0007,MUC_4,MUC_4,DUT_REGULATION_CORPUS,"Hoạt động: Nhóm nghiên cứu Sinh viên BK-CyberSec
+Đơn vị: Khoa Công nghệ Thông tin
+Nội dung: Giấy chứng nhận thành viên nhóm nghiên cứu An toàn thông tin BK-CyberSec tham gia seminar học thuật."
+DUT-CORPUS-0008,CORPUS-G-0008,MUC_4,MUC_4,DUT_REGULATION_CORPUS,"Hoạt động: CLB Khởi nghiệp Sinh viên Bách khoa (DUT Startup Club)
+Đơn vị: Trung tâm Hỗ trợ SV & QHDN
+Nội dung: Quyết định công nhận hội viên chính thức CLB Khởi nghiệp đổi mới sáng tạo trường ĐH Bách khoa."
+DUT-CORPUS-0009,CORPUS-G-0009,MUC_4,MUC_4,DUT_REGULATION_CORPUS,"Hoạt động: Câu lạc bộ Học thuật Điện - Tự động hóa (EAC)
+Đơn vị: Khoa Điện
+Nội dung: Giấy xác nhận sinh viên tham gia đầy đủ các buổi sinh hoạt chuyên đề tại CLB học thuật Điện - Tự động hóa."
+DUT-CORPUS-0010,CORPUS-G-0010,MUC_4,MUC_4,DUT_REGULATION_CORPUS,"Hoạt động: CLB Học thuật Kiến trúc xanh BK-Arch
+Đơn vị: Khoa Kiến trúc
+Nội dung: Chứng nhận thành viên CLB học thuật Kiến trúc xanh hoạt động tích cực trong học kỳ."
+DUT-CORPUS-0011,CORPUS-G-0011,MUC_4,MUC_4,DUT_REGULATION_CORPUS,"Hoạt động: Nhóm nghiên cứu Hóa sinh & Môi trường
+Đơn vị: Khoa Hóa
+Nội dung: Giấy xác nhận của Ban chủ nhiệm Khoa về việc sinh viên tham gia nhóm nghiên cứu khoa học ứng dụng."
+DUT-CORPUS-0013,CORPUS-G-0013,MUC_4,MUC_4,DUT_REGULATION_CORPUS,"Hoạt động: CLB Đổi mới sáng tạo và Chuyển đổi số Sinh viên
+Đơn vị: Đoàn Thanh niên ĐHBK
+Nội dung: Giấy xác nhận thành viên CLB học thuật và khởi nghiệp đổi mới sáng tạo cấp Trường."
+DUT-CORPUS-0020,CORPUS-G-0020,MUC_4,MUC_4,DUT_REGULATION_CORPUS,"Hoạt động: Nhóm nghiên cứu Trí tuệ nhân tạo y sinh BioAI
+Đơn vị: Khoa Điện tử Viễn thông
+Nội dung: Xác nhận thành viên nhóm nghiên cứu học thuật BioAI Lab trực thuộc Khoa."
+DUT-CORPUS-0021,CORPUS-G-0021,MUC_4,MUC_4,DUT_REGULATION_CORPUS,"Hoạt động: CLB Học thuật Cơ điện tử BK-Mechatronics
+Đơn vị: Khoa Cơ khí
+Nội dung: Giấy xác nhận thành viên CLB học thuật Cơ điện tử tham gia chế tạo robot và sinh hoạt chuyên môn."
+DUT-CORPUS-0022,CORPUS-G-0022,MUC_4,MUC_4,DUT_REGULATION_CORPUS,"Hoạt động: CLB Nghiên cứu Thủy văn & Biến đổi khí hậu
+Đơn vị: Khoa Xây dựng Công trình Thủy
+Nội dung: Quyết định công nhận danh sách thành viên CLB học thuật trực thuộc Khoa."
+DUT-CORPUS-0028,CORPUS-G-0028,MUC_8,MUC_8,DUT_REGULATION_CORPUS,"Hoạt động: Talkshow Định hướng nghề nghiệp và Kỹ năng thích ứng thời đại AI
+Đơn vị: Liên chi Đoàn Khoa CNTT
+Nội dung: Chứng nhận tham dự hội thảo kỹ năng mềm và định hướng phát triển bản thân."
+DUT-CORPUS-0029,CORPUS-G-0029,MUC_8,MUC_8,DUT_REGULATION_CORPUS,"Hoạt động: Lớp bồi dưỡng nhận thức chính trị và lý tưởng cách mạng cho Đoàn viên
+Đơn vị: Đoàn Thanh niên ĐH Đà Nẵng
+Nội dung: Giấy chứng nhận hoàn thành chuyên đề giáo dục chính trị tư tưởng cho sinh viên."
+DUT-CORPUS-0031,CORPUS-G-0031,MUC_8,MUC_8,DUT_REGULATION_CORPUS,"Hoạt động: Hội nghị học tập Nghị quyết Đoàn TNCS Hồ Chí Minh
+Đơn vị: BCH Đoàn Trường ĐH Bách khoa
+Nội dung: Giấy xác nhận đoàn viên tham gia học tập chính trị và quán triệt nghị quyết."
+DUT-CORPUS-0032,CORPUS-G-0032,MUC_8,MUC_8,DUT_REGULATION_CORPUS,"Hoạt động: Tập huấn Kỹ năng lãnh đạo bản thân và Trí tuệ cảm xúc EQ
+Đơn vị: Hội Sinh viên ĐH Đà Nẵng
+Nội dung: Chứng nhận hoàn thành chương trình bồi dưỡng kỹ năng mềm cho sinh viên."
+DUT-CORPUS-0033,CORPUS-G-0033,MUC_8,MUC_8,DUT_REGULATION_CORPUS,"Hoạt động: Diễn đàn Sinh viên với văn hóa học đường và chấp hành nội quy
+Đơn vị: Phòng CTSV & Đoàn Trường
+Nội dung: Giấy xác nhận tham gia buổi giáo dục tư tưởng và hướng dẫn quy chế rèn luyện."
+DUT-CORPUS-0034,CORPUS-G-0034,MUC_8,MUC_8,DUT_REGULATION_CORPUS,"Hoạt động: Khóa tập huấn Kỹ năng nghiên cứu tài liệu và Viết báo cáo kỹ thuật
+Đơn vị: Trung tâm Học liệu & Truyền thông ĐHBK
+Nội dung: Chứng nhận hoàn thành buổi hướng dẫn kỹ năng mềm học thuật cho sinh viên."
+DUT-CORPUS-0035,CORPUS-G-0035,MUC_10,MUC_10,DUT_REGULATION_CORPUS,"Hoạt động: Hội nghị Tuyên truyền Luật An ninh mạng và Phòng chống lừa đảo trực tuyến
+Đơn vị: Công an TP Đà Nẵng & Trường ĐH Bách khoa
+Nội dung: Giấy chứng nhận sinh viên tham gia buổi tuyên truyền phổ biến giáo dục pháp luật và phòng chống tội phạm công nghệ cao."
+DUT-CORPUS-0037,CORPUS-G-0037,MUC_10,MUC_10,DUT_REGULATION_CORPUS,"Hoạt động: Cuộc thi Tìm hiểu Pháp luật về An toàn giao thông đường bộ
+Đơn vị: Đoàn Trường ĐH Bách khoa
+Nội dung: Giấy chứng nhận tham gia hoạt động tuyên truyền, giáo dục pháp luật an toàn giao thông."
+DUT-CORPUS-0039,CORPUS-G-0039,MUC_10,MUC_10,DUT_REGULATION_CORPUS,"Hoạt động: Ngày Pháp luật nước Cộng hòa Xã hội Chủ nghĩa Việt Nam 09/11
+Đơn vị: Trường Đại học Bách khoa - ĐHĐN
+Nội dung: Giấy xác nhận tham dự митинg và tọa đàm tuyên truyền Hiến pháp, pháp luật hưởng ứng Ngày Pháp luật Việt Nam."
+DUT-CORPUS-0041,CORPUS-G-0041,MUC_10,MUC_10,DUT_REGULATION_CORPUS,"Hoạt động: Tọa đàm Nhận diện tín dụng đen và Phòng chống tội phạm lừa đảo tài chính
+Đơn vị: Đoàn Thanh niên & Công an TP Đà Nẵng
+Nội dung: Giấy xác nhận sinh viên tham gia tuyên truyền phòng chống tội phạm tín dụng đen trong trường học."
+DUT-CORPUS-0044,CORPUS-G-0044,MUC_10,MUC_10,DUT_REGULATION_CORPUS,"Hoạt động: Hội thi Rung chuông vàng Tìm hiểu Luật Thanh niên và Luật Giáo dục đại học
+Đơn vị: Đoàn Trường ĐH Bách khoa
+Nội dung: Chứng nhận tham gia cuộc thi tuyên truyền phổ biến pháp luật cho sinh viên."
+DUT-CORPUS-0046,CORPUS-G-0046,MUC_10,MUC_10,DUT_REGULATION_CORPUS,"Hoạt động: Tuyên truyền Bảo vệ dữ liệu cá nhân và An toàn thông tin số
+Đơn vị: Khoa CNTT & Phòng An ninh mạng PA05
+Nội dung: Chứng nhận tham dự buổi phổ biến Nghị định bảo vệ dữ liệu cá nhân và phòng chống tội phạm mạng."
+DUT-CORPUS-0047,CORPUS-G-0047,MUC_10,MUC_10,DUT_REGULATION_CORPUS,"Hoạt động: Ngày hội Thanh niên với Văn hóa giao thông và Tuân thủ pháp luật
+Đơn vị: Thành đoàn Đà Nẵng
+Nội dung: Giấy chứng nhận tham gia hoạt động tuyên truyền pháp luật an toàn giao thông."
+DUT-CORPUS-0048,CORPUS-G-0048,MUC_10,MUC_10,DUT_REGULATION_CORPUS,"Hoạt động: Buổi nói chuyện chuyên đề Phòng chống cờ bạc trực tuyến và cá độ bóng đá
+Đơn vị: Phòng Công tác Sinh viên ĐHBK
+Nội dung: Xác nhận sinh viên tham dự buổi tuyên truyền phòng chống tệ nạn cờ bạc và vi phạm pháp luật."
+DUT-CORPUS-0050,CORPUS-G-0050,MUC_10,MUC_10,DUT_REGULATION_CORPUS,"Hoạt động: Truyền thông Phòng chống HIV/AIDS và Tệ nạn mại dâm, ma túy
+Đơn vị: Trung tâm Kiểm soát bệnh tật ĐN & Đoàn Trường
+Nội dung: Chứng nhận tham gia chiến dịch tuyên truyền phòng chống tệ nạn xã hội và HIV/AIDS."
+DUT-CORPUS-0052,CORPUS-G-0052,MUC_10,MUC_10,DUT_REGULATION_CORPUS,"Hoạt động: Chiến dịch Tuyên truyền bảo vệ chủ quyền biển đảo và Luật Biển Việt Nam
+Đơn vị: Đoàn Trường ĐH Bách khoa
+Nội dung: Chứng nhận tham gia hội nghị tuyên truyền giáo dục chính trị và pháp luật biển đảo."
+DUT-CORPUS-0053,CORPUS-G-0053,MUC_13,MUC_13,DUT_REGULATION_CORPUS,"Hoạt động: Ban Tổ chức Ngày hội Tân sinh viên Khoa CNTT IT Welcome Day
+Vai trò: Thành viên Ban Tổ chức / Cộng tác viên
+Nội dung: Giấy xác nhận của Liên chi Đoàn Khoa CNTT cho sinh viên đã tham gia công tác tổ chức chương trình."
+DUT-CORPUS-0054,CORPUS-G-0054,MUC_13,MUC_13,DUT_REGULATION_CORPUS,"Hoạt động: Đội Cộng tác viên Hỗ trợ Tuyển sinh và Nhập học Khóa mới
+Vai trò: Cộng tác viên Nhà trường
+Nội dung: Giấy chứng nhận của Phòng Đào tạo & CTSV xác nhận sinh viên làm cộng tác viên đón tiếp và hỗ trợ nhập học."
+DUT-CORPUS-0055,CORPUS-G-0055,MUC_13,MUC_13,DUT_REGULATION_CORPUS,"Hoạt động: Ban Tổ chức Giải bóng đá truyền thống sinh viên DUT Cup
+Vai trò: Ban tổ chức & Tổ trọng tài hỗ trợ
+Nội dung: Quyết định và giấy xác nhận hoàn thành nhiệm vụ thành viên Ban tổ chức giải đấu của Đoàn Trường."
+DUT-CORPUS-0056,CORPUS-G-0056,MUC_13,MUC_13,DUT_REGULATION_CORPUS,"Hoạt động: Cộng tác viên Truyền thông sự kiện Lễ tốt nghiệp và Trao bằng Kỹ sư
+Vai trò: Cộng tác viên
+Nội dung: Giấy xác nhận của Trung tâm Học liệu & Truyền thông cho cộng tác viên hỗ trợ tổ chức lễ tốt nghiệp."
+DUT-CORPUS-0057,CORPUS-G-0057,MUC_13,MUC_13,DUT_REGULATION_CORPUS,"Hoạt động: Ban Tổ chức Hội nghị Sinh viên Nghiên cứu Khoa học cấp Khoa
+Vai trò: Thành viên Ban hậu cần - kỹ thuật
+Nội dung: Xác nhận của Ban chủ nhiệm Khoa về việc sinh viên tham gia ban tổ chức hội nghị NCKH."
+DUT-CORPUS-0058,CORPUS-G-0058,MUC_13,MUC_13,DUT_REGULATION_CORPUS,"Hoạt động: Cộng tác viên Hỗ trợ Kiểm định chất lượng giáo dục AUN-QA
+Vai trò: Cộng tác viên phục vụ đoàn đánh giá
+Nội dung: Giấy xác nhận của Nhà trường cho sinh viên làm cộng tác viên hỗ trợ công tác kiểm định quốc tế."
+DUT-CORPUS-0060,CORPUS-G-0060,MUC_13,MUC_13,DUT_REGULATION_CORPUS,"Hoạt động: Đội Cộng tác viên Thư viện và Hỗ trợ không gian học tập số
+Vai trò: Cộng tác viên định kỳ
+Nội dung: Giấy xác nhận hoàn thành tốt nhiệm vụ cộng tác viên hỗ trợ vận hành thư viện trường."
+DUT-CORPUS-0061,CORPUS-G-0061,MUC_13,MUC_13,DUT_REGULATION_CORPUS,"Hoạt động: Ban Tổ chức Cuộc thi Lập trình ICPC khu vực miền Trung tại ĐHBK
+Vai trò: Tình nguyện viên kỹ thuật / Ban tổ chức
+Nội dung: Giấy chứng nhận của Khoa CNTT xác nhận sinh viên tham gia công tác tổ chức kỳ thi ICPC."
+DUT-CORPUS-0066,CORPUS-G-0066,MUC_14,MUC_14,DUT_REGULATION_CORPUS,"Hoạt động: Xác nhận hoàn thành nhiệm vụ Ủy viên BCH Liên chi Đoàn Khoa CNTT
+Vai trò: Ủy viên Ban Chấp hành Đoàn Khoa
+Nội dung: Giấy xác nhận của Ban Thường vụ Đoàn Khoa công nhận cán bộ Đoàn hoàn thành tốt nhiệm vụ công tác Đoàn và phong trào thanh niên, tín nhiệm trên 90%."
+DUT-CORPUS-0068,CORPUS-G-0068,MUC_14,MUC_14,DUT_REGULATION_CORPUS,"Hoạt động: Xác nhận hoàn thành tốt nhiệm vụ Chủ nhiệm Câu lạc bộ Học thuật
+Vai trò: Chủ nhiệm CLB (Ban chủ nhiệm)
+Nội dung: Giấy xác nhận của Đơn vị phụ trách và khảo sát thành viên đạt 95% công nhận Ban chủ nhiệm CLB hoàn thành tốt nhiệm vụ."
+DUT-CORPUS-0071,CORPUS-G-0071,MUC_14,MUC_14,DUT_REGULATION_CORPUS,"Hoạt động: Công nhận Ủy viên Ban Chấp hành Hội Sinh viên Trường hoàn thành tốt nhiệm vụ
+Vai trò: Ủy viên BCH Hội Sinh viên
+Nội dung: Quyết định đánh giá xếp loại cán bộ Hội hoàn thành tốt nhiệm vụ học kỳ, tỷ lệ tín nhiệm tập thể đạt 96%."
+DUT-CORPUS-0073,CORPUS-G-0073,MUC_14,MUC_14,DUT_REGULATION_CORPUS,"Hoạt động: Đánh giá Ủy viên BCH Chi đoàn hoàn thành tốt nhiệm vụ học kỳ
+Vai trò: Ủy viên BCH Chi đoàn
+Nội dung: Liên chi Đoàn Khoa và GVCN xác nhận cán bộ Đoàn lớp hoàn thành tốt nhiệm vụ, tín nhiệm 91%."
+DUT-CORPUS-0074,CORPUS-G-0074,MUC_14,MUC_14,DUT_REGULATION_CORPUS,"Hoạt động: Xác nhận Bí thư Liên chi Đoàn Khoa hoàn thành tốt nhiệm vụ
+Vai trò: Bí thư Liên chi Đoàn
+Nội dung: Ban Thường vụ Đoàn Trường xác nhận và tập thể bình chọn đạt 98% hoàn thành tốt nhiệm vụ công tác Đoàn."
+DUT-CORPUS-0075,CORPUS-G-0075,MUC_14,MUC_14,DUT_REGULATION_CORPUS,"Hoạt động: Xác nhận Chi hội phó Chi hội Sinh viên lớp hoàn thành nhiệm vụ
+Vai trò: Chi hội phó
+Nội dung: Liên chi Hội Sinh viên Khoa và GVCN xác nhận hoàn thành tốt nhiệm vụ, khảo sát lớp đạt 92%."
+DUT-CORPUS-0077,CORPUS-G-0077,MUC_14,MUC_14,DUT_REGULATION_CORPUS,"Hoạt động: Đánh giá Lớp trưởng lớp Chất lượng cao hoàn thành tốt nhiệm vụ
+Vai trò: Lớp trưởng
+Nội dung: Giảng viên chủ nhiệm ký xác nhận trên biên bản họp lớp với tỷ lệ bình chọn 97% đồng ý hoàn thành tốt nhiệm vụ."
+DUT-CORPUS-0078,CORPUS-G-0078,MUC_14,MUC_14,DUT_REGULATION_CORPUS,"Hoạt động: Xác nhận Phó Bí thư Liên chi Đoàn Khoa hoàn thành tốt nhiệm vụ
+Vai trò: Phó Bí thư Liên chi Đoàn
+Nội dung: Đoàn Trường và Ban chủ nhiệm Khoa xác nhận hoàn thành tốt chức trách cán bộ Đoàn, tín nhiệm 94%."
+DUT-CORPUS-0079,CORPUS-G-0079,MUC_14,MUC_14,DUT_REGULATION_CORPUS,"Hoạt động: Đánh giá Liên chi Hội trưởng hoàn thành tốt nhiệm vụ công tác Hội
+Vai trò: Liên chi Hội trưởng
+Nội dung: Ban Thư ký Hội Sinh viên Trường xác nhận hoàn thành tốt nhiệm vụ, kết quả bình chọn tập thể đạt 96%."
+DUT-CORPUS-0080,CORPUS-G-0080,MUC_14,MUC_14,DUT_REGULATION_CORPUS,"Hoạt động: Xác nhận Trưởng ban Chuyên môn CLB Học thuật hoàn thành nhiệm vụ
+Vai trò: Ủy viên Ban Chủ nhiệm CLB
+Nội dung: Khoa phụ trách xác nhận cán bộ CLB hoàn thành tốt nhiệm vụ được phân công, bình chọn đạt 93%."
+DUT-CORPUS-0081,CORPUS-G-0081,MUC_14,MUC_14,DUT_REGULATION_CORPUS,"Hoạt động: Biên bản bình chọn và xác nhận Ban cán sự lớp cuối học kỳ
+Vai trò: Ban cán sự lớp
+Nội dung: Khảo sát lấy ý kiến tập thể lớp đạt 95% tín nhiệm và cố vấn học tập xác nhận hoàn thành tốt nhiệm vụ."
+DUT-CORPUS-0082,CORPUS-G-0082,MUC_14,MUC_14,DUT_REGULATION_CORPUS,"Hoạt động: Giấy xác nhận cán bộ Đoàn - Hội hoàn thành tốt nhiệm vụ học kỳ
+Vai trò: Ủy viên BCH Đoàn Trường
+Nội dung: Ban Thường vụ Đoàn Trường xác nhận hoàn thành tốt nhiệm vụ, tỷ lệ bình chọn tập thể đạt 95%."
+DUT-CORPUS-0086,CORPUS-G-0086,MUC_15,MUC_15,DUT_REGULATION_CORPUS,"Hoạt động: Giấy khen Ban Chủ nhiệm Câu lạc bộ hoàn thành xuất sắc nhiệm vụ
+Đơn vị: Hội Sinh viên / Khoa quản lý
+Nội dung: Tuyên dương và khen thưởng Chủ nhiệm CLB học thuật đã hoàn thành xuất sắc nhiệm vụ điều hành CLB trong năm học."
+DUT-CORPUS-0087,CORPUS-G-0087,MUC_15,MUC_15,DUT_REGULATION_CORPUS,"Hoạt động: Quyết định khen thưởng Lớp phó học tập hoàn thành xuất sắc nhiệm vụ
+Đơn vị: Ban Chủ nhiệm Khoa Điện tử Viễn thông
+Nội dung: Tặng Giấy khen cấp Khoa cho cán bộ lớp hoàn thành xuất sắc nhiệm vụ hỗ trợ học tập và quản lý lớp."
+DUT-CORPUS-0089,CORPUS-G-0089,MUC_15,MUC_15,DUT_REGULATION_CORPUS,"Hoạt động: Giấy khen Phó Bí thư Chi đoàn hoàn thành xuất sắc nhiệm vụ công tác Đoàn
+Đơn vị: Đoàn Khoa Xây dựng
+Nội dung: Quyết định khen thưởng cán bộ chi đoàn hoàn thành xuất sắc nhiệm vụ được giao."
+DUT-CORPUS-0090,CORPUS-G-0090,MUC_15,MUC_15,DUT_REGULATION_CORPUS,"Hoạt động: Khen thưởng Ban cán sự lớp tiêu biểu hoàn thành xuất sắc nhiệm vụ
+Đơn vị: Khoa Quản lý Dự án
+Nội dung: Giấy khen của Trưởng Khoa tặng Lớp trưởng hoàn thành xuất sắc nhiệm vụ công tác quản lý lớp sinh hoạt."
+DUT-CORPUS-0093,CORPUS-G-0093,MUC_15,MUC_15,DUT_REGULATION_CORPUS,"Hoạt động: Giấy khen Phó Chủ nhiệm CLB Học thuật hoàn thành xuất sắc nhiệm vụ
+Đơn vị: Liên chi Đoàn Khoa CNTT
+Nội dung: Khen thưởng thành viên Ban chủ nhiệm CLB có thành tích hoàn thành xuất sắc nhiệm vụ năm học."
+DUT-CORPUS-0094,CORPUS-G-0094,MUC_15,MUC_15,DUT_REGULATION_CORPUS,"Hoạt động: Quyết định khen thưởng Chi hội phó hoàn thành xuất sắc nhiệm vụ
+Đơn vị: Liên chi Hội Sinh viên
+Nội dung: Tặng giấy khen cho cán bộ Hội hoàn thành xuất sắc nhiệm vụ phong trào sinh viên."
+DUT-CORPUS-0095,CORPUS-G-0095,MUC_15,MUC_15,DUT_REGULATION_CORPUS,"Hoạt động: Giấy khen Bí thư Chi đoàn tiêu biểu hoàn thành xuất sắc nhiệm vụ
+Đơn vị: Đoàn Khoa Kiến trúc
+Nội dung: Khen thưởng Bí thư Chi đoàn có đóng góp xuất sắc và hoàn thành xuất sắc nhiệm vụ học kỳ."
+DUT-CORPUS-0097,CORPUS-G-0097,MUC_15,MUC_15,DUT_REGULATION_CORPUS,"Hoạt động: Khen thưởng Lớp phó phong trào hoàn thành xuất sắc nhiệm vụ
+Đơn vị: Ban Chủ nhiệm Khoa Điện
+Nội dung: Tặng Giấy khen cho thành viên Ban cán sự lớp hoàn thành xuất sắc nhiệm vụ học kỳ."
+DUT-CORPUS-0098,CORPUS-G-0098,MUC_15,MUC_15,DUT_REGULATION_CORPUS,"Hoạt động: Giấy khen Cán bộ Đoàn - Hội hoàn thành xuất sắc công tác học kỳ
+Đơn vị: Liên chi Đoàn Khoa Môi trường
+Nội dung: Công nhận và khen thưởng cán bộ đoàn thể hoàn thành xuất sắc nhiệm vụ."
+DUT-CORPUS-0099,CORPUS-G-0099,MUC_15,MUC_15,DUT_REGULATION_CORPUS,"Hoạt động: Quyết định khen thưởng Ban cán sự lớp đạt danh hiệu Tập thể tiên tiến
+Đơn vị: Khoa Công nghệ Thông tin
+Nội dung: Tặng giấy khen cho Lớp trưởng và Lớp phó hoàn thành xuất sắc nhiệm vụ dẫn dắt tập thể lớp."
+DUT-CORPUS-0100,CORPUS-G-0100,MUC_15,MUC_15,DUT_REGULATION_CORPUS,"Hoạt động: Giấy khen Cán bộ CLB Văn nghệ - Thể thao hoàn thành xuất sắc nhiệm vụ
+Đơn vị: Đoàn Khoa
+Nội dung: Khen thưởng Ban chủ nhiệm CLB hoàn thành xuất sắc nhiệm vụ phong trào văn thể mỹ."
+DUT-CORPUS-0103,CORPUS-G-0103,MUC_16,MUC_16,DUT_REGULATION_CORPUS,"Hoạt động: Bằng khen của Thành đoàn Đà Nẵng cho Cán bộ Đoàn trường học xuất sắc
+Đơn vị: BCH Thành đoàn Đà Nẵng
+Nội dung: Quyết định tặng Bằng khen cấp Thành phố cho Ủy viên BCH Đoàn Trường ĐH Bách khoa có thành tích xuất sắc trong công tác Đoàn."
+DUT-CORPUS-0104,CORPUS-G-0104,MUC_16,MUC_16,DUT_REGULATION_CORPUS,"Hoạt động: Giấy khen của BCH Đoàn Trường ĐH Bách khoa cho Cán bộ Đoàn tiêu biểu cấp Trường
+Đơn vị: BCH Đoàn TNCS Hồ Chí Minh Trường ĐH Bách khoa
+Nội dung: Quyết định khen thưởng cấp Trường cho Bí thư Chi đoàn đạt danh hiệu Cán bộ Đoàn xuất sắc tiêu biểu toàn trường."
+DUT-CORPUS-0107,CORPUS-G-0107,MUC_16,MUC_16,DUT_REGULATION_CORPUS,"Hoạt động: Bằng khen của Trung ương Hội Sinh viên Việt Nam cho Cán bộ Hội xuất sắc
+Đơn vị: Trung ương Hội Sinh viên Việt Nam
+Nội dung: Khen thưởng cấp Trung ương cho Ủy viên BCH Hội Sinh viên Trường ĐH Bách khoa."
+DUT-CORPUS-0108,CORPUS-G-0108,MUC_16,MUC_16,DUT_REGULATION_CORPUS,"Hoạt động: Giấy khen của Hiệu trưởng cho Chủ nhiệm CLB Học thuật xuất sắc cấp Trường
+Đơn vị: Hiệu trưởng Trường ĐH Bách khoa
+Nội dung: Quyết định khen thưởng cấp Trường cho Chủ nhiệm CLB có đóng góp xuất sắc trong hoạt động học thuật và đổi mới sáng tạo toàn trường."
+DUT-CORPUS-0109,CORPUS-G-0109,MUC_16,MUC_16,DUT_REGULATION_CORPUS,"Hoạt động: Bằng khen của Hội Sinh viên TP Đà Nẵng cho Cán bộ Hội tiêu biểu
+Đơn vị: Hội Sinh viên Việt Nam TP Đà Nẵng
+Nội dung: Tặng Bằng khen cấp Thành phố cho cán bộ Hội Sinh viên Trường ĐH Bách khoa hoàn thành xuất sắc công tác Hội."
+DUT-CORPUS-0110,CORPUS-G-0110,MUC_16,MUC_16,DUT_REGULATION_CORPUS,"Hoạt động: Giấy khen cấp Trường Dịp kỷ niệm Ngày thành lập Đoàn 26/3 cho Cán bộ Đoàn
+Đơn vị: Đoàn Trường Đại học Bách khoa
+Nội dung: Quyết định tặng Giấy khen cấp Trường cho Phó Bí thư Chi đoàn có thành tích xuất sắc trong Tháng Thanh niên."
+DUT-CORPUS-0111,CORPUS-G-0111,MUC_16,MUC_16,DUT_REGULATION_CORPUS,"Hoạt động: Giấy khen của Đoàn Đại học Đà Nẵng cho Cán bộ Đoàn xuất sắc
+Đơn vị: BCH Đoàn Thanh niên Đại học Đà Nẵng
+Nội dung: Khen thưởng cấp Đại học Đà Nẵng cho Ủy viên BCH Liên chi Đoàn hoàn thành xuất sắc công tác Đoàn."
+DUT-CORPUS-0112,CORPUS-G-0112,MUC_16,MUC_16,DUT_REGULATION_CORPUS,"Hoạt động: Quyết định của Hiệu trưởng khen thưởng Ban Cán sự Lớp tiêu biểu toàn trường
+Đơn vị: Trường Đại học Bách khoa - ĐHĐN
+Nội dung: Tặng Giấy khen của Hiệu trưởng (cấp Trường) cho Lớp trưởng đạt thành tích xuất sắc tại Hội nghị tổng kết năm học."
+DUT-CORPUS-0113,CORPUS-G-0113,MUC_16,MUC_16,DUT_REGULATION_CORPUS,"Hoạt động: Giải thưởng Cán bộ Đoàn - Hội xuất sắc tiêu biểu cấp Đại học Đà Nẵng
+Đơn vị: Giám đốc Đại học Đà Nẵng
+Nội dung: Trao tặng Giấy khen cấp ĐHĐN cho cán bộ đoàn thể sinh viên Bách khoa."
+DUT-CORPUS-0114,CORPUS-G-0114,MUC_16,MUC_16,DUT_REGULATION_CORPUS,"Hoạt động: Bằng khen của Chủ tịch UBND TP Đà Nẵng cho Cán bộ Đoàn thanh niên tiêu biểu
+Đơn vị: UBND Thành phố Đà Nẵng
+Nội dung: Tặng Bằng khen cấp Thành phố cho cán bộ Đoàn - Hội sinh viên Trường ĐH Bách khoa."
+DUT-CORPUS-0116,CORPUS-G-0116,MUC_16,MUC_16,DUT_REGULATION_CORPUS,"Hoạt động: Quyết định khen thưởng cấp Trường của Hiệu trưởng cho Ban chủ nhiệm Đội CTXH
+Đơn vị: Hiệu trưởng Trường ĐH Bách khoa
+Nội dung: Tặng Giấy khen cấp Trường cho Đội trưởng Đội Công tác xã hội có thành tích xuất sắc toàn trường."
+DUT-CORPUS-0119,CORPUS-G-0119,KHONG_HOP_LE,KHONG_HOP_LE,DUT_REGULATION_CORPUS,"Hoạt động: Bảng điểm học tập học kỳ I hệ chính quy
+Đơn vị: Phòng Đào tạo Trường ĐH Bách khoa
+Nội dung: Bảng điểm trung bình học kỳ GPA 3.45/4.0, kết quả học tập thuộc Mục 3 học vụ tự động, không tính là minh chứng hoạt động ngoại khóa."
+DUT-CORPUS-0120,CORPUS-G-0120,KHONG_HOP_LE,KHONG_HOP_LE,DUT_REGULATION_CORPUS,"Hoạt động: Biên lai thu tiền học phí học kỳ I năm học 2026-2027
+Đơn vị: Phòng Kế hoạch - Tài chính ĐHBK
+Nội dung: Hóa đơn điện tử xác nhận đã nộp học phí đúng hạn (thuộc Mục 7 đồng bộ học vụ, không phải giấy chứng nhận hoạt động)."
+DUT-CORPUS-0121,CORPUS-G-0121,KHONG_HOP_LE,KHONG_HOP_LE,DUT_REGULATION_CORPUS,"Hoạt động: Thẻ Bảo hiểm y tế sinh viên còn hạn sử dụng
+Đơn vị: Bảo hiểm xã hội TP Đà Nẵng
+Nội dung: Ảnh chụp thẻ BHYT và tra cứu VssID (thuộc Mục 11 đồng bộ tự động, không phải minh chứng phong trào)."
+DUT-CORPUS-0124,CORPUS-G-0124,KHONG_HOP_LE,KHONG_HOP_LE,DUT_REGULATION_CORPUS,"Hoạt động: Lịch thi kết thúc học phần và Thời khóa biểu cá nhân
+Đơn vị: Cổng thông tin sinh viên sv.dut.udn.vn
+Nội dung: Ảnh chụp màn hình lịch thi cuối kỳ các môn Giải tích, Lập trình C++, không phải giấy chứng nhận hoạt động."
+DUT-CORPUS-0125,CORPUS-G-0125,KHONG_HOP_LE,KHONG_HOP_LE,DUT_REGULATION_CORPUS,"Hoạt động: Giấy khám sức khỏe định kỳ nhập học
+Đơn vị: Bệnh viện Đa khoa Liên Chiểu
+Nội dung: Phiếu khám sức khỏe tổng quát đủ điều kiện học tập, không phải giấy chứng nhận hiến máu hay tình nguyện."
+DUT-CORPUS-0126,CORPUS-G-0126,KHONG_HOP_LE,KHONG_HOP_LE,DUT_REGULATION_CORPUS,"Hoạt động: Thẻ sinh viên Trường Đại học Bách khoa Đà Nẵng
+Đơn vị: Trường ĐH Bách khoa
+Nội dung: Ảnh chụp mặt trước thẻ sinh viên và căn cước công dân CCCD, không có nội dung tham gia sự kiện."
+DUT-CORPUS-0127,CORPUS-G-0127,KHONG_HOP_LE,KHONG_HOP_LE,DUT_REGULATION_CORPUS,"Hoạt động: Ảnh chụp phong cảnh / ảnh selfie cá nhân tại quán cà phê
+Nội dung: Ảnh cá nhân không có phông màn sự kiện, không có con dấu, không có tên hoạt động hay đơn vị tổ chức."
+DUT-CORPUS-0129,CORPUS-G-0129,KHONG_HOP_LE,KHONG_HOP_LE,DUT_REGULATION_CORPUS,"Hoạt động: Giấy chứng nhận hoàn thành khóa học tiếng Anh tại trung tâm tư nhân ngoài trường
+Đơn vị: Trung tâm Anh ngữ giao tiếp thương mại
+Nội dung: Phiếu thu học phí và bảng điểm kiểm tra đầu vào TOEIC thử tại trung tâm tư nhân, không phải hoạt động do Trường/Đoàn/Hội tổ chức."
+DUT-CORPUS-0130,CORPUS-G-0130,KHONG_HOP_LE,KHONG_HOP_LE,DUT_REGULATION_CORPUS,"Hoạt động: Vé xem phim rạp CGV và vé gửi xe máy
+Nội dung: Vé giải trí cá nhân thương mại, hoàn toàn không liên quan đến hoạt động văn hóa văn nghệ thể thao của sinh viên nhà trường."
+DUT-CORPUS-0131,CORPUS-G-0131,KHONG_HOP_LE,KHONG_HOP_LE,DUT_REGULATION_CORPUS,"Hoạt động: Đơn xin nghỉ học có phép vì lý do ốm
+Đơn vị: Khoa chuyên ngành
+Nội dung: Đơn xin phép vắng mặt 1 buổi học lý thuyết trên lớp có chữ ký phụ huynh, không phải minh chứng cộng điểm."
+DUT-CORPUS-0135,CORPUS-G-0135,KHONG_HOP_LE,KHONG_HOP_LE,DUT_REGULATION_CORPUS,"Hoạt động: Chứng chỉ hoàn thành game trực tuyến / xếp hạng trò chơi cá nhân
+Nội dung: Ảnh chụp màn hình thắng trận game cá nhân ở nhà, không phải giải đấu Esports do Đoàn/Hội tổ chức."
+,uocr_giay_khen_gcn_mcl_041920171d,,MUC_9,UNIFIED_REAL_OCR,"LIEN CHI DOAN KHOA QUAN TRI KINH DOANH CKINH TE-DAI HOCDANANG DUE DOANTRUONGDAIHOCKINHTE-DAI HOCDANANG LIEN CHI DOAN KHOA QUAN TRI KINH DOANH GIAY CHUNG NHAN Van dong vien:Nguyen Kim Hoang Thao Chi Doan 49K30.2 Da tham gia hoi thao sinh vien“DBA CHAMPION 2025"" Da Nang.ngay 10 thang 05 nam 2025 TM.BAN CHAP HANH LCD KHOA BITHU Tran Thi Lan Trinh"
+,uocr_giay_khen_gcn_mcl_0574fb8dd6,,MUC_10,UNIFIED_REAL_OCR,"DOAN TNCS HO CHI MINH DAI HOC DA NANG CHUNG NHAN Hova ten....NG....... DHOn Donvi Da tham gia“Ngay hoi an toan giao thong”nam 2023 Da Nang,ngay 02 thang 12nam 2023 TMNBAN THUONG VU DHDN CHAPHANH BAN RAO BITHU DOAN DAIHOC DANANG WANHdNguyenThiKimAnh"
+,uocr_giay_khen_gcn_mcl_2b1642d5fc,,MUC_8,UNIFIED_REAL_OCR,"GIAY CHUNG NHAN DOAN THIEN BINH Da tham gia to chuc thanh cong chuong trinh NHATRUONG CLB KY NANG MEM DA NANG Huinh Ngoc Tri HOI NGO 2025-“TAT DEN"" ANTS HOUSE SINH VIEN NGUYEN VU DUY PHUONG CHUNHIEM"
+,uocr_giay_khen_gcn_mcl_b1d8d148a1,,MUC_5,UNIFIED_REAL_OCR,VA TUTUONG HO CHI MINH NAM 2O2S CAC MON KHOA HOC MAC-LENIN CtOLYMPIC Mac-Lenin va Tu tuong Ho Chi Minh nam 2025 Chi Hoi:49K30.2- Lien Chi Hoi khoa: Quan tri Kinh doanh GIAY CHUNG NHAN Cuoc thi Olympic cac mon khoa hoc Da tham gia va co thanh tich xuat sac NIEN-HOI SINH VIEN TRUONG DAIHOCKINHTE-DAIHOCDANANG Pham Mai Linh SINHVIEN: TM.BCH DOAN THANH NIEN-HOI SINH VIEN TRUONG BaNang.ngay25 thang 5nam2025 KINHTE HOc oANyan Cong Vu NGAAIHOC PBRU-CHUTICH
+,uocr_giay_khen_gcn_mcl_c07fc97e81,,MUC_12,UNIFIED_REAL_OCR,"VnExpress Marathon GIAY CHU'NG NHAN TINH NGUYEN VIEN VOLUNTEERCERTIFICATE Bant6churcchurngnhan/Proudlycertifiestheholderofthiscertificate NguyenKimHoangThao dahoanthanhxuatsacnhiemvy tai/fordutyfinishinghis/herroleasvolunteerat VnExpressMarathonDaNangMidnight2024 CamonbandalamotphancuaVnExpressMarathon ThankyouforbeingapartofVnExpressMarathon DaNang,14/07/2024 PhamTrong Nghiep DuongHaiAnh TRUONGBANTOCHU'C PHOGIAMDOCDUONGCHAY HEADOFTHEORGANIZINGBOARD VICERACEDIRECTOR"
+,uocr_giay_khen_gcn_mcl_eb7568ad94,,MUC_12,UNIFIED_REAL_OCR,"BANCHAPHANHDOANTHANHNIENCONGSANHO CHIMINH XACOTO NHOMTHIENNGLYENSANSEYEUTHUONG GIAYCHUNGNHAN NGUYENTHIMINHHONG NGANH:GIAODUCTIEUTIQC-DAIHIOCSUPHAM-DAIHOCDANANG Li tinh nguyen vien co donggop thiet thyc cho dur anSan SeYeuThuong lin IlItai Xa CoTo-An Giang.gop phin lan toa yeu thuong doivinhing ngudi kho khan noi dy Co To, Ngiy3 hing 7nn 2026 TM.BANCHUNHIEMCAULACBO IMLBANTHLYNGVYXADOAN CHLNHIEM JHIHU LeNgoeDilm Mgoyle Nge Thgeh"
+,uocr_giay_khen_gcn_train_060,,MUC_12,UNIFIED_REAL_OCR,"TRUNG TÂM TÌNH NGUYỆN QUỐC GỊA MẠNG LƯỚI TÌNH NGUYỆN QUỐC GIA MIỀN NAM QUỸ THIỆN NGUYỆN SINH VIÊN GIẤY CHỨNG NHẬN Tình nguyện viên Dự án Hướng về Vùng Cao NGUYỄN THỊ THẢO VY TRƯỜNG ĐẠI HỌC KINH TẾ, ĐẠI HỌC ĐÀ NẮNG MSSV: [MSSV_CCCD] Là tình nguyện viên đồng hành cùng Dự án Hướng về Vùng Cao với Chiến dịch Xây Nhà Vệ Sinh Số 10, Số 11 tại Mèo Vạc, Hà Giang Giaychungnhan TP.HCM,ngay10,thang10,nam2024 NguyenNgocHuan SanglapQuyThienNguyenSinhVien"
+,uocr_giay_khen_gcn_train_098,,MUC_12,UNIFIED_REAL_OCR,SIC THIENLONG BAO THANHNIEN SOCMAnHTRITHUC HCE detkeicoa(r BAN TO CHUC CHUONG TRINH TIEP SUC MUA THI CHUEMUNG NGUYENTHISUO'NG TRUONGDAIHOCKINHTE-DAIHOCDANANG DA OANG KYTHANHCONGCHUONG TRINH 2024 MUATHI TIEPSUC HAYTUTINCHUNGTOIDICUNGBAN Ban chinh lamot canh tay trong trieu canh tay tiepsue si tuvuot vumon dethi culamot trainghiem hanhphuc!
+,uocr_giay_khen_gcn_train_099,,MUC_4,UNIFIED_REAL_OCR,"li l I l 8 3 L GIAY CHUNG NHAN CUA CAU LAC BOKHOI NGHIEP KINH TE Nguyen Thanh Trung CLBKHOI NCHIEPKINHTE 49K30.2 TM.BCNCLBKHOINGHIEPKINHTE DANANG,NGAY04/05/2024 LETHANH HOA CHU NHIEM"
+,uocr_giay_hien_mau_train_002,,MUC_12,UNIFIED_REAL_OCR,"benh nhan dang can ban. -Neu ban khoe manh hay tiep tuc den voi chung toi,nhieu the tich mau ban da hien. vien conglap: -Neu khong may ban can phai truyen mau tai cac benh -Giay chung nhan nay co gia tri su dung tren toan quoc. +Ban se dugc truyen mau mien phi dung bang +Ban xuat trinh Giay chung nhannay. CHUNG NHAN CUA CO SO Y TE Ngay...ng...a... MOT NGHiA CU CAO DEP HIEN MAU CUU NGUOI DA TRUYEN MAU S6lugng: Ngudi benhluon ghientamloog nhan aicuaOng/Ba. S6 luong:250m Tai co sa tiep nhanmau:Benh vien Trung Uong Hue CMND/CCD.O49.3.O5.0.D.2.6.6. Diachr.... Sinh ngay.. Ong/Ba.... CONGHOA XAHOICHU NGHIAVIETNAM Nhomm BENH VIEN TRUNG UONG HUE HIEN MAU TINH NGUYEN OTRUNG UdNG dacNanq... oHuyuh. GIAY CHUNG NHAN Da hien mau tinh nguyen BENH VIE HUE Chung nhan: ..Aau. TS.BS MAI DINH DIEU oKhue thang05.nam2024 HOGIAMDOC"
+,uocr_giay_hien_mau_train_003,,MUC_12,UNIFIED_REAL_OCR,"HIEN MAU CUU NGUOI MOT NGHiA CU CAO DEP CONG HOA XA HOI CHU NGHIA VIETNAM Doclap-Tudo-Hanh phuc -Giay chung nhannay cogia tri sur dung tren toan quoc. -Neu khongmay ban can phai truyenmau tai cacbenh GIAY CHUNG NHAN vien cong lap: HIEN MAU TINH NGUYEN +Ban xuat trinh Giay chung nhan nay. BENH VIEN TRUNG UONG HUE +Ban se dugc truyenmau mien phi dung bang the Chung nhin: tich mau ban da hien. Ong/Ba: TRAN THI KIM ANH Neu ban khoe manh hay tiep tyc den vdi chung toi, Sinh ngay... 10/06/2005 nhieu benh nhan dang can ban. Dja chi..49K30.2DH KINH.TE DA NANG CMND/CCCD.0 CHUNG NHAN CUA CO SO Y TE Da hien mau tinh nguyen DA TRUYEN MAU Tai cd so tiep nhan mau:Benh vien Trung uong Hue S6luqng:350ml Ng.ay..t.n...... Nguoi benh luon ghi on tam long nhan ai cua Ong/Ba. S6lugng: Ngoy23 Whdng.3nam.2025 BENH VIEN GIAMDOC PHOGIAMDOC TRUNG UdNG HUE S6:BYH-11159470 TSBSNGUYEN THANH XUAN"
+,uocr_giay_hien_mau_train_004,,MUC_12,UNIFIED_REAL_OCR,l l 1 I H H IN I lin I CHUNGNHANCUA CO SOYTE MOT NGHiA CU CAO DEP Nga.y..han...a... DA TRUYEN MAU HIENMAU CUU NGUOI Nguoibenhluon ghian tpjongnhanaicuaOngBa S6uong:250ml350ml450ml Tai co sotiepnhanmau.. Diachi: SbCCCD:04630.010.481 Sinhngay.6..o. Ong/Ba:.. S6:B15915393 HIEN MAU TINH NGUYEN CONGHOAXAHOICHUNGHIAVIETNAM Da hienmau tinh nguyen GIAY CHUNG NHAN Doc lp-Tudo-Hanhphuc Chung nhan: ekihing RIININ TANDONG CAN TIM BAN CENDAO
+,uocr_giay_hien_mau_train_006,,MUC_12,UNIFIED_REAL_OCR,"HIEN MAU CUU NGUOI CONGHOAXA HQICHUNGHIAVIETNAM MOT NGHiA CU CAO DEP Doclap-Ty do-Hanh phuc 1.Giay churng nhannay durqc trao cho nguoihienmau sau GIAY CHUNG NHAN HIEN MAU TINH NGUYEN moi lan hien mau tinh nguyen. 2.C6 gia tri de dugc truyenmau mien phi bang s6 lurong BCD van dong hienmau tinhnguyen Tinh/TP.Daon mau dahienhibanthannguoihienmaucnhucausudng Churng nhan; mau tai tat ca cac co soy te cong lap tren toan quoc. OngB...........oco.. Sinh.n.ga.............a... 3.Nguoi hienmau can xuat trinh Giay chung nhan nay de lamcosocho caccosoyte thyc hien viectruyenmaumien phi. S6CCCD...0.A2.0.5.ao.. 4.Co soy te c6 trachnhiemky,dong dau,xac nhan s6 Dia chi.. lurongmau da truyenmien phi cho nguoihien mauvao giay HBK chung nhan. Da hien mau tinh nguyen Tai co so tiep nhan mau. B.rUON CHUNG NHAN CUA CO SO Y TE S6lurong:250ml350ml450ml DA TRUYEN MAU Nguoi benhluon ghiontamdongnhanaicuaOng/Ba. Nga....h.n....a.. ngay.2iang.LInam.. TIMBANCHIDAO VANE So.luy... HIEN PAUTIA uMlo WDANANG 18011881PT.Minh S6:B"
+,uocr_giay_hien_mau_train_007,,MUC_12,UNIFIED_REAL_OCR,enter HIEN MAU CUU NGUOI CONGHOAXAHOI CHUNGHIAVIETNAM MOT NGHiA CU CAO DEP Doclap-Tudo-Hanh phuc Giay chung nhannay co gia tri su dung tren toanquoc +*+*+++** GIAY CHUNG NHAN Neu khong may ban can phai truyen mau tai cac benh HIEN MAU TINH NGUYEN vien conglap: +Ban xuattrinh Giay chung nhannay. BENH VIENTRUNG UONGHUE +Ban se dugctruyenmaumienphi dung bang ching nhin: the tich mau ban da hien. Ong/Ba Nauyon hiJiong Sinhngay: /.o800s. Neu bankhoe manh hay tiep tuc den voi chung toinhieu DNang benh nhan dang can ban. CMND/CCCD040300049 Dia chi.... CHUNG NHAN CUA CO SO Y TE Da hien mau tinh nguyen Tai ca sd tiep nhanmau:Benhvien Trung Uong Hue DA TRUYEN MAU Solugng:SU Ngay ...thang... nam.. Nguoibenh luonghiemtamloognhanaicua Ong/Ba thang...nam.cD24 solugng: ml Nhomm BENHVIE TGIAMDOC TRUNG UONG HOGIAMBOC HUE TS.BS MAI DINHDIEU S6:
+,uocr_giay_hien_mau_train_010,,MUC_12,UNIFIED_REAL_OCR,"K CONGHOAXA HOICHU NGHIAVIETNAM HIEN MAU CUU NGUOI Doclap-Tydo-Hanhphuc MOT NGHiA CU CAO DEP 1.Giay chung nhannay dudc traocho ngudihienmau sau GIAY CHUNG NHAN HIEN MAU TINH NGUYEN moi lanhienmau tinh nguyen. BCD van dong hien mau tinh nguyen Tinh/TP.Da.Nang 2.Cogia tri de dugc truyenmaumien phi bang so luong mau dahien,khibanthanngudihienmauconhucausu dung Chung nhan: mau taitatcacaccdsdyteconglap tren toanquoc. Ong/Ba: 3.Ngudi hienmau can xuat trinh Giay chung nhan nay de inh.ng.a............ S6CCCD:.O483.05.00.Q.412 lamcdsochocaccdsoyte thuchienviec truyenmaumienphi 4.Co sdy te c6 trach nhiem ky,dong dau,xac nhan s6 Dia chi: luong mau da truyenmienphi cho ngudi hien mau vaogiay chung nhan. Taico o ti.p nhan m...b...a...ang. Da hien mau tinh nguyen CHUNG NHAN CUA CO SO Y TE S6luong:250ml口350ml450ml口 DA TRUYEN MAU Nguoibenh luongbien tagJoag nhan ai cua Ong/Ba hgaxA0.thang.1.nam.c02 Nga...h.n...a. sa.Narg, RAN CHI CAOTABANCHIDAO S6luong: ...ml VANDONG 二 TPOANAN oan Minh S6:B17312"
+,uocr_giay_hien_mau_train_012,,MUC_12,UNIFIED_REAL_OCR,"HIEN MAU CUU NGUOI CONG HOA XA HOI CHU NGHIA VIETNAM MOT NGHiA CU CAO DEP Doc lap-Ty do-Hanh phuc 1.Giaychmgnannaydctraochonguihienmausau GIAY CHUNG NHAN moi lan hien mau tinh nguyen. HIEN MAU TINH NGUYEN 2.C6 gia tri e dugc truyenmaumien phi bang so luong mau dahinkhibanthannguihinmaucnhucaudng Churng nhan: mau taitt ccacco soytecong lap tren toanquoc. OngB...n...a...oan..... hien 3.Nguroi hienmau can xuat trinh Giay chung nhan nay de Sinhnga........o.. lamco s chocaccosyte thchien viec truyenmaumien phi 04905.017161 S6CCCD:. 4.Cosy trachhimky，dong dau,xacnhan s Dia chi.. H...ac...coc. lugmg mau a& truyenmien phi cho nguoihien mau vao giay chung nhan. Da hien mau tinh nguyen Tai co o tiep nhanmau......Ung..bua..da..Nang CHUNG NHAN CUA CO SO Y TE Solurong:250ml350ml450ml DA TRUYEN MAU Nguoi benh luon ghi on tam Jong nhan ai cua Ong/Ba Dngayo1thang.4.nam.o6 Nga........n.am.. TIM BAN CHI QAO Sb luong: ml 18012526 GanMinh S6:B"
+,uocr_giay_hien_mau_train_015,,MUC_12,UNIFIED_REAL_OCR,"CONG HOA XA HOI CHU NGHIA VIETNAM HIEN MAU CUU NGUOI Doclap-Ty do-Hanhphuc MOT NGHIA CU CAO DEP GIAY CHUNG NHAN 1.Giay churng nhannay duoctrao cho ngudi hien mau sau HIEN MAU TINH NGUYEN moi lan hien mau tinh nguyen. BCDvan dong hienmau tinhnguyenTinh/TPan 2.C6gia tri e duoc truyenmau mien phi bang so lurong Chung nhan: mau ahienkhiban thannguoihienmauconhucausu dung mau taitat ca cac co say te cong lap tren toan quoc. Ong/Ba.....Nqwyn...uunq An Sinh..n..ay.............0o 3.Nguoi hienmau can xuat trinh Giay chung nhan nay de lamco sochocac co soy te thuc hien viec truyenmaumienphi. S6CCCD....O.45.2O.S..O.1..0.6 Dia chi...... Guang. ...ui 4.Cosaytec6 trach nhiem ky,dong dau,xac nhan so luong mau da truyenmienphi chonguoihienmauvaogiay Da hien mau tinh nguyen chueng nhan. Tai co so tiep nhanmauyfhNang CHUNG NHAN CUA CO SO Y TE Soluong:250ml 85oiMp50mll DA TRUYEN MAU Nguoibenhluonghiontamlongnh ai cua Ong/Ba Nga..n..am. BENIL.gN hang0.4.nam026 DixiEO BAN CHI DAO S6luong: .ml 17956857 PHO GLAMDOC So:B BSCKIL Nguyen Thanh Trung"
+,uocr_giay_hien_mau_train_016,,MUC_12,UNIFIED_REAL_OCR,"CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM hiến máu cứu người Độc lập - Tự đó - Hạnh phúc MỘT NGHĨA CỬ CAO Đẹp 1. Giấy chứng nhận này được trao cho người hiến máu sau GIẤY CHỨNG NHẬN HIẾN MÁU TÌNH NGUYỆN mỗi lần hiến máu tình nguyện. BCĐ vận động hiến máu tình nguyện Tỉnh/TP. Đà Năng 2.Có giá trị để được truyền máu miễn phí bằng số lượng mau da hien,khi ban than nguoi hien mau co nhu cau su dung NguyenThiTha. Chung nhan: mau tai tat ca cac cd soy te cong lap tren toan quoc. Ong/Ba:.. 3.Ngudi hienmau can xuat trinh Giay chung nhan nay de Sinhngay......30o lam cd sd cho cac co say te thuc hien viec truyenmaumien phi. S6CCCD Con...L.. 4.Cd soyteco trachnhiem ky,dong dau,xacnhan s Dia chi: Khu....ung ludngmau da truyenmien phi cho ngudi hienmau vaogiay Da hien mau tinh nguyen chung nhan. Tai co so tiep nhan mau... BVDN CHUNG NHAN CUA CO SO Y TE S6luong:250ml350ml450ml DA TRUYEN MAU Nguoibenh luon ghi optanNahgonhanai cua Ong/Ba ngayang.nam.20 Ngay.. ..h.n..am.. BAN CTM BANCHI DAO S6luong: .ml A TPDAN S6:B15040511"
+,uocr_giay_hien_mau_train_017,,MUC_12,UNIFIED_REAL_OCR,"chung nhan. ludng mau da truyen mien phi cho nguoi hien mau vao giay lam cd sacho caccdsayte thuc hienviectruyenmaumien phi. 3.Ngudi hien mau can xuat trinh Giay chung nhan nay de mau tai tat ca cac cd soy te cong lap tren toan quoc. maudahienkhibanthannguihienmaucnhucausudng 2.Co gia tri de dugc truyen mau mien phi bang s6 luong moi lan hien mau tinh nguyen. 4.Cd sayte co trach nhiem ky,dong dau,xac nhan s 1.Giay chung nhan nay dudc trao cho nguoi hienmau sau CHUNG NHAN CUA CO SO Y TE Ngy...n..a.. DA TRUYEN MAU MOT NGHiA CU CAO DEP HIEN MAU CUU NGUOI S6luong: ..ml C2 Nguoi benh luon ghi on am yongnhanai cua Ong/Ba S6luong:250ml口350ml450ml Dia chi:. S6CCCD: OngBa..u....... S6:B15043020 HIEN MAU TINH NGUYEN CONG HOA XA HOI CHU NGHIA VIET NAM GIAY CHUNG NHAN Da hien mau tinh nguyen Doc lap-Ty do-Hanh phuc .a..an... Chung nhan: 89 Ja Fhi Hhu Hling T/M BAN CHNDAO"
+,uocr_giay_hien_mau_train_019,,MUC_12,UNIFIED_REAL_OCR,"H 1 1 E L E Ong/Ba:. BCDndonghinmu nngenTinhT HIEN MAU TINH NGUYEN Da hien mau tinh nguyen AT..... GIAY CHUNG NHAN CONGHOAXAHOCHUNGHIAVIETNAM CHU Ha... Dic... ngnkan ai cua Ong/Ba. kien thangl2.nam.a25 So:B14788590 Diachi.Die. S6CCCD.... sinhnga.42. Ong/Ba. HIEN MAUTINH NGUYEN CONGHOAXAHOICHUNGHIAVIETNAM De Da hien mau tinh nguyen HADkken GIAY CHUNG NHAN 049.205q2. CHU BANCHAPHANH Chung nhin: LoEain Minh CHIDAO pang.Tnam2.02 ud Sinhngay: S6：B13928591 Ngudi benh luon Slng:250m Tel co s tipnhanmau Di ch SACCCD: HIEN MAU TINH NGUYEN GIAY CHUNG NHAN Da hien mau tinh nguyen, Ching nhan: BANCHAPHINH KoomlPo 1..200. 450ml口 LeTinMinh ai cua Ong/Ba"
+,uocr_giay_khen_gcn_test_010,,MUC_12,UNIFIED_REAL_OCR,"DOITHIENNGUYENYOUNGTEAMTP.HCM CERTIFICATE OFPARTICIPATION han hi Phuong MSSV:[MSSV_CCCD] TRUONGDAI HOCBACHKHOA-DAI HOCDANANG Da tham gia chuong trinh thien nguyen""VUI TETTHIEU NHI-9"" Participated and completed the tasksof""VUITETTHIEU NHI-9"" TM.BANTOCHUC ONBEHALFOFORGANIZERS YOUNGTEAM TP.HCM,NGAY31THANG05NAM2026 HOCHIMINHCITY,MAY31ST2026 (MR.)VODUYANH"
+,uocr_giay_khen_gcn_test_028,,MUC_9,UNIFIED_REAL_OCR,"GIAY CHUNGNHAN Dugc trao tang NguyenThi ghiuyLinh Tran trong ghi nhan sy tham gia nhiet tinh va tinh than trach nhiem cua ban,d dong gop vao phan thanh cong chung cua chuong trinh van nghe “Ky niem 50 nam thanh lap Trudng Dai hoc Bach khoa,DHDN (1975-2025)”. BANCHAP HANH Lien Chi Doan Khoa 10 thang7,2025 Cong Ngh Thong Tin DaihgoBichKhoa-DaihgcDaNang"
+,uocr_giay_hien_mau_test_001,,MUC_12,UNIFIED_REAL_OCR,"CONGHOAXAHOICHUNGHIAVIETNAM MOTNGHiA CU CAODEP HIENMAU CUU NGUOI Doclap-Tydo-Hanh phuc 1.Giaychungnhannay dugctraochonguoihienmau sau GIAY CHUNG NHAN HIEN MAU TINH NGUYEN moilanhienmautinhnguyen. 2.C6gia tridedudc truyenmaumienphi bang s6luong BCDvandong hienmauinhnguyenTinhTP maudainhibanthannguhinmauhcauudg Chung nhan: Ong/Ba:..Vo..oy..nuan. mau tai tatcacacco sdyteconglap tren toanqu6c. 3.Ngubi hienmaucan xuat trinhGiaychungnhannayd Sin..ga........D... lamcdschocaccosdytthuchienviectruyenmaumienph. 4.Cosdyteco trachnhiem ky.dong dau,xacnhan s6 S6CCCD: Dia chi.. luongmauda truyenmienphi chonguoihienmauvaogiay chung nhan. Da hien mau tinh nguyen CHUNG NHAN CUA CO SO Y TE Taico so tiepnhanmau...... S6luong:250ml口350ml450ml口 DA TRUYEN MAU Nguoibenhluonghigntam longnhanai cuaOng/Ba. Ng...n..a.. ngaylhang...nam2024 S6lugng.. BAN T/MBAN CHi DAO .. JA HEMAUTE S6:B15043018 Lohi Nhu Jlong HC2"
+,biling_001,,MUC_12,BILINGUAL_CURATED,GIẤY CHỨNG NHẬN TÌNH NGUYỆN VIÊN VOLUNTEER CERTIFICATE đã hoàn thành xuất sắc nhiệm vụ tại for duty finishing his/her role as volunteer at VnExpress Marathon Da Nang 2025
+,biling_002,,MUC_12,BILINGUAL_CURATED,GIẤY CHỨNG NHẬN Đã tham gia và có những đóng góp tích cực cho Chương trình Triển khai mô hình Sinh viên với vật dụng thân thiện môi trường ĐOÀN TRƯỜNG ĐẠI HỌC KINH TẾ
+,biling_003,,MUC_12,BILINGUAL_CURATED,GIẤY CHỨNG NHẬN TÌNH NGUYỆN VIÊN Chiến dịch Mùa hè xanh và hoạt động phục vụ cộng đồng năm học 2025 2026 tình nguyện vì cộng đồng
+,biling_004,,MUC_9,BILINGUAL_CURATED,GIẤY CHỨNG NHẬN ĐÃ THAM GIA NGÀY HỘI GIAO LƯU VĂN HÓA QUỐC TẾ DUE 2025 Hội Sinh viên Đại học Đà Nẵng giao lưu văn hóa văn nghệ
+,biling_005,,MUC_5,BILINGUAL_CURATED,CERTIFICATE OF ACHIEVEMENT Hackathon Da Nang Code League 2025 cuộc thi lập trình sinh viên nghiên cứu khoa học công nghệ
+,biling_006,,MUC_13,BILINGUAL_CURATED,GIẤY CHỨNG NHẬN Đã tham gia và có đóng góp tích cực cho công tác tổ chức Chương trình Chào đón Tân sinh viên Ban tổ chức Cộng tác viên

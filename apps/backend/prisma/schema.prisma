@@ -4,15 +4,13 @@
 // =========================================================================
 
 generator client {
-  provider        = "prisma-client-js"
-  previewFeatures = ["postgresqlExtensions"]
+  provider = "prisma-client-js"
 }
 
 datasource db {
-  provider   = "postgresql"
-  url        = env("DATABASE_URL")
-  directUrl  = env("DIRECT_URL")
-  extensions = [vector] // pgvector cho RAG tra cứu điều khoản quy chế
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 // =========================================================================
@@ -32,6 +30,9 @@ model Faculty {
   classes   Class[]
   staffs    User[]   @relation("FacultyStaffs")
   createdAt DateTime @default(now())
+  assessmentHandoffs AssessmentHandoff[]
+  importBatches ImportBatch[]
+  activities    Activity[]
 }
 
 model Class {
@@ -42,12 +43,14 @@ model Class {
   facultyId String
   faculty   Faculty  @relation(fields: [facultyId], references: [id])
   students  User[]   @relation("ClassStudents")
+  assessmentHandoffs AssessmentHandoff[]
   createdAt DateTime @default(now())
 }
 
 model User {
   id           String   @id @default(uuid()) // Map 1-1 với Supabase auth.users.id
   email        String   @unique              // Email trường cấp (@dut.udn.vn)
+  password     String?                       // Mật khẩu băm bcrypt cho xác thực hệ thống
   fullName     String
   role         Role
   studentCode  String?  @unique              // Mã sinh viên (chỉ có khi role = STUDENT)
@@ -59,9 +62,14 @@ model User {
   
   isFirstLogin Boolean  @default(true)       // Bắt buộc đổi mật khẩu lần đầu khi nhận tài khoản trường cấp
   isActive     Boolean  @default(true)
+  authVersion  Int      @default(0)          // Thu hồi JWT cũ khi đăng xuất hoặc đổi mật khẩu
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
+  assessmentHandoffs AssessmentHandoff[] @relation("HandoffStudent")
+  sentHandoffs AssessmentHandoff[] @relation("HandoffSender")
+  assessmentPublications AssessmentPublication[] @relation("PublicationStudent")
+  publishedResults AssessmentPublication[] @relation("PublicationAuthor")
   evidences        Evidence[]            @relation("StudentEvidences")
   lockedEvidences  Evidence[]            @relation("OfficerLocks")
   reviews          Review[]              @relation("ReviewerReviews")
@@ -69,9 +77,22 @@ model User {
   resolvedAppeals  Appeal[]              @relation("OfficerResolvedAppeals")
   notifications    Notification[]
   auditLogs        AuditLog[]
-  conductScores    ConductScore[]
-  uploadedDocs     RegulationDocument[]
+  createdActivities Activity[]           @relation("ActivityCreator")
   participations   ActivityParticipant[]
+  criterionAssessments CriterionAssessment[] @relation("StudentCriterionAssessments")
+  finalizedCriterionAssessments CriterionAssessment[] @relation("OfficialAssessmentReviewer")
+  selfAssessmentSubmissions AssessmentSubmission[] @relation("SelfAssessmentSubmissionStudent")
+  returnedAssessmentSubmissions AssessmentSubmission[] @relation("SelfAssessmentSubmissionReturner")
+  reportedProfileIssues ProfileDataIssue[] @relation("ProfileIssueReporter")
+  resolvedProfileIssues ProfileDataIssue[] @relation("ProfileIssueResolver")
+  createdDeadlineExtensions AssessmentDeadlineExtension[] @relation("DeadlineExtensionCreator")
+  revokedDeadlineExtensions AssessmentDeadlineExtension[] @relation("DeadlineExtensionRevoker")
+  requestedCorrections PublicationCorrectionRequest[] @relation("CorrectionRequester")
+  excludedHandoffs AssessmentHandoff[] @relation("HandoffExcluder")
+  importedBatches ImportBatch[] @relation("BatchImporter")
+  revokedBatches ImportBatch[] @relation("BatchRevoker")
+  academicGroundings AcademicGrounding[]
+  clubLeadershipGroundings ClubLeadershipGrounding[]
 }
 
 // =========================================================================
@@ -95,10 +116,23 @@ model Term {
   reviewDeadline     DateTime   // Hạn chót cán bộ duyệt
   appealDeadline     DateTime   // Hạn chót khiếu nại
   status             TermStatus @default(UPCOMING)
+  workflowEnabled    Boolean    @default(true)
+  evidenceBasisWorkflowEnabled Boolean @default(false)
   createdAt          DateTime   @default(now())
 
+  assessmentHandoffs AssessmentHandoff[]
+  assessmentPublications AssessmentPublication[]
+  appeals Appeal[]
   evidences     Evidence[]
-  conductScores ConductScore[]
+  rubricVersions RubricVersion[]
+  criterionAssessments CriterionAssessment[]
+  assessmentSubmissions AssessmentSubmission[]
+  deadlineExtensions AssessmentDeadlineExtension[]
+  correctionRequests PublicationCorrectionRequest[]
+  importBatches ImportBatch[]
+  academicGroundings AcademicGrounding[]
+  clubLeadershipGroundings ClubLeadershipGrounding[]
+  activities Activity[]
 }
 
 enum ActivityType {
@@ -106,11 +140,25 @@ enum ActivityType {
   EXTERNAL // Hoạt động bên ngoài
 }
 
+enum ActivityParticipantStatus {
+  DRAFT
+  CONFIRMED
+  REVOKED
+}
+
 model Activity {
   id          String        @id @default(uuid())
   name        String
   type        ActivityType
   organizer   String        // Đơn vị tổ chức
+  termId      String?
+  term        Term?         @relation(fields: [termId], references: [id], onDelete: SetNull)
+  facultyId   String?
+  faculty     Faculty?      @relation(fields: [facultyId], references: [id], onDelete: SetNull)
+  criterionId String?
+  criterion   Criterion?    @relation(fields: [criterionId], references: [id], onDelete: SetNull)
+  createdById String?
+  createdBy   User?         @relation("ActivityCreator", fields: [createdById], references: [id], onDelete: SetNull)
   startDate   DateTime?
   endDate     DateTime?
   location    String?
@@ -119,6 +167,9 @@ model Activity {
 
   participants ActivityParticipant[]
   evidences    Evidence[]
+
+  @@index([termId, facultyId])
+  @@index([termId, criterionId])
 }
 
 model ActivityParticipant {
@@ -129,81 +180,245 @@ model ActivityParticipant {
   student    User     @relation(fields: [studentId], references: [id])
   formRole   String?  // BAN_TO_CHUC, THAM_GIA_CHINH, CO_VU
   source     String?  // "Import_NgayHoi_2026.xlsx"
+  status     ActivityParticipantStatus @default(DRAFT)
+  confirmedById String?
+  confirmedAt DateTime?
+  revokedAt  DateTime?
+  revokeReason String?
+  batchId    String?
+  batch      ImportBatch? @relation(fields: [batchId], references: [id], onDelete: SetNull)
+  revision   Int      @default(1)
   createdAt  DateTime @default(now())
 
-  @@unique([activityId, studentId])
+  @@index([activityId, studentId])
+  @@index([studentId, status])
+  @@index([activityId, status])
+  @@index([batchId])
 }
 
 // =========================================================================
-// 3. TÀI LIỆU QUY ĐỊNH (RAG), TIÊU CHÍ & RULE ENGINE
+// 3. TIÊU CHÍ & RULE ENGINE
 // =========================================================================
-
-enum DocumentStatus {
-  ACTIVE
-  EXPIRED
-}
-
-model RegulationDocument {
-  id            String         @id @default(uuid())
-  title         String         
-  version       String         
-  effectiveDate DateTime
-  expiryDate    DateTime?
-  fileUrl       String         
-  status        DocumentStatus @default(ACTIVE)
-  uploadedById  String
-  uploadedBy    User           @relation(fields: [uploadedById], references: [id])
-  createdAt     DateTime       @default(now())
-
-  criteria Criterion[]
-  chunks   RegulationChunk[]
-}
-
-model RegulationChunk {
-  id                   String              @id @default(uuid())
-  regulationDocumentId String
-  regulationDocument   RegulationDocument  @relation(fields: [regulationDocumentId], references: [id])
-  content              String
-  chunkIndex           Int
-  embedding            Unsupported("vector(1536)")
-
-  @@index([regulationDocumentId])
-}
 
 model Criterion {
   id                   String              @id @default(uuid())
-  code                 String              @unique // "3.1", "4.1"
+  code                 String              // "3.1", "4.1"
   name                 String              
   description          String              
   minScore             Float               @default(0.0)
   maxScore             Float               // Điểm trần kiểu Float
   category             String?             // "KHUNG_I" -> "KHUNG_V"
+  rubricVersionId      String?
+  rubricVersion        RubricVersion?      @relation(fields: [rubricVersionId], references: [id])
+  categoryId           String?
+  rubricCategory       RubricCategory?     @relation(fields: [categoryId], references: [id])
+  scoringConfig        Json?
   rolesScore           Json?               // {"ORGANIZER": 4.0, "PARTICIPANT": 2.0}
-  regulationDocumentId String?
-  regulationDocument   RegulationDocument? @relation(fields: [regulationDocumentId], references: [id])
   createdAt            DateTime            @default(now())
 
-  rules         Rule[]
   aiSuggestions AiSuggestion[]
   reviews       Review[]
+  assessments   CriterionAssessment[]
+  activities    Activity[]
+
+  @@unique([rubricVersionId, code])
+  @@index([rubricVersionId, category])
 }
 
-enum RuleStatus {
+enum RubricVersionStatus {
   DRAFT
   PUBLISHED
   ARCHIVED
 }
 
-model Rule {
-  id          String     @id @default(uuid())
-  name        String     // "RULE_CAP_CHEERLEADER"
-  criterionId String
-  criterion   Criterion  @relation(fields: [criterionId], references: [id])
-  ruleType    String     // CAP_RESTRICTION, PREREQUISITE, EXCLUSION
-  logicJson   Json       // Cấu trúc JSON Logic linh hoạt
-  status      RuleStatus @default(PUBLISHED)
-  version     Int        @default(1)
-  createdAt   DateTime   @default(now())
+model RubricVersion {
+  id          String              @id @default(uuid())
+  termId      String
+  term        Term                @relation(fields: [termId], references: [id])
+  version     Int                 @default(1)
+  status      RubricVersionStatus @default(DRAFT)
+  source      String              @default("DUT_OFFICIAL_RUBRIC")
+  publishedAt DateTime?
+  createdAt   DateTime            @default(now())
+  changeNote  String?
+  sourceTemplateVersionId String?
+  sourceTemplateVersion RubricTemplateVersion? @relation(fields: [sourceTemplateVersionId], references: [id])
+  sourceTermCode String?
+
+  assessmentHandoffs AssessmentHandoff[]
+  assessmentPublications AssessmentPublication[]
+  categories RubricCategory[]
+  criteria   Criterion[]
+  assessmentSubmissions AssessmentSubmission[]
+
+  @@unique([termId, version])
+  @@index([termId, status])
+  @@index([sourceTemplateVersionId])
+}
+
+model RubricTemplate {
+  id        String   @id @default(uuid())
+  code      String   @unique
+  name      String
+  createdAt DateTime @default(now())
+  versions  RubricTemplateVersion[]
+}
+
+model RubricTemplateVersion {
+  id              String              @id @default(uuid())
+  templateId      String
+  template        RubricTemplate      @relation(fields: [templateId], references: [id])
+  version         Int
+  status          RubricVersionStatus @default(DRAFT)
+  definition      Json
+  sourceDescription String?
+  changeNote      String?
+  createdAt       DateTime            @default(now())
+  publishedAt     DateTime?
+  usedByTerms     RubricVersion[]
+
+  @@unique([templateId, version])
+  @@index([templateId, status])
+}
+
+model RubricCategory {
+  id              String        @id @default(uuid())
+  rubricVersionId String
+  rubricVersion   RubricVersion @relation(fields: [rubricVersionId], references: [id])
+  code            String
+  name            String
+  maxScore        Float
+  position        Int
+  criteria        Criterion[]
+
+  @@unique([rubricVersionId, code])
+  @@index([rubricVersionId, position])
+}
+
+enum CriterionAssessmentStatus {
+  NEEDS_VERIFICATION
+  READY_FOR_REVIEW
+  FINALIZED
+}
+
+enum AssessmentSubmissionStatus {
+  DRAFT
+  SUBMITTED
+  RETURNED
+}
+
+model AssessmentSubmission {
+  id              String                    @id @default(uuid())
+  studentId       String
+  student         User                      @relation("SelfAssessmentSubmissionStudent", fields: [studentId], references: [id])
+  termId          String
+  term            Term                      @relation(fields: [termId], references: [id])
+  rubricVersionId String
+  rubricVersion   RubricVersion             @relation(fields: [rubricVersionId], references: [id])
+  status          AssessmentSubmissionStatus @default(DRAFT)
+  submittedAt     DateTime?
+  returnedAt      DateTime?
+  returnReason    String?
+  returnedById    String?
+  returnedBy      User?                     @relation("SelfAssessmentSubmissionReturner", fields: [returnedById], references: [id])
+  createdAt       DateTime                  @default(now())
+  updatedAt       DateTime                  @updatedAt
+
+  @@unique([studentId, termId, rubricVersionId])
+  @@index([termId, status])
+}
+
+enum AssessmentHandoffStatus {
+  WORKING
+  SENT
+  RETURNED
+  EXCLUDED
+}
+
+// Enrollment and faculty assignment are snapshotted when the term opens.
+model AssessmentHandoff {
+  id                  String   @id @default(uuid())
+  studentId           String
+  termId              String
+  rubricVersionId     String
+  classId             String
+  facultyId           String
+  status              AssessmentHandoffStatus @default(WORKING)
+  sentById            String?
+  sentAt              DateTime?
+  returnReason        String?
+  notSubmittedReason  String?
+  exclusionReason     String?
+  excludedById        String?
+  excludedAt          DateTime?
+  snapshot            Json?
+  revision            Int      @default(0)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  student User @relation("HandoffStudent", fields: [studentId], references: [id], onDelete: Restrict)
+  term Term @relation(fields: [termId], references: [id], onDelete: Restrict)
+  rubricVersion RubricVersion @relation(fields: [rubricVersionId], references: [id], onDelete: Restrict)
+  class Class @relation(fields: [classId], references: [id], onDelete: Restrict)
+  faculty Faculty @relation(fields: [facultyId], references: [id], onDelete: Restrict)
+  sentBy User? @relation("HandoffSender", fields: [sentById], references: [id], onDelete: Restrict)
+  excludedBy User? @relation("HandoffExcluder", fields: [excludedById], references: [id], onDelete: Restrict)
+  correctionRequests PublicationCorrectionRequest[]
+
+  @@unique([studentId, termId])
+  @@index([termId, facultyId, classId, status])
+}
+
+// Append-only publication; later corrections create another version.
+model AssessmentPublication {
+  id              String   @id @default(uuid())
+  studentId       String
+  termId          String
+  rubricVersionId String
+  revision        Int
+  snapshot        Json
+  publishedById   String
+  publishedAt     DateTime @default(now())
+
+  student User @relation("PublicationStudent", fields: [studentId], references: [id], onDelete: Restrict)
+  term Term @relation(fields: [termId], references: [id], onDelete: Restrict)
+  rubricVersion RubricVersion @relation(fields: [rubricVersionId], references: [id], onDelete: Restrict)
+  publishedBy User @relation("PublicationAuthor", fields: [publishedById], references: [id], onDelete: Restrict)
+  correctionRequests PublicationCorrectionRequest[]
+
+  @@unique([studentId, termId, revision])
+  @@index([termId, studentId, publishedAt])
+}
+
+model CriterionAssessment {
+  id               String                    @id @default(uuid())
+  studentId        String
+  student          User                      @relation("StudentCriterionAssessments", fields: [studentId], references: [id])
+  termId           String
+  term             Term                      @relation(fields: [termId], references: [id])
+  criterionId      String
+  criterion        Criterion                 @relation(fields: [criterionId], references: [id])
+  selfScore        Float?
+  selfNote         String?
+  verifiedData     Json?
+  academicGroundingId String?
+  clubGroundingIds String[]                  @default([])
+  verificationNote String?
+  suggestedScore   Float?
+  suggestionReason String?
+  officialScore    Float?
+  officialReason   String?
+  finalReviewerId  String?
+  finalReviewer    User?                     @relation("OfficialAssessmentReviewer", fields: [finalReviewerId], references: [id])
+  status           CriterionAssessmentStatus @default(NEEDS_VERIFICATION)
+  finalizedAt      DateTime?
+  createdAt        DateTime                  @default(now())
+  updatedAt        DateTime                  @updatedAt
+  evidences        Evidence[]
+  appeals Appeal[]
+
+  @@unique([studentId, termId, criterionId])
+  @@index([studentId, termId, status])
 }
 
 // =========================================================================
@@ -230,12 +445,15 @@ model Evidence {
   student              User           @relation("StudentEvidences", fields: [studentId], references: [id])
   termId               String
   term                 Term           @relation(fields: [termId], references: [id])
+  criterionAssessmentId String?
+  criterionAssessment   CriterionAssessment? @relation(fields: [criterionAssessmentId], references: [id])
   activityId           String?        
   activity             Activity?      @relation(fields: [activityId], references: [id])
   declaredActivityName String?        
+  description          String?
   declaredRole         String?        // "PARTICIPANT", "ORGANIZER", "CHEERLEADER"
   evidenceType         String         // GIAY_KHEN, GIAY_XAC_NHAN, VE_CHECKIN
-  status               EvidenceStatus @default(PROCESSING)
+  status               EvidenceStatus @default(DRAFT)
   participationDate    DateTime?      
   submittedAt          DateTime       @default(now())
   updatedAt            DateTime       @updatedAt
@@ -247,6 +465,8 @@ model Evidence {
   version              Int            @default(1) // Optimistic Locking chống xung đột ghi đè
 
   files               EvidenceFile[]
+  aiProcessingJobs    AiProcessingJob[]
+  aiPipelineRuns      AiPipelineRun[]
   ocrResults          OcrResult[]
   verificationResults VerificationResult[]
   anomalyFlags        AnomalyFlag[]
@@ -257,6 +477,7 @@ model Evidence {
   notifications       Notification[]
 
   @@index([studentId, termId, status])
+  @@index([criterionAssessmentId])
 }
 
 model EvidenceFile {
@@ -265,9 +486,82 @@ model EvidenceFile {
   evidence   Evidence   @relation(fields: [evidenceId], references: [id])
   fileUrl    String     
   fileType   String     
+  fileName   String?
+  fileSize   Int?
+  sha256     String?
+  pHash      String?
   uploadedAt DateTime   @default(now())
 
   ocrResults OcrResult[]
+
+  @@index([sha256])
+}
+
+enum AiProcessingJobStatus {
+  QUEUED
+  PROCESSING
+  COMPLETED
+  FAILED
+  UNAVAILABLE
+  CANCELLED
+}
+
+model AiProcessingJob {
+  id          String                @id @default(uuid())
+  evidenceId  String
+  evidence    Evidence              @relation(fields: [evidenceId], references: [id])
+  status      AiProcessingJobStatus @default(QUEUED)
+  attempts    Int                   @default(0)
+  error       String?
+  createdAt   DateTime              @default(now())
+  startedAt   DateTime?
+  completedAt DateTime?
+  pipelineRuns AiPipelineRun[]
+
+  @@index([status, createdAt])
+  @@index([status, startedAt])
+  @@index([evidenceId, createdAt])
+}
+
+model AiPipelineRun {
+  id                String          @id @default(uuid())
+  actorType         String          @default("AI")
+  jobId             String
+  job               AiProcessingJob @relation(fields: [jobId], references: [id])
+  evidenceId        String
+  evidence          Evidence        @relation(fields: [evidenceId], references: [id])
+  attempt           Int
+  status            String
+  inputVersion      Int
+  inputHash         String
+  rubricVersionId   String?
+  modelName         String?
+  modelVersion      String?
+  configVersion     String?
+  output             Json?
+  error              String?
+  startedAt          DateTime        @default(now())
+  completedAt        DateTime?
+  steps              AiPipelineStep[]
+
+  @@unique([jobId, attempt])
+  @@index([evidenceId, startedAt])
+  @@index([status, startedAt])
+}
+
+model AiPipelineStep {
+  id          String        @id @default(uuid())
+  runId       String
+  run         AiPipelineRun @relation(fields: [runId], references: [id])
+  stepKey     String
+  status      String
+  inputHash   String?
+  output      Json?
+  error       String?
+  startedAt   DateTime      @default(now())
+  completedAt DateTime?
+
+  @@index([runId, startedAt])
 }
 
 // =========================================================================
@@ -286,11 +580,9 @@ model OcrResult {
   activityNameExtracted  String?
   organizerExtracted     String?       
   dateExtracted          String?
-  locationExtracted      String?
   certificateCode        String?       
   extractedFieldsJson    Json?         
   confidenceScore        Float?
-  reviewedByHuman        Boolean       @default(false)
   createdAt              DateTime      @default(now())
 
   @@index([evidenceId])
@@ -334,7 +626,6 @@ model AnomalyFlag {
   flagType         AnomalyFlagType
   description      String
   severity         String          // LOW | MEDIUM | HIGH
-  resolvedByHuman  Boolean         @default(false)
   createdAt        DateTime        @default(now())
 
   @@index([evidenceId])
@@ -347,7 +638,6 @@ model AiSuggestion {
   criterionId     String?
   criterion       Criterion? @relation(fields: [criterionId], references: [id])
   suggestedScore  Float?     // Điểm gợi ý kiểu Float
-  suggestedRole   String?    
   reasoning       String     
   confidenceScore Float?
   createdAt       DateTime   @default(now())
@@ -405,10 +695,26 @@ enum AppealStatus {
   REJECTED
 }
 
+model AppealAttachment {
+  id       String @id @default(uuid())
+  appealId String
+  appeal   Appeal @relation(fields: [appealId], references: [id], onDelete: Restrict)
+  name     String
+  mime     String
+  size     Int
+  bytes    Bytes
+  @@index([appealId])
+}
+
 model Appeal {
+  attachments AppealAttachment[]
   id             String       @id @default(uuid())
-  evidenceId     String
-  evidence       Evidence     @relation(fields: [evidenceId], references: [id])
+  evidenceId     String?
+  evidence       Evidence?    @relation(fields: [evidenceId], references: [id], onDelete: Restrict)
+  termId         String?
+  criterionAssessmentId String?
+  publicationRevision Int?
+  previousEvidenceStatus EvidenceStatus?
   studentId      String
   student        User         @relation("StudentAppeals", fields: [studentId], references: [id])
   content        String       // Giải trình của sinh viên
@@ -422,19 +728,11 @@ model Appeal {
   adjustedScore  Float?       // Điểm sau khi giải quyết khiếu nại
   resolvedAt     DateTime?
   createdAt      DateTime     @default(now())
-}
 
-model ConductScore {
-  id             String   @id @default(uuid())
-  studentId      String
-  student        User     @relation(fields: [studentId], references: [id])
-  termId         String
-  term           Term     @relation(fields: [termId], references: [id])
-  totalScore     Float    // Tổng điểm kiểu Float
-  classification String?  // XUẤT SẮC | TỐT | KHÁ | TRUNG BÌNH | YẾU
-  finalizedAt    DateTime @default(now())
+  term Term? @relation(fields: [termId], references: [id], onDelete: Restrict)
+  criterionAssessment CriterionAssessment? @relation(fields: [criterionAssessmentId], references: [id], onDelete: Restrict)
 
-  @@unique([studentId, termId])
+  @@index([termId, status])
 }
 
 // =========================================================================
@@ -454,6 +752,7 @@ model AuditLog {
   createdAt  DateTime @default(now())
 
   @@index([entityType, entityId])
+  @@index([createdAt])
 }
 
 model Notification {
@@ -463,10 +762,186 @@ model Notification {
   title             String
   content           String
   type              String    // EVIDENCE_REVIEWED | SUPPLEMENT_REQUIRED | APPEAL_RESOLVED
+  eventKey          String?
+  dedupeKey         String?   @unique
+  targetPath        String?
+  metadata          Json?
   isRead            Boolean   @default(false)
+  readAt            DateTime?
   relatedEvidenceId String?
   relatedEvidence   Evidence? @relation(fields: [relatedEvidenceId], references: [id])
   createdAt         DateTime  @default(now())
 
   @@index([userId, isRead])
+}
+
+enum ProfileDataIssueStatus {
+  OPEN
+  RESOLVED
+  REJECTED
+}
+
+model ProfileDataIssue {
+  id          String                 @id @default(uuid())
+  reporterId  String
+  reporter    User                   @relation("ProfileIssueReporter", fields: [reporterId], references: [id], onDelete: Restrict)
+  category    String
+  content     String
+  currentData Json?
+  status      ProfileDataIssueStatus @default(OPEN)
+  resolverId  String?
+  resolver    User?                  @relation("ProfileIssueResolver", fields: [resolverId], references: [id], onDelete: Restrict)
+  resolution  String?
+  resolvedAt  DateTime?
+  createdAt   DateTime               @default(now())
+  updatedAt   DateTime               @updatedAt
+
+  @@index([status, createdAt])
+  @@index([reporterId, createdAt])
+}
+
+enum DeadlineExtensionTarget {
+  STUDENT
+  CLASS
+}
+
+enum DeadlineExtensionType {
+  SUBMISSION
+  REVIEW
+  APPEAL
+}
+
+model AssessmentDeadlineExtension {
+  id          String                  @id @default(uuid())
+  termId      String
+  term        Term                    @relation(fields: [termId], references: [id], onDelete: Restrict)
+  targetType  DeadlineExtensionTarget
+  targetId    String
+  type        DeadlineExtensionType
+  deadline    DateTime
+  reason      String
+  createdById String
+  createdBy   User                    @relation("DeadlineExtensionCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  revokedById String?
+  revokedBy   User?                   @relation("DeadlineExtensionRevoker", fields: [revokedById], references: [id], onDelete: Restrict)
+  revokedAt   DateTime?
+  createdAt   DateTime                @default(now())
+
+  @@index([termId, targetType, targetId, type, revokedAt])
+}
+
+enum PublicationCorrectionStatus {
+  OPEN
+  FACULTY_RESUBMITTED
+  REPUBLISHED
+  CANCELLED
+}
+
+model PublicationCorrectionRequest {
+  id                    String                      @id @default(uuid())
+  termId                String
+  term                  Term                        @relation(fields: [termId], references: [id], onDelete: Restrict)
+  handoffId             String
+  handoff               AssessmentHandoff           @relation(fields: [handoffId], references: [id], onDelete: Restrict)
+  sourcePublicationId   String
+  sourcePublication     AssessmentPublication       @relation(fields: [sourcePublicationId], references: [id], onDelete: Restrict)
+  sourceRevision        Int
+  resultingRevision     Int?
+  reason                String
+  requestedById         String
+  requestedBy           User                        @relation("CorrectionRequester", fields: [requestedById], references: [id], onDelete: Restrict)
+  status                PublicationCorrectionStatus @default(OPEN)
+  createdAt             DateTime                    @default(now())
+  updatedAt             DateTime                    @updatedAt
+
+  @@index([termId, status, createdAt])
+  @@index([handoffId, status])
+}
+
+// =========================================================================
+// 8. CĂN CỨ CHẤM ĐIỂM & QUẢN LÝ LÔ IMPORT EXCEL
+// =========================================================================
+
+enum ImportBatchType {
+  ACADEMIC        // Dữ liệu học vụ (TC1, TC3, TC7)
+  ACTIVITY        // Danh sách hoạt động (TC8, TC9, TC10, TC12)
+  CLUB_LEADERSHIP // Danh sách CLB (TC4) hoặc Ban tổ chức / CTV (TC13)
+}
+
+enum ImportBatchStatus {
+  ACTIVE
+  REVOKED
+}
+
+enum GroundingStatus {
+  ACTIVE
+  REVOKED
+}
+
+model ImportBatch {
+  id             String            @id @default(uuid())
+  termId         String
+  term           Term              @relation(fields: [termId], references: [id], onDelete: Restrict)
+  facultyId      String?
+  faculty        Faculty?           @relation(fields: [facultyId], references: [id], onDelete: Restrict)
+  type           ImportBatchType
+  source         String            // Tên file gốc hoặc định danh nguồn (vd: "HocVu_K21_HK1.xlsx")
+  importedById   String
+  importedBy     User              @relation("BatchImporter", fields: [importedById], references: [id], onDelete: Restrict)
+  importedAt     DateTime          @default(now())
+  totalRows      Int               @default(0)
+  validRows      Int               @default(0)
+  status         ImportBatchStatus @default(ACTIVE)
+  revokedById    String?
+  revokedBy      User?             @relation("BatchRevoker", fields: [revokedById], references: [id], onDelete: Restrict)
+  revokedAt      DateTime?
+  revokeReason   String?
+  idempotencyKey String?           @unique
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  academicGroundings       AcademicGrounding[]
+  clubLeadershipGroundings  ClubLeadershipGrounding[]
+  activityParticipants     ActivityParticipant[]
+
+  @@index([termId, facultyId, type, status])
+}
+
+model AcademicGrounding {
+  id            String          @id @default(uuid())
+  batchId       String
+  batch         ImportBatch     @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  termId        String
+  term          Term            @relation(fields: [termId], references: [id], onDelete: Restrict)
+  studentId     String
+  student       User            @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  criterionCode String          // "1", "3", "7"
+  data          Json            // Dữ liệu công thức: examBans, classWarnings, academicTier, tuitionCompliance...
+  source        String?         // Nguồn xác minh (vd: "Phòng Đào tạo", "DS cấm thi")
+  note          String?         // Ghi chú chi tiết
+  status        GroundingStatus @default(ACTIVE)
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  @@unique([batchId, studentId, criterionCode])
+  @@index([termId, studentId, criterionCode, status])
+}
+model ClubLeadershipGrounding {
+  id               String          @id @default(uuid())
+  batchId          String
+  batch            ImportBatch     @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  termId           String
+  term             Term            @relation(fields: [termId], references: [id], onDelete: Restrict)
+  studentId        String
+  student          User            @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  criterionCode    String          // "4" hoặc "13"
+  organizationName String          // Tên CLB hoặc tên Ban tổ chức / Sự kiện
+  roleTitle        String          // "Thành viên", "Trưởng ban", "Cộng tác viên"...
+  source           String?
+  note             String?
+  status           GroundingStatus @default(ACTIVE)
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  @@index([termId, studentId, criterionCode, status])
 }
